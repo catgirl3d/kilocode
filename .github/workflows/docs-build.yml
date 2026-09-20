@@ -41,6 +41,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.repository == 'Kilo-Org/kilocode'
     name: Build docs site
     runs-on: blacksmith-4vcpu-ubuntu-2404 # kilocode_change
     timeout-minutes: 20 # kilocode_change
