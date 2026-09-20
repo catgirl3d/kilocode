@@ -5,102 +5,6 @@ export type ClientOptions = {
 }
 
 export type Event =
-  | EventModelsDevRefreshed1
-  | EventIntegrationUpdated1
-  | EventIntegrationConnectionUpdated1
-  | EventCatalogUpdated1
-  | EventSessionCreated1
-  | EventSessionUpdated1
-  | EventSessionDeleted1
-  | EventMessageUpdated1
-  | EventMessageRemoved1
-  | EventMessagePartUpdated1
-  | EventMessagePartRemoved1
-  | EventSessionNextAgentSwitched1
-  | EventSessionNextModelSwitched1
-  | EventSessionNextMoved1
-  | EventSessionNextPrompted1
-  | EventSessionNextPromptAdmitted1
-  | EventSessionNextContextUpdated1
-  | EventSessionNextSynthetic1
-  | EventSessionNextShellStarted1
-  | EventSessionNextShellEnded1
-  | EventSessionNextStepStarted1
-  | EventSessionNextStepEnded1
-  | EventSessionNextStepFailed1
-  | EventSessionNextTextStarted1
-  | EventSessionNextTextDelta1
-  | EventSessionNextTextEnded1
-  | EventSessionNextReasoningStarted1
-  | EventSessionNextReasoningDelta1
-  | EventSessionNextReasoningEnded1
-  | EventSessionNextToolInputStarted1
-  | EventSessionNextToolInputDelta1
-  | EventSessionNextToolInputEnded1
-  | EventSessionNextToolCalled1
-  | EventSessionNextToolProgress1
-  | EventSessionNextToolSuccess1
-  | EventSessionNextToolFailed1
-  | EventSessionNextRetried1
-  | EventSessionNextCompactionStarted1
-  | EventSessionNextCompactionDelta1
-  | EventSessionNextCompactionEnded1
-  | EventSessionNextRevertStaged1
-  | EventSessionNextRevertCleared1
-  | EventSessionNextRevertCommitted1
-  | EventMessagePartDelta1
-  | EventSessionDiff1
-  | EventSessionError1
-  | EventInstallationUpdated1
-  | EventInstallationUpdateAvailable1
-  | EventFileEdited1
-  | EventReferenceUpdated1
-  | EventPermissionV2Asked1
-  | EventPermissionV2Replied1
-  | EventPluginAdded1
-  | EventProjectDirectoriesUpdated1
-  | EventFileWatcherUpdated1
-  | EventPtyCreated1
-  | EventPtyUpdated1
-  | EventPtyExited1
-  | EventPtyDeleted1
-  | EventQuestionV2Asked1
-  | EventQuestionV2Replied1
-  | EventQuestionV2Rejected1
-  | EventTodoUpdated1
-  | EventLspUpdated1
-  | EventPermissionAsked1
-  | EventPermissionReplied1
-  | EventTuiPromptAppend1
-  | EventTuiCommandExecute1
-  | EventTuiToastShow1
-  | EventTuiSessionSelect1
-  | EventMcpToolsChanged1
-  | EventMcpBrowserOpenFailed1
-  | EventMcpAuthUrl1
-  | EventCommandExecuted1
-  | EventProjectUpdated1
-  | EventSessionStatus1
-  | EventSessionIdle1
-  | EventQuestionAsked1
-  | EventQuestionReplied1
-  | EventQuestionRejected1
-  | EventSessionCompacted1
-  | EventVcsBranchUpdated1
-  | EventWorkspaceReady1
-  | EventWorkspaceFailed1
-  | EventWorkspaceStatus1
-  | EventWorktreeReady1
-  | EventWorktreeFailed1
-  | EventWorktreeSetupReady1
-  | EventServerConnected1
-  | EventGlobalDisposed1
-  | EventGlobalConfigUpdated1
-  | EventSessionDrained1
-  | EventSessionDrainInterrupted1
-  | EventSessionWakeup1
-  | EventSessionHostAvailability1
-  | EventSessionHostContinuation1
   | EventServerInstanceDisposed
   | EventSessionTurnOpen
   | EventSessionTurnClose
@@ -122,9 +26,9 @@ export type Event =
   | EventKilocodeNotebookCancelled
   | EventKiloSessionsRemoteStatusChanged
   | EventLspClientDiagnostics
-  | EventMemoryStatus1
-  | EventMemoryUpdated1
-  | EventMemoryError1
+  | EventMemoryStatus
+  | EventMemoryUpdated
+  | EventMemoryError
   | EventIndexingStatus
   | EventIndexingWarning
   | EventModelsDevRefreshed
@@ -195,7 +99,7 @@ export type Event =
   | EventPermissionReplied
   | EventTuiPromptAppend
   | EventTuiCommandExecute
-  | EventTuiToastShow22
+  | EventTuiToastShow
   | EventTuiSessionSelect
   | EventMcpToolsChanged
   | EventMcpBrowserOpenFailed
@@ -270,33 +174,6 @@ export type InvalidRequestError = {
   message: string
   kind?: string
   field?: string
-}
-
-export type KiloAccountUnavailable = {
-  error: "not_available_in_this_mode"
-}
-
-export type KiloManagedAccountError = {
-  error:
-    | "already_signed_in"
-    | "account_busy"
-    | "account_mismatch"
-    | "cancelled"
-    | "denied"
-    | "expired"
-    | "inactive"
-    | "invalid_request"
-    | "revocation_pending"
-    | "store_inconsistent"
-    | "store_prerequisite_absent"
-    | "store_unavailable"
-    | "unavailable"
-    | "sign_in_in_progress"
-    | "not_available_in_this_mode"
-    | "rate_limited"
-    | "reconnect_required"
-    | "pending"
-  retryAfterSeconds?: number
 }
 
 export type MoveSessionError = {
@@ -1302,947 +1179,6 @@ export type GlobalEvent = {
     | EventSessionWakeup
     | EventSessionHostAvailability
     | EventSessionHostContinuation
-    | {
-        id: string
-        type: "models-dev.refreshed"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | {
-        id: string
-        type: "integration.updated"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | {
-        id: string
-        type: "integration.connection.updated"
-        properties: {
-          integrationID: string
-        }
-      }
-    | {
-        id: string
-        type: "catalog.updated"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | {
-        id: string
-        type: "session.created"
-        properties: {
-          sessionID: string
-          info: Session
-        }
-      }
-    | {
-        id: string
-        type: "session.updated"
-        properties: {
-          sessionID: string
-          info: Session
-        }
-      }
-    | {
-        id: string
-        type: "session.deleted"
-        properties: {
-          sessionID: string
-          info: Session
-        }
-      }
-    | {
-        id: string
-        type: "message.updated"
-        properties: {
-          sessionID: string
-          info: Message
-        }
-      }
-    | {
-        id: string
-        type: "message.removed"
-        properties: {
-          sessionID: string
-          messageID: string
-        }
-      }
-    | {
-        id: string
-        type: "message.part.updated"
-        properties: {
-          sessionID: string
-          part: Part
-          time: number
-        }
-      }
-    | {
-        id: string
-        type: "message.part.removed"
-        properties: {
-          sessionID: string
-          messageID: string
-          partID: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.agent.switched"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          agent: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.model.switched"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          model: ModelRef
-        }
-      }
-    | {
-        id: string
-        type: "session.next.moved"
-        properties: {
-          timestamp: number
-          sessionID: string
-          location: LocationRef
-          subdirectory?: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.prompted"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          prompt: Prompt
-          delivery: "steer" | "queue"
-        }
-      }
-    | {
-        id: string
-        type: "session.next.prompt.admitted"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          prompt: Prompt
-          delivery: "steer" | "queue"
-        }
-      }
-    | {
-        id: string
-        type: "session.next.context.updated"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          text: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.synthetic"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          text: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.shell.started"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          callID: string
-          command: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.shell.ended"
-        properties: {
-          timestamp: number
-          sessionID: string
-          callID: string
-          output: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.step.started"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          agent: string
-          model: ModelRef
-          snapshot?: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.step.ended"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          finish: string
-          cost: number
-          tokens: {
-            input: number
-            output: number
-            reasoning: number
-            cache: {
-              read: number
-              write: number
-            }
-          }
-          snapshot?: string
-          files?: Array<string>
-        }
-      }
-    | {
-        id: string
-        type: "session.next.step.failed"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          error: SessionErrorUnknown
-        }
-      }
-    | {
-        id: string
-        type: "session.next.text.started"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          textID: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.text.delta"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          textID: string
-          delta: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.text.ended"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          textID: string
-          text: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.reasoning.started"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          reasoningID: string
-          providerMetadata?: LlmProviderMetadata
-        }
-      }
-    | {
-        id: string
-        type: "session.next.reasoning.delta"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          reasoningID: string
-          delta: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.reasoning.ended"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          reasoningID: string
-          text: string
-          providerMetadata?: LlmProviderMetadata
-        }
-      }
-    | {
-        id: string
-        type: "session.next.tool.input.started"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          callID: string
-          name: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.tool.input.delta"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          callID: string
-          delta: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.tool.input.ended"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          callID: string
-          text: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.tool.called"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          callID: string
-          tool: string
-          input: {
-            [key: string]: unknown
-          }
-          provider: {
-            executed: boolean
-            metadata?: LlmProviderMetadata
-          }
-        }
-      }
-    | {
-        id: string
-        type: "session.next.tool.progress"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          callID: string
-          structured: {
-            [key: string]: unknown
-          }
-          content: Array<LlmToolContent>
-        }
-      }
-    | {
-        id: string
-        type: "session.next.tool.success"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          callID: string
-          structured: {
-            [key: string]: unknown
-          }
-          content: Array<LlmToolContent>
-          outputPaths?: Array<string>
-          result?: unknown
-          provider: {
-            executed: boolean
-            metadata?: LlmProviderMetadata
-          }
-        }
-      }
-    | {
-        id: string
-        type: "session.next.tool.failed"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          callID: string
-          error: SessionErrorUnknown
-          result?: unknown
-          provider: {
-            executed: boolean
-            metadata?: LlmProviderMetadata
-          }
-        }
-      }
-    | {
-        id: string
-        type: "session.next.retried"
-        properties: {
-          timestamp: number
-          sessionID: string
-          attempt: number
-          error: SessionNextRetryError
-        }
-      }
-    | {
-        id: string
-        type: "session.next.compaction.started"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          reason: "auto" | "manual"
-        }
-      }
-    | {
-        id: string
-        type: "session.next.compaction.delta"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          text: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.compaction.ended"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          reason: "auto" | "manual"
-          text: string
-          recent: string
-          include?: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.revert.staged"
-        properties: {
-          timestamp: number
-          sessionID: string
-          revert: RevertState
-        }
-      }
-    | {
-        id: string
-        type: "session.next.revert.cleared"
-        properties: {
-          timestamp: number
-          sessionID: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.revert.committed"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-        }
-      }
-    | {
-        id: string
-        type: "message.part.delta"
-        properties: {
-          sessionID: string
-          messageID: string
-          partID: string
-          field: string
-          delta: string
-        }
-      }
-    | {
-        id: string
-        type: "session.diff"
-        properties: {
-          sessionID: string
-          diff: Array<SnapshotFileDiff>
-        }
-      }
-    | {
-        id: string
-        type: "session.error"
-        properties: {
-          sessionID?: string
-          error?:
-            | ProviderAuthError
-            | UnknownError
-            | MessageOutputLengthError
-            | MessageAbortedError
-            | StructuredOutputError
-            | ContextOverflowError
-            | ContentFilterError
-            | ApiError
-        }
-      }
-    | {
-        id: string
-        type: "installation.updated"
-        properties: {
-          version: string
-        }
-      }
-    | {
-        id: string
-        type: "installation.update-available"
-        properties: {
-          version: string
-        }
-      }
-    | {
-        id: string
-        type: "file.edited"
-        properties: {
-          file: string
-        }
-      }
-    | {
-        id: string
-        type: "reference.updated"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | {
-        id: string
-        type: "permission.v2.asked"
-        properties: {
-          id: string
-          sessionID: string
-          action: string
-          resources: Array<string>
-          save?: Array<string>
-          metadata?: {
-            [key: string]: unknown
-          }
-          source?: PermissionV2Source
-        }
-      }
-    | {
-        id: string
-        type: "permission.v2.replied"
-        properties: {
-          sessionID: string
-          requestID: string
-          reply: PermissionV2Reply
-        }
-      }
-    | {
-        id: string
-        type: "plugin.added"
-        properties: {
-          id: string
-        }
-      }
-    | {
-        id: string
-        type: "project.directories.updated"
-        properties: {
-          projectID: string
-        }
-      }
-    | {
-        id: string
-        type: "file.watcher.updated"
-        properties: {
-          file: string
-          event: "add" | "change" | "unlink"
-        }
-      }
-    | {
-        id: string
-        type: "pty.created"
-        properties: {
-          info: Pty
-        }
-      }
-    | {
-        id: string
-        type: "pty.updated"
-        properties: {
-          info: Pty
-        }
-      }
-    | {
-        id: string
-        type: "pty.exited"
-        properties: {
-          id: string
-          exitCode: number
-        }
-      }
-    | {
-        id: string
-        type: "pty.deleted"
-        properties: {
-          id: string
-        }
-      }
-    | {
-        id: string
-        type: "question.v2.asked"
-        properties: {
-          id: string
-          sessionID: string
-          /**
-           * Questions to ask
-           */
-          questions: Array<QuestionV2Info>
-          tool?: QuestionV2Tool
-        }
-      }
-    | {
-        id: string
-        type: "question.v2.replied"
-        properties: {
-          sessionID: string
-          requestID: string
-          answers: Array<QuestionV2Answer>
-        }
-      }
-    | {
-        id: string
-        type: "question.v2.rejected"
-        properties: {
-          sessionID: string
-          requestID: string
-        }
-      }
-    | {
-        id: string
-        type: "todo.updated"
-        properties: {
-          sessionID: string
-          todos: Array<Todo>
-        }
-      }
-    | {
-        id: string
-        type: "lsp.updated"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | {
-        id: string
-        type: "permission.asked"
-        properties: {
-          id: string
-          sessionID: string
-          permission: string
-          patterns: Array<string>
-          metadata: {
-            [key: string]: unknown
-          }
-          always: Array<string>
-          tool?: {
-            messageID: string
-            callID: string
-          }
-          /**
-           * Requires an interactive, one-time approval under the organization policy.
-           */
-          managed?: {
-            revision: number
-          }
-        }
-      }
-    | {
-        id: string
-        type: "permission.replied"
-        properties: {
-          sessionID: string
-          requestID: string
-          reply: "once" | "always" | "reject"
-        }
-      }
-    | {
-        id: string
-        type: "tui.prompt.append"
-        properties: {
-          text: string
-        }
-      }
-    | {
-        id: string
-        type: "tui.command.execute"
-        properties: {
-          command:
-            | "session.list"
-            | "session.new"
-            | "session.share"
-            | "session.interrupt"
-            | "session.compact"
-            | "session.page.up"
-            | "session.page.down"
-            | "session.line.up"
-            | "session.line.down"
-            | "session.half.page.up"
-            | "session.half.page.down"
-            | "session.first"
-            | "session.last"
-            | "prompt.clear"
-            | "prompt.submit"
-            | "agent.cycle"
-            | string
-        }
-      }
-    | {
-        id: string
-        type: "tui.toast.show"
-        properties: {
-          title?: string
-          message: string
-          variant: "info" | "success" | "warning" | "error"
-          duration?: number
-        }
-      }
-    | {
-        id: string
-        type: "tui.session.select"
-        properties: {
-          /**
-           * Session ID to navigate to
-           */
-          sessionID: string
-        }
-      }
-    | {
-        id: string
-        type: "mcp.tools.changed"
-        properties: {
-          server: string
-        }
-      }
-    | {
-        id: string
-        type: "mcp.browser.open.failed"
-        properties: {
-          mcpName: string
-          url: string
-        }
-      }
-    | {
-        id: string
-        type: "mcp.auth.url"
-        properties: {
-          mcpName: string
-          url: string
-        }
-      }
-    | {
-        id: string
-        type: "command.executed"
-        properties: {
-          name: string
-          sessionID: string
-          arguments: string
-          messageID: string
-        }
-      }
-    | {
-        id: string
-        type: "project.updated"
-        properties: {
-          id: string
-          worktree: string
-          vcs?: ProjectVcs
-          name?: string
-          icon?: ProjectIcon
-          commands?: ProjectCommands
-          time: ProjectTime
-          sandboxes: Array<string>
-        }
-      }
-    | {
-        id: string
-        type: "session.status"
-        properties: {
-          sessionID: string
-          status: SessionStatus
-        }
-      }
-    | {
-        id: string
-        type: "session.idle"
-        properties: {
-          sessionID: string
-        }
-      }
-    | {
-        id: string
-        type: "question.asked"
-        properties: {
-          id: string
-          sessionID: string
-          /**
-           * Questions to ask
-           */
-          questions: Array<QuestionInfo>
-          blocking?: boolean
-          tool?: QuestionTool
-        }
-      }
-    | {
-        id: string
-        type: "question.replied"
-        properties: {
-          sessionID: string
-          requestID: string
-          answers: Array<QuestionAnswer>
-        }
-      }
-    | {
-        id: string
-        type: "question.rejected"
-        properties: {
-          sessionID: string
-          requestID: string
-        }
-      }
-    | {
-        id: string
-        type: "session.compacted"
-        properties: {
-          sessionID: string
-        }
-      }
-    | {
-        id: string
-        type: "vcs.branch.updated"
-        properties: {
-          branch?: string
-        }
-      }
-    | {
-        id: string
-        type: "workspace.ready"
-        properties: {
-          name: string
-        }
-      }
-    | {
-        id: string
-        type: "workspace.failed"
-        properties: {
-          message: string
-        }
-      }
-    | {
-        id: string
-        type: "workspace.status"
-        properties: {
-          workspaceID: string
-          status: "connected" | "connecting" | "disconnected" | "error"
-        }
-      }
-    | {
-        id: string
-        type: "worktree.ready"
-        properties: {
-          name: string
-          branch?: string
-        }
-      }
-    | {
-        id: string
-        type: "worktree.failed"
-        properties: {
-          message: string
-        }
-      }
-    | {
-        id: string
-        type: "worktree.setup.ready"
-        properties: {
-          name: string
-          branch?: string
-        }
-      }
-    | {
-        id: string
-        type: "server.connected"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | {
-        id: string
-        type: "global.disposed"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | {
-        id: string
-        type: "global.config.updated"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | {
-        id: string
-        type: "session.drained"
-        properties: {
-          sessionID: string
-          token: string
-        }
-      }
-    | {
-        id: string
-        type: "session.drain.interrupted"
-        properties: {
-          sessionID: string
-        }
-      }
-    | {
-        id: string
-        type: "session.wakeup"
-        properties: {
-          sessionID: string
-          pending: number
-        }
-      }
-    | {
-        id: string
-        type: "session.host.availability"
-        properties: {
-          providerID: string
-          sessionID?: string
-          state: "available" | "unavailable"
-          reason?: string
-        }
-      }
-    | {
-        id: string
-        type: "session.host.continuation"
-        properties: {
-          operationKey: string
-          directory: string
-          stage: "checking" | "syncing" | "creating"
-        }
-      }
     | SyncEventSessionCreated
     | SyncEventSessionUpdated
     | SyncEventSessionDeleted
@@ -2526,6 +1462,8 @@ export type McpLocalConfig = {
     [key: string]: string
   }
   enabled?: boolean
+  on_demand?: boolean
+  description?: string
   timeout?: number
 }
 
@@ -2547,6 +1485,8 @@ export type McpRemoteConfig = {
    */
   url: string
   enabled?: boolean
+  on_demand?: boolean
+  description?: string
   headers?: {
     [key: string]: string
   }
@@ -2702,7 +1642,9 @@ export type Config = {
       | McpLocalConfig
       | McpRemoteConfig
       | {
-          enabled: boolean
+          enabled?: boolean
+          on_demand?: boolean
+          description?: string
         }
   }
   /**
@@ -2743,6 +1685,7 @@ export type Config = {
             }
       }
   instructions?: Array<string>
+  instructions_disabled?: Array<string>
   layout?: LayoutConfig
   permission?: PermissionConfig
   tools?: {
@@ -2778,10 +1721,15 @@ export type Config = {
     image_generation_model?: string
     native_notebook_tools?: boolean
     glob_include_ignored?: Array<string>
+    swe_pruner?: boolean
+    swe_pruner_model?: string
     code_mode?: boolean
     speech_to_text_model?: string
     speech_to_text_base_url?: string
     speech_to_text_api_key?: string
+    speech_to_text_mode?: "transcribe" | "translate"
+    advisor_model?: string
+    advisor_variant?: string
     openTelemetry?: boolean
     primary_tools?: Array<string>
     continue_loop_on_deny?: boolean
@@ -3160,6 +2108,15 @@ export type Command = {
   hints: Array<string>
 }
 
+export type BuiltinAction = {
+  name: string
+  description?: string
+  source: "builtin"
+  kind: "action"
+}
+
+export type CommandCatalog = Command | BuiltinAction
+
 export type Agent = {
   name: string
   displayName?: string
@@ -3296,12 +2253,6 @@ export type PermissionRequest = {
     messageID: string
     callID: string
   }
-  /**
-   * Requires an interactive, one-time approval under the organization policy.
-   */
-  managed?: {
-    revision: number
-  }
 }
 
 export type PermissionNotFoundError = {
@@ -3309,28 +2260,6 @@ export type PermissionNotFoundError = {
   requestID: string
   message: string
 }
-
-export type PermissionManagedState =
-  | {
-      status: "personal"
-    }
-  | {
-      status: "disabled" | "active"
-      organization: string
-      revision: number
-      unrestricted: boolean
-      client_configuration?: {
-        disable_auto_approve?: true
-        disable_telemetry?: true
-        hide_session_dollar_values?: true
-        disable_client_byok?: true
-      }
-    }
-  | {
-      status: "unavailable"
-      organization: string
-      reason: "unavailable" | "unauthorized" | "invalid" | "update-required"
-    }
 
 export type ProviderFailure = {
   providerID: string
@@ -3375,11 +2304,6 @@ export type ProviderAuthAuthorization = {
   url: string
   method: "auto" | "code"
   instructions: string
-  attemptID?: string
-  /**
-   * Managed reconnect device deadline as Unix milliseconds
-   */
-  expiresAt?: number
 }
 
 export type ProviderAuthError1 = {
@@ -3394,37 +2318,7 @@ export type ProviderAuthError1 = {
     field?: string
     message?: string
     kind?: string
-    reason?:
-      | "already_signed_in"
-      | "account_busy"
-      | "account_mismatch"
-      | "cancelled"
-      | "denied"
-      | "expired"
-      | "inactive"
-      | "invalid_request"
-      | "revocation_pending"
-      | "store_inconsistent"
-      | "store_prerequisite_absent"
-      | "store_unavailable"
-      | "unavailable"
-      | "sign_in_in_progress"
-      | "not_available_in_this_mode"
-      | "rate_limited"
-      | "reconnect_required"
   }
-}
-
-export type KiloAuthorizeRateLimited = {
-  name: "BadRequest"
-  data: {
-    reason: "rate_limited"
-    retryAfterSeconds: number
-  }
-}
-
-export type EffectHttpApiErrorForbidden = {
-  _tag: "Forbidden"
 }
 
 export type Session1 = {
@@ -3810,76 +2704,6 @@ export type Session7 = {
     diff?: string
     workspace?: "restored" | "snapshots-disabled" | "unavailable" | "not-a-git-repo"
   }
-}
-
-export type KiloAccountReason =
-  | "context_unavailable"
-  | "context_invalid"
-  | "credential_rejected"
-  | "locked_elsewhere"
-  | "lock_conflict"
-  | "organization_locked"
-  | "locked_organization_access_blocked"
-  | "personal_account_disabled"
-  | "organization_unknown"
-  | "organization_access_blocked"
-  | "credential_scope_mismatch"
-  | "context_changed"
-  | "policy_unavailable"
-  | "policy_unauthorized"
-  | "policy_invalid"
-  | "policy_update_required"
-  | "session_scope_changed"
-  | "session_scope_unknown"
-  | "execution_unavailable"
-
-export type KiloClientContext =
-  | {
-      status: "available"
-      organizations: Array<{
-        id: string
-        managed: boolean
-      }>
-      hasPersonalAccount: boolean
-      lockedOrganizationId: null
-    }
-  | {
-      status: "available"
-      organizations: Array<{
-        id: string
-        managed: boolean
-      }>
-      hasPersonalAccount: boolean
-      lockedOrganizationId: string
-      lockedOrganization: {
-        name: string
-        status: "available" | "access_blocked"
-      }
-    }
-  | {
-      status: "locked_elsewhere"
-      reason: "locked_elsewhere"
-      message: string
-    }
-  | {
-      status: "conflict"
-      reason: "lock_conflict"
-      message: string
-      organizations?: Array<{
-        id: string
-        name: string
-      }>
-    }
-  | {
-      status: "unavailable"
-      reason: "context_unavailable" | "context_invalid" | "credential_rejected"
-      message: string
-    }
-
-export type KiloAccountContextError = {
-  reason: KiloAccountReason
-  message: string
-  context?: KiloClientContext
 }
 
 export type TextPartInput = {
@@ -4355,12 +3179,6 @@ export type ConflictError = {
   _tag: "ConflictError"
   message: string
   resource?: string
-}
-
-export type KiloWorkDenied = {
-  reason: KiloAccountReason
-  message: string
-  context?: KiloClientContext
 }
 
 export type EffectHttpApiErrorUnauthorized = {
@@ -5063,11 +3881,6 @@ export type UnauthorizedError = {
   message: string
 }
 
-export type ForbiddenError = {
-  _tag: "ForbiddenError"
-  message: string
-}
-
 export type UpstreamError = {
   _tag: "UpstreamError"
   message: string
@@ -5194,7 +4007,6 @@ export type SessionHostWorkspace = {
   id: SessionHostWorkspaceIdentity
   name?: string
   repository: SessionHostWorkspaceRepository
-  organizationID?: null
   profileID?: string
   deletionState: "active" | "deleting" | "deleted"
   created: number
@@ -5236,7 +4048,6 @@ export type SessionHostCreateWorkspaceInput = {
   operationKey: string
   messageID?: string
   organizationID?: SessionHostOrganizationId
-  personal?: true
   additionalRepositoryIDs?: Array<number>
   integrationID?: string
 }
@@ -5252,6 +4063,11 @@ export type SessionHostCreateConflictError = {
   code: "creation_in_progress" | "operation_key_reuse_mismatch" | "session_create_intent_conflict"
   message: string
   retryable: boolean
+}
+
+export type ForbiddenError = {
+  _tag: "ForbiddenError"
+  message: string
 }
 
 export type SessionHostContinueWorkspaceInput = {
@@ -5322,17 +4138,6 @@ export type SessionHostWorkspaceRepositoryPage = {
     private: boolean
   }>
   nextPage?: number
-}
-
-export type SessionHostWorkspaceRepositoryCatalog = {
-  organizationID?: SessionHostOrganizationId
-  repositories: Array<{
-    id: number
-    fullName: string
-    private: boolean
-  }>
-  hasIntegration: boolean
-  partial: boolean
 }
 
 export type SessionHostWorkspaceProfileDefaultInput = {
@@ -5664,7 +4469,6 @@ export type SessionHostWorkspaceSessionStartBody = {
   operationKey: string
   messageID: string
   organizationID?: SessionHostOrganizationId
-  personal?: true
 }
 
 export type SessionHostWorkspaceSessionStartResult = {
@@ -5679,18 +4483,6 @@ export type KilocodeSessionImportResult = {
   id: string
   skipped?: boolean
 }
-
-export type SessionDollarVisibility =
-  | {
-      status: "visible"
-      expiresAt?: number
-    }
-  | {
-      status: "restricted"
-    }
-  | {
-      status: "unavailable"
-    }
 
 export type MemoryApiClientError = {
   name: "MemoryApiClientError"
@@ -5735,13 +4527,6 @@ export type PromptInput = {
   text: string
   files?: Array<PromptInputFileAttachment>
   agents?: Array<PromptAgentAttachment>
-}
-
-export type KiloPromptAccountContextError = {
-  _tag: "KiloPromptAccountContextError"
-  reason: KiloAccountReason
-  message: string
-  context?: KiloClientContext
 }
 
 export type MessageNotFoundError = {
@@ -6008,6 +4793,10 @@ export type ProjectCopyError = {
   }
 }
 
+export type EffectHttpApiErrorForbidden = {
+  _tag: "Forbidden"
+}
+
 export type CredentialValue = CredentialOAuth | CredentialKey
 
 export type IntegrationInputs = {
@@ -6227,7 +5016,6 @@ export type EventKiloSessionsRemoteStatusChanged = {
   properties: {
     enabled: boolean
     connected: boolean
-    notice?: string
   }
 }
 
@@ -7214,12 +6002,6 @@ export type EventPermissionAsked = {
     tool?: {
       messageID: string
       callID: string
-    }
-    /**
-     * Requires an interactive, one-time approval under the organization policy.
-     */
-    managed?: {
-      revision: number
     }
   }
 }
@@ -10057,12 +8839,6 @@ export type PermissionAsked = {
       messageID: string
       callID: string
     }
-    /**
-     * Requires an interactive, one-time approval under the organization policy.
-     */
-    managed?: {
-      revision: number
-    }
   }
 }
 
@@ -10622,1165 +9398,6 @@ export type ProjectCopyCopy = {
   directory: string
 }
 
-export type EventModelsDevRefreshed1 = {
-  id: string
-  type: "models-dev.refreshed"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
-export type EventIntegrationUpdated1 = {
-  id: string
-  type: "integration.updated"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
-export type EventIntegrationConnectionUpdated1 = {
-  id: string
-  type: "integration.connection.updated"
-  properties: {
-    integrationID: string
-  }
-}
-
-export type EventCatalogUpdated1 = {
-  id: string
-  type: "catalog.updated"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
-export type EventSessionCreated1 = {
-  id: string
-  type: "session.created"
-  properties: {
-    sessionID: string
-    info: Session
-  }
-}
-
-export type EventSessionUpdated1 = {
-  id: string
-  type: "session.updated"
-  properties: {
-    sessionID: string
-    info: Session
-  }
-}
-
-export type EventSessionDeleted1 = {
-  id: string
-  type: "session.deleted"
-  properties: {
-    sessionID: string
-    info: Session
-  }
-}
-
-export type EventMessageUpdated1 = {
-  id: string
-  type: "message.updated"
-  properties: {
-    sessionID: string
-    info: Message
-  }
-}
-
-export type EventMessageRemoved1 = {
-  id: string
-  type: "message.removed"
-  properties: {
-    sessionID: string
-    messageID: string
-  }
-}
-
-export type EventMessagePartUpdated1 = {
-  id: string
-  type: "message.part.updated"
-  properties: {
-    sessionID: string
-    part: Part
-    time: number
-  }
-}
-
-export type EventMessagePartRemoved1 = {
-  id: string
-  type: "message.part.removed"
-  properties: {
-    sessionID: string
-    messageID: string
-    partID: string
-  }
-}
-
-export type EventSessionNextAgentSwitched1 = {
-  id: string
-  type: "session.next.agent.switched"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    agent: string
-  }
-}
-
-export type EventSessionNextModelSwitched1 = {
-  id: string
-  type: "session.next.model.switched"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    model: ModelRef
-  }
-}
-
-export type EventSessionNextMoved1 = {
-  id: string
-  type: "session.next.moved"
-  properties: {
-    timestamp: number
-    sessionID: string
-    location: LocationRef
-    subdirectory?: string
-  }
-}
-
-export type EventSessionNextPrompted1 = {
-  id: string
-  type: "session.next.prompted"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    prompt: Prompt
-    delivery: "steer" | "queue"
-  }
-}
-
-export type EventSessionNextPromptAdmitted1 = {
-  id: string
-  type: "session.next.prompt.admitted"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    prompt: Prompt
-    delivery: "steer" | "queue"
-  }
-}
-
-export type EventSessionNextContextUpdated1 = {
-  id: string
-  type: "session.next.context.updated"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    text: string
-  }
-}
-
-export type EventSessionNextSynthetic1 = {
-  id: string
-  type: "session.next.synthetic"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    text: string
-  }
-}
-
-export type EventSessionNextShellStarted1 = {
-  id: string
-  type: "session.next.shell.started"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    callID: string
-    command: string
-  }
-}
-
-export type EventSessionNextShellEnded1 = {
-  id: string
-  type: "session.next.shell.ended"
-  properties: {
-    timestamp: number
-    sessionID: string
-    callID: string
-    output: string
-  }
-}
-
-export type EventSessionNextStepStarted1 = {
-  id: string
-  type: "session.next.step.started"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    agent: string
-    model: ModelRef
-    snapshot?: string
-  }
-}
-
-export type EventSessionNextStepEnded1 = {
-  id: string
-  type: "session.next.step.ended"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    finish: string
-    cost: number
-    tokens: {
-      input: number
-      output: number
-      reasoning: number
-      cache: {
-        read: number
-        write: number
-      }
-    }
-    snapshot?: string
-    files?: Array<string>
-  }
-}
-
-export type EventSessionNextStepFailed1 = {
-  id: string
-  type: "session.next.step.failed"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    error: SessionErrorUnknown
-  }
-}
-
-export type EventSessionNextTextStarted1 = {
-  id: string
-  type: "session.next.text.started"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    textID: string
-  }
-}
-
-export type EventSessionNextTextDelta1 = {
-  id: string
-  type: "session.next.text.delta"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    textID: string
-    delta: string
-  }
-}
-
-export type EventSessionNextTextEnded1 = {
-  id: string
-  type: "session.next.text.ended"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    textID: string
-    text: string
-  }
-}
-
-export type EventSessionNextReasoningStarted1 = {
-  id: string
-  type: "session.next.reasoning.started"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    reasoningID: string
-    providerMetadata?: LlmProviderMetadata
-  }
-}
-
-export type EventSessionNextReasoningDelta1 = {
-  id: string
-  type: "session.next.reasoning.delta"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    reasoningID: string
-    delta: string
-  }
-}
-
-export type EventSessionNextReasoningEnded1 = {
-  id: string
-  type: "session.next.reasoning.ended"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    reasoningID: string
-    text: string
-    providerMetadata?: LlmProviderMetadata
-  }
-}
-
-export type EventSessionNextToolInputStarted1 = {
-  id: string
-  type: "session.next.tool.input.started"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    callID: string
-    name: string
-  }
-}
-
-export type EventSessionNextToolInputDelta1 = {
-  id: string
-  type: "session.next.tool.input.delta"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    callID: string
-    delta: string
-  }
-}
-
-export type EventSessionNextToolInputEnded1 = {
-  id: string
-  type: "session.next.tool.input.ended"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    callID: string
-    text: string
-  }
-}
-
-export type EventSessionNextToolCalled1 = {
-  id: string
-  type: "session.next.tool.called"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    callID: string
-    tool: string
-    input: {
-      [key: string]: unknown
-    }
-    provider: {
-      executed: boolean
-      metadata?: LlmProviderMetadata
-    }
-  }
-}
-
-export type EventSessionNextToolProgress1 = {
-  id: string
-  type: "session.next.tool.progress"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    callID: string
-    structured: {
-      [key: string]: unknown
-    }
-    content: Array<LlmToolContent>
-  }
-}
-
-export type EventSessionNextToolSuccess1 = {
-  id: string
-  type: "session.next.tool.success"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    callID: string
-    structured: {
-      [key: string]: unknown
-    }
-    content: Array<LlmToolContent>
-    outputPaths?: Array<string>
-    result?: unknown
-    provider: {
-      executed: boolean
-      metadata?: LlmProviderMetadata
-    }
-  }
-}
-
-export type EventSessionNextToolFailed1 = {
-  id: string
-  type: "session.next.tool.failed"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    callID: string
-    error: SessionErrorUnknown
-    result?: unknown
-    provider: {
-      executed: boolean
-      metadata?: LlmProviderMetadata
-    }
-  }
-}
-
-export type EventSessionNextRetried1 = {
-  id: string
-  type: "session.next.retried"
-  properties: {
-    timestamp: number
-    sessionID: string
-    attempt: number
-    error: SessionNextRetryError
-  }
-}
-
-export type EventSessionNextCompactionStarted1 = {
-  id: string
-  type: "session.next.compaction.started"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    reason: "auto" | "manual"
-  }
-}
-
-export type EventSessionNextCompactionDelta1 = {
-  id: string
-  type: "session.next.compaction.delta"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    text: string
-  }
-}
-
-export type EventSessionNextCompactionEnded1 = {
-  id: string
-  type: "session.next.compaction.ended"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    reason: "auto" | "manual"
-    text: string
-    recent: string
-    include?: string
-  }
-}
-
-export type EventSessionNextRevertStaged1 = {
-  id: string
-  type: "session.next.revert.staged"
-  properties: {
-    timestamp: number
-    sessionID: string
-    revert: RevertState
-  }
-}
-
-export type EventSessionNextRevertCleared1 = {
-  id: string
-  type: "session.next.revert.cleared"
-  properties: {
-    timestamp: number
-    sessionID: string
-  }
-}
-
-export type EventSessionNextRevertCommitted1 = {
-  id: string
-  type: "session.next.revert.committed"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-  }
-}
-
-export type EventMessagePartDelta1 = {
-  id: string
-  type: "message.part.delta"
-  properties: {
-    sessionID: string
-    messageID: string
-    partID: string
-    field: string
-    delta: string
-  }
-}
-
-export type EventSessionDiff1 = {
-  id: string
-  type: "session.diff"
-  properties: {
-    sessionID: string
-    diff: Array<SnapshotFileDiff>
-  }
-}
-
-export type EventSessionError1 = {
-  id: string
-  type: "session.error"
-  properties: {
-    sessionID?: string
-    error?:
-      | ProviderAuthError
-      | UnknownError
-      | MessageOutputLengthError
-      | MessageAbortedError
-      | StructuredOutputError
-      | ContextOverflowError
-      | ContentFilterError
-      | ApiError
-  }
-}
-
-export type EventInstallationUpdated1 = {
-  id: string
-  type: "installation.updated"
-  properties: {
-    version: string
-  }
-}
-
-export type EventInstallationUpdateAvailable1 = {
-  id: string
-  type: "installation.update-available"
-  properties: {
-    version: string
-  }
-}
-
-export type EventFileEdited1 = {
-  id: string
-  type: "file.edited"
-  properties: {
-    file: string
-  }
-}
-
-export type EventReferenceUpdated1 = {
-  id: string
-  type: "reference.updated"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
-export type EventPermissionV2Asked1 = {
-  id: string
-  type: "permission.v2.asked"
-  properties: {
-    id: string
-    sessionID: string
-    action: string
-    resources: Array<string>
-    save?: Array<string>
-    metadata?: {
-      [key: string]: unknown
-    }
-    source?: PermissionV2Source
-  }
-}
-
-export type EventPermissionV2Replied1 = {
-  id: string
-  type: "permission.v2.replied"
-  properties: {
-    sessionID: string
-    requestID: string
-    reply: PermissionV2Reply
-  }
-}
-
-export type EventPluginAdded1 = {
-  id: string
-  type: "plugin.added"
-  properties: {
-    id: string
-  }
-}
-
-export type EventProjectDirectoriesUpdated1 = {
-  id: string
-  type: "project.directories.updated"
-  properties: {
-    projectID: string
-  }
-}
-
-export type EventFileWatcherUpdated1 = {
-  id: string
-  type: "file.watcher.updated"
-  properties: {
-    file: string
-    event: "add" | "change" | "unlink"
-  }
-}
-
-export type EventPtyCreated1 = {
-  id: string
-  type: "pty.created"
-  properties: {
-    info: Pty
-  }
-}
-
-export type EventPtyUpdated1 = {
-  id: string
-  type: "pty.updated"
-  properties: {
-    info: Pty
-  }
-}
-
-export type EventPtyExited1 = {
-  id: string
-  type: "pty.exited"
-  properties: {
-    id: string
-    exitCode: number
-  }
-}
-
-export type EventPtyDeleted1 = {
-  id: string
-  type: "pty.deleted"
-  properties: {
-    id: string
-  }
-}
-
-export type EventQuestionV2Asked1 = {
-  id: string
-  type: "question.v2.asked"
-  properties: {
-    id: string
-    sessionID: string
-    /**
-     * Questions to ask
-     */
-    questions: Array<QuestionV2Info>
-    tool?: QuestionV2Tool
-  }
-}
-
-export type EventQuestionV2Replied1 = {
-  id: string
-  type: "question.v2.replied"
-  properties: {
-    sessionID: string
-    requestID: string
-    answers: Array<QuestionV2Answer>
-  }
-}
-
-export type EventQuestionV2Rejected1 = {
-  id: string
-  type: "question.v2.rejected"
-  properties: {
-    sessionID: string
-    requestID: string
-  }
-}
-
-export type EventTodoUpdated1 = {
-  id: string
-  type: "todo.updated"
-  properties: {
-    sessionID: string
-    todos: Array<Todo>
-  }
-}
-
-export type EventLspUpdated1 = {
-  id: string
-  type: "lsp.updated"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
-export type EventPermissionAsked1 = {
-  id: string
-  type: "permission.asked"
-  properties: {
-    id: string
-    sessionID: string
-    permission: string
-    patterns: Array<string>
-    metadata: {
-      [key: string]: unknown
-    }
-    always: Array<string>
-    tool?: {
-      messageID: string
-      callID: string
-    }
-    /**
-     * Requires an interactive, one-time approval under the organization policy.
-     */
-    managed?: {
-      revision: number
-    }
-  }
-}
-
-export type EventPermissionReplied1 = {
-  id: string
-  type: "permission.replied"
-  properties: {
-    sessionID: string
-    requestID: string
-    reply: "once" | "always" | "reject"
-  }
-}
-
-export type EventTuiPromptAppend1 = {
-  id: string
-  type: "tui.prompt.append"
-  properties: {
-    text: string
-  }
-}
-
-export type EventTuiCommandExecute1 = {
-  id: string
-  type: "tui.command.execute"
-  properties: {
-    command:
-      | "session.list"
-      | "session.new"
-      | "session.share"
-      | "session.interrupt"
-      | "session.compact"
-      | "session.page.up"
-      | "session.page.down"
-      | "session.line.up"
-      | "session.line.down"
-      | "session.half.page.up"
-      | "session.half.page.down"
-      | "session.first"
-      | "session.last"
-      | "prompt.clear"
-      | "prompt.submit"
-      | "agent.cycle"
-      | string
-  }
-}
-
-export type EventTuiToastShow1 = {
-  id: string
-  type: "tui.toast.show"
-  properties: {
-    title?: string
-    message: string
-    variant: "info" | "success" | "warning" | "error"
-    duration?: number
-  }
-}
-
-export type EventTuiSessionSelect1 = {
-  id: string
-  type: "tui.session.select"
-  properties: {
-    /**
-     * Session ID to navigate to
-     */
-    sessionID: string
-  }
-}
-
-export type EventMcpToolsChanged1 = {
-  id: string
-  type: "mcp.tools.changed"
-  properties: {
-    server: string
-  }
-}
-
-export type EventMcpBrowserOpenFailed1 = {
-  id: string
-  type: "mcp.browser.open.failed"
-  properties: {
-    mcpName: string
-    url: string
-  }
-}
-
-export type EventMcpAuthUrl1 = {
-  id: string
-  type: "mcp.auth.url"
-  properties: {
-    mcpName: string
-    url: string
-  }
-}
-
-export type EventCommandExecuted1 = {
-  id: string
-  type: "command.executed"
-  properties: {
-    name: string
-    sessionID: string
-    arguments: string
-    messageID: string
-  }
-}
-
-export type EventProjectUpdated1 = {
-  id: string
-  type: "project.updated"
-  properties: {
-    id: string
-    worktree: string
-    vcs?: ProjectVcs
-    name?: string
-    icon?: ProjectIcon
-    commands?: ProjectCommands
-    time: ProjectTime
-    sandboxes: Array<string>
-  }
-}
-
-export type EventSessionStatus1 = {
-  id: string
-  type: "session.status"
-  properties: {
-    sessionID: string
-    status: SessionStatus
-  }
-}
-
-export type EventSessionIdle1 = {
-  id: string
-  type: "session.idle"
-  properties: {
-    sessionID: string
-  }
-}
-
-export type EventQuestionAsked1 = {
-  id: string
-  type: "question.asked"
-  properties: {
-    id: string
-    sessionID: string
-    /**
-     * Questions to ask
-     */
-    questions: Array<QuestionInfo>
-    blocking?: boolean
-    tool?: QuestionTool
-  }
-}
-
-export type EventQuestionReplied1 = {
-  id: string
-  type: "question.replied"
-  properties: {
-    sessionID: string
-    requestID: string
-    answers: Array<QuestionAnswer>
-  }
-}
-
-export type EventQuestionRejected1 = {
-  id: string
-  type: "question.rejected"
-  properties: {
-    sessionID: string
-    requestID: string
-  }
-}
-
-export type EventSessionCompacted1 = {
-  id: string
-  type: "session.compacted"
-  properties: {
-    sessionID: string
-  }
-}
-
-export type EventVcsBranchUpdated1 = {
-  id: string
-  type: "vcs.branch.updated"
-  properties: {
-    branch?: string
-  }
-}
-
-export type EventWorkspaceReady1 = {
-  id: string
-  type: "workspace.ready"
-  properties: {
-    name: string
-  }
-}
-
-export type EventWorkspaceFailed1 = {
-  id: string
-  type: "workspace.failed"
-  properties: {
-    message: string
-  }
-}
-
-export type EventWorkspaceStatus1 = {
-  id: string
-  type: "workspace.status"
-  properties: {
-    workspaceID: string
-    status: "connected" | "connecting" | "disconnected" | "error"
-  }
-}
-
-export type EventWorktreeReady1 = {
-  id: string
-  type: "worktree.ready"
-  properties: {
-    name: string
-    branch?: string
-  }
-}
-
-export type EventWorktreeFailed1 = {
-  id: string
-  type: "worktree.failed"
-  properties: {
-    message: string
-  }
-}
-
-export type EventWorktreeSetupReady1 = {
-  id: string
-  type: "worktree.setup.ready"
-  properties: {
-    name: string
-    branch?: string
-  }
-}
-
-export type EventServerConnected1 = {
-  id: string
-  type: "server.connected"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
-export type EventGlobalDisposed1 = {
-  id: string
-  type: "global.disposed"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
-export type EventGlobalConfigUpdated1 = {
-  id: string
-  type: "global.config.updated"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
-export type EventSessionDrained1 = {
-  id: string
-  type: "session.drained"
-  properties: {
-    sessionID: string
-    token: string
-  }
-}
-
-export type EventSessionDrainInterrupted1 = {
-  id: string
-  type: "session.drain.interrupted"
-  properties: {
-    sessionID: string
-  }
-}
-
-export type EventSessionWakeup1 = {
-  id: string
-  type: "session.wakeup"
-  properties: {
-    sessionID: string
-    pending: number
-  }
-}
-
-export type EventSessionHostAvailability1 = {
-  id: string
-  type: "session.host.availability"
-  properties: {
-    providerID: string
-    sessionID?: string
-    state: "available" | "unavailable"
-    reason?: string
-  }
-}
-
-export type EventSessionHostContinuation1 = {
-  id: string
-  type: "session.host.continuation"
-  properties: {
-    operationKey: string
-    directory: string
-    stage: "checking" | "syncing" | "creating"
-  }
-}
-
-export type EventMemoryStatus1 = {
-  id: string
-  type: "memory.status"
-  properties: {
-    directory: string
-    sessionID?: string
-    enabled: boolean
-    state: "idle" | "checking" | "injecting" | "updating" | "skipped" | "error"
-    reason?: string
-    project: {
-      bytes: number | "NaN" | "Infinity" | "-Infinity"
-      estimatedTokens: number | "NaN" | "Infinity" | "-Infinity"
-      truncated: boolean
-      updatedAt?: number | "NaN" | "Infinity" | "-Infinity"
-    }
-    consolidation?: {
-      trigger: "explicit" | "turn-close" | "rebuild"
-      operationCount: number | "NaN" | "Infinity" | "-Infinity"
-      cost: number | "NaN" | "Infinity" | "-Infinity"
-      tokens: number | "NaN" | "Infinity" | "-Infinity"
-    }
-    detail?: {
-      type: "saved" | "skipped" | "recalled"
-      message: string
-      reason?: string
-      duplicateOf?: string
-      tokens?: number | "NaN" | "Infinity" | "-Infinity"
-      operationCount?: number | "NaN" | "Infinity" | "-Infinity"
-      added?: number | "NaN" | "Infinity" | "-Infinity"
-      removed?: number | "NaN" | "Infinity" | "-Infinity"
-      skippedCount?: number | "NaN" | "Infinity" | "-Infinity"
-      sources?: Array<string>
-      files?: Array<string>
-    }
-  }
-}
-
-export type EventMemoryUpdated1 = {
-  id: string
-  type: "memory.updated"
-  properties: {
-    directory: string
-    sessionID?: string
-    enabled: boolean
-    state: "idle" | "checking" | "injecting" | "updating" | "skipped" | "error"
-    reason?: string
-    project: {
-      bytes: number | "NaN" | "Infinity" | "-Infinity"
-      estimatedTokens: number | "NaN" | "Infinity" | "-Infinity"
-      truncated: boolean
-      updatedAt?: number | "NaN" | "Infinity" | "-Infinity"
-    }
-    consolidation?: {
-      trigger: "explicit" | "turn-close" | "rebuild"
-      operationCount: number | "NaN" | "Infinity" | "-Infinity"
-      cost: number | "NaN" | "Infinity" | "-Infinity"
-      tokens: number | "NaN" | "Infinity" | "-Infinity"
-    }
-    detail?: {
-      type: "saved" | "skipped" | "recalled"
-      message: string
-      reason?: string
-      duplicateOf?: string
-      tokens?: number | "NaN" | "Infinity" | "-Infinity"
-      operationCount?: number | "NaN" | "Infinity" | "-Infinity"
-      added?: number | "NaN" | "Infinity" | "-Infinity"
-      removed?: number | "NaN" | "Infinity" | "-Infinity"
-      skippedCount?: number | "NaN" | "Infinity" | "-Infinity"
-      sources?: Array<string>
-      files?: Array<string>
-    }
-  }
-}
-
-export type EventMemoryError1 = {
-  id: string
-  type: "memory.error"
-  properties: {
-    directory: string
-    sessionID?: string
-    enabled: boolean
-    state: "idle" | "checking" | "injecting" | "updating" | "skipped" | "error"
-    reason?: string
-    project: {
-      bytes: number | "NaN" | "Infinity" | "-Infinity"
-      estimatedTokens: number | "NaN" | "Infinity" | "-Infinity"
-      truncated: boolean
-      updatedAt?: number | "NaN" | "Infinity" | "-Infinity"
-    }
-    consolidation?: {
-      trigger: "explicit" | "turn-close" | "rebuild"
-      operationCount: number | "NaN" | "Infinity" | "-Infinity"
-      cost: number | "NaN" | "Infinity" | "-Infinity"
-      tokens: number | "NaN" | "Infinity" | "-Infinity"
-    }
-    detail?: {
-      type: "saved" | "skipped" | "recalled"
-      message: string
-      reason?: string
-      duplicateOf?: string
-      tokens?: number | "NaN" | "Infinity" | "-Infinity"
-      operationCount?: number | "NaN" | "Infinity" | "-Infinity"
-      added?: number | "NaN" | "Infinity" | "-Infinity"
-      removed?: number | "NaN" | "Infinity" | "-Infinity"
-      skippedCount?: number | "NaN" | "Infinity" | "-Infinity"
-      sources?: Array<string>
-      files?: Array<string>
-    }
-  }
-}
-
-export type EventTuiToastShow22 = {
-  id: string
-  type: "tui.toast.show"
-  properties: {
-    title?: string
-    message: string
-    variant: "info" | "success" | "warning" | "error"
-    duration?: number
-  }
-}
-
 export type CredentialOAuth = {
   type: "oauth"
   methodID: string
@@ -11837,10 +9454,6 @@ export type AuthRemoveErrors = {
    * BadRequest | InvalidRequestError
    */
   400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * KiloManagedAccountError
-   */
-  409: KiloManagedAccountError
 }
 
 export type AuthRemoveError = AuthRemoveErrors[keyof AuthRemoveErrors]
@@ -11849,7 +9462,7 @@ export type AuthRemoveResponses = {
   /**
    * Successfully removed authentication credentials
    */
-  200: boolean | "local_reset"
+  200: boolean
 }
 
 export type AuthRemoveResponse = AuthRemoveResponses[keyof AuthRemoveResponses]
@@ -11868,10 +9481,6 @@ export type AuthSetErrors = {
    * BadRequest | InvalidRequestError
    */
   400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * KiloAccountUnavailable
-   */
-  403: KiloAccountUnavailable
 }
 
 export type AuthSetError = AuthSetErrors[keyof AuthSetErrors]
@@ -13166,7 +10775,7 @@ export type CommandListResponses = {
   /**
    * List of commands
    */
-  200: Array<Command>
+  200: Array<CommandCatalog>
 }
 
 export type CommandListResponse = CommandListResponses[keyof CommandListResponses]
@@ -13320,7 +10929,7 @@ export type McpStatusResponses = {
 export type McpStatusResponse = McpStatusResponses[keyof McpStatusResponses]
 
 export type McpAddData = {
-  body?: {
+  body: {
     name: string
     config: McpLocalConfig | McpRemoteConfig
   }
@@ -13426,7 +11035,7 @@ export type McpAuthStartResponses = {
 export type McpAuthStartResponse = McpAuthStartResponses[keyof McpAuthStartResponses]
 
 export type McpAuthCallbackData = {
-  body?: {
+  body: {
     code: string
   }
   path: {
@@ -13602,7 +11211,7 @@ export type McpDisconnectResponses = {
 export type McpDisconnectResponse = McpDisconnectResponses[keyof McpDisconnectResponses]
 
 export type McpReadResourceData = {
-  body?: {
+  body: {
     uri: string
     server: string
   }
@@ -13642,7 +11251,7 @@ export type McpReadResourceResponses = {
 export type McpReadResourceResponse = McpReadResourceResponses[keyof McpReadResourceResponses]
 
 export type McpCallToolData = {
-  body?: {
+  body: {
     server: string
     name: string
     arguments?: {
@@ -14280,40 +11889,12 @@ export type PermissionReplyError = PermissionReplyErrors[keyof PermissionReplyEr
 
 export type PermissionReplyResponses = {
   /**
-   * True if the request is settled; false if the reply was refused and it remains pending
+   * Permission processed successfully
    */
   200: boolean
 }
 
 export type PermissionReplyResponse = PermissionReplyResponses[keyof PermissionReplyResponses]
-
-export type PermissionPolicyData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/permission/policy"
-}
-
-export type PermissionPolicyErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type PermissionPolicyError = PermissionPolicyErrors[keyof PermissionPolicyErrors]
-
-export type PermissionPolicyResponses = {
-  /**
-   * Managed permission policy state
-   */
-  200: PermissionManagedState
-}
-
-export type PermissionPolicyResponse = PermissionPolicyResponses[keyof PermissionPolicyResponses]
 
 export type PermissionSaveAlwaysRulesData = {
   body?: {
@@ -14346,7 +11927,7 @@ export type PermissionSaveAlwaysRulesError = PermissionSaveAlwaysRulesErrors[key
 
 export type PermissionSaveAlwaysRulesResponses = {
   /**
-   * True if processed; false if permanent approval is not permitted
+   * Always-rules saved
    */
   200: boolean
 }
@@ -14359,6 +11940,7 @@ export type PermissionAllowEverythingData = {
     enable: boolean
     requestID?: string
     sessionID?: string
+    runtime?: boolean
   }
   path?: never
   query?: {
@@ -14466,8 +12048,6 @@ export type ProviderOauthAuthorizeData = {
     inputs?: {
       [key: string]: string
     }
-    flow?: "device" | "loopback"
-    reconnect?: boolean
   }
   path: {
     providerID: string
@@ -14484,10 +12064,6 @@ export type ProviderOauthAuthorizeErrors = {
    * ProviderAuthError | InvalidRequestError
    */
   400: ProviderAuthError1 | InvalidRequestError
-  /**
-   * Managed Kilo device authorization is rate limited. The Retry-After header gives the wait in seconds.
-   */
-  429: KiloAuthorizeRateLimited
 }
 
 export type ProviderOauthAuthorizeError = ProviderOauthAuthorizeErrors[keyof ProviderOauthAuthorizeErrors]
@@ -14508,7 +12084,6 @@ export type ProviderOauthCallbackData = {
      */
     method: number
     code?: string
-    attemptID?: string
   }
   path: {
     providerID: string
@@ -14533,107 +12108,10 @@ export type ProviderOauthCallbackResponses = {
   /**
    * OAuth callback processed successfully
    */
-  200:
-    | boolean
-    | {
-        displayName: string
-        account: {
-          email: string
-          name: string
-        }
-        confirmationRequired: boolean
-      }
-}
-
-export type ProviderOauthCallbackResponse = ProviderOauthCallbackResponses[keyof ProviderOauthCallbackResponses]
-
-export type ProviderOauthCancelKiloData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-    attemptID?: string
-  }
-  url: "/provider/kilo/oauth"
-}
-
-export type ProviderOauthCancelKiloErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * Forbidden
-   */
-  403: EffectHttpApiErrorForbidden
-  /**
-   * Not found
-   */
-  404: NotFoundError
-  /**
-   * KiloManagedAccountError
-   */
-  409: KiloManagedAccountError
-}
-
-export type ProviderOauthCancelKiloError = ProviderOauthCancelKiloErrors[keyof ProviderOauthCancelKiloErrors]
-
-export type ProviderOauthCancelKiloResponses = {
-  /**
-   * Pending managed enrollment canceled
-   */
   200: boolean
 }
 
-export type ProviderOauthCancelKiloResponse = ProviderOauthCancelKiloResponses[keyof ProviderOauthCancelKiloResponses]
-
-export type ProviderOauthConfirmKiloData = {
-  body?: {
-    attemptID: string
-  }
-  path?: never
-  query?: never
-  url: "/provider/kilo/oauth/confirm"
-}
-
-export type ProviderOauthConfirmKiloErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * Forbidden
-   */
-  403: EffectHttpApiErrorForbidden
-  /**
-   * Not found
-   */
-  404: NotFoundError
-  /**
-   * KiloManagedAccountError
-   */
-  409: KiloManagedAccountError
-}
-
-export type ProviderOauthConfirmKiloError = ProviderOauthConfirmKiloErrors[keyof ProviderOauthConfirmKiloErrors]
-
-export type ProviderOauthConfirmKiloResponses = {
-  /**
-   * Managed reconnect confirmed
-   */
-  200: {
-    displayName: string
-    account: {
-      email: string
-      name: string
-    }
-    confirmationRequired: boolean
-  }
-}
-
-export type ProviderOauthConfirmKiloResponse =
-  ProviderOauthConfirmKiloResponses[keyof ProviderOauthConfirmKiloResponses]
+export type ProviderOauthCallbackResponse = ProviderOauthCallbackResponses[keyof ProviderOauthCallbackResponses]
 
 export type SessionListData = {
   body?: never
@@ -15039,10 +12517,6 @@ export type SessionPromptErrors = {
    * NotFoundError
    */
   404: NotFoundError
-  /**
-   * KiloAccountContextError
-   */
-  409: KiloAccountContextError
 }
 
 export type SessionPromptError = SessionPromptErrors[keyof SessionPromptErrors]
@@ -15346,10 +12820,6 @@ export type SessionSummarizeErrors = {
    * NotFoundError
    */
   404: NotFoundError
-  /**
-   * KiloAccountContextError
-   */
-  409: KiloAccountContextError
 }
 
 export type SessionSummarizeError = SessionSummarizeErrors[keyof SessionSummarizeErrors]
@@ -15408,10 +12878,6 @@ export type SessionPromptAsyncErrors = {
    * NotFoundError
    */
   404: NotFoundError
-  /**
-   * KiloAccountContextError
-   */
-  409: KiloAccountContextError
 }
 
 export type SessionPromptAsyncError = SessionPromptAsyncErrors[keyof SessionPromptAsyncErrors]
@@ -15462,10 +12928,6 @@ export type SessionCommandErrors = {
    * NotFoundError
    */
   404: NotFoundError
-  /**
-   * KiloAccountContextError
-   */
-  409: KiloAccountContextError
 }
 
 export type SessionCommandError = SessionCommandErrors[keyof SessionCommandErrors]
@@ -15512,9 +12974,9 @@ export type SessionShellErrors = {
    */
   404: NotFoundError
   /**
-   * SessionBusyError | KiloAccountContextError
+   * SessionBusyError
    */
-  409: SessionBusyError | KiloAccountContextError
+  409: SessionBusyError
 }
 
 export type SessionShellError = SessionShellErrors[keyof SessionShellErrors]
@@ -16927,14 +14389,6 @@ export type BranchNameGenerateErrors = {
    * Bad request
    */
   400: BadRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * KiloAccountContextError
-   */
-  409: KiloAccountContextError
 }
 
 export type BranchNameGenerateError = BranchNameGenerateErrors[keyof BranchNameGenerateErrors]
@@ -17493,10 +14947,6 @@ export type IndexingModelsErrors = {
    * Bad request
    */
   400: BadRequestError
-  /**
-   * KiloAccountUnavailable
-   */
-  403: KiloAccountUnavailable
 }
 
 export type IndexingModelsError = IndexingModelsErrors[keyof IndexingModelsErrors]
@@ -17578,7 +15028,6 @@ export type KiloProfileData = {
   query?: {
     directory?: string
     workspace?: string
-    refresh?: boolean | "true" | "false"
   }
   url: "/kilo/profile"
 }
@@ -17588,14 +15037,6 @@ export type KiloProfileErrors = {
    * BadRequest | InvalidRequestError
    */
   400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * KiloAccountUnavailable
-   */
-  403: KiloAccountUnavailable
-  /**
-   * KiloManagedAccountError
-   */
-  409: KiloManagedAccountError
 }
 
 export type KiloProfileError = KiloProfileErrors[keyof KiloProfileErrors]
@@ -17626,9 +15067,6 @@ export type KiloProfileResponses = {
       nextBillingAt?: string | null
     } | null
     currentOrgId: string | null
-    accountVersion?: string | null
-    clientContext?: KiloClientContext
-    workDenied?: KiloWorkDenied
   }
 }
 
@@ -17640,7 +15078,6 @@ export type KiloAuthStatusData = {
   query?: {
     directory?: string
     workspace?: string
-    refresh?: boolean | "true" | "false"
   }
   url: "/kilo/auth-status"
 }
@@ -17662,45 +15099,6 @@ export type KiloAuthStatusResponses = {
     authenticated: boolean
     type?: "api" | "oauth"
     organizationId?: string
-    uts?:
-      | {
-          state: "pending"
-        }
-      | {
-          state: "signed_in"
-          displayName: string
-          version?: string
-        }
-      | {
-          state: "signed_out"
-          version?: null
-        }
-      | {
-          state: "failed"
-          reason:
-            | "already_signed_in"
-            | "account_busy"
-            | "account_mismatch"
-            | "cancelled"
-            | "denied"
-            | "expired"
-            | "inactive"
-            | "invalid_request"
-            | "revocation_pending"
-            | "store_inconsistent"
-            | "store_prerequisite_absent"
-            | "store_unavailable"
-            | "unavailable"
-            | "sign_in_in_progress"
-            | "not_available_in_this_mode"
-            | "rate_limited"
-            | "reconnect_required"
-          retryAfterSeconds?: number
-          version?: null
-        }
-    legacyAccount?: boolean
-    clientContext?: KiloClientContext
-    workDenied?: KiloWorkDenied
   }
 }
 
@@ -17721,10 +15119,6 @@ export type KiloModesErrors = {
    * Bad request
    */
   400: BadRequestError
-  /**
-   * KiloAccountUnavailable
-   */
-  403: KiloAccountUnavailable
 }
 
 export type KiloModesError = KiloModesErrors[keyof KiloModesErrors]
@@ -17764,9 +15158,57 @@ export type KiloModesResponses = {
 
 export type KiloModesResponse = KiloModesResponses[keyof KiloModesResponses]
 
+export type KiloFimData = {
+  body?: {
+    prefix: string
+    suffix: string
+    provider?: string
+    model?: string
+    maxTokens?: number
+    temperature?: number
+  }
+  path?: never
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/kilo/fim"
+}
+
+export type KiloFimErrors = {
+  /**
+   * BadRequest | InvalidRequestError
+   */
+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
+}
+
+export type KiloFimError = KiloFimErrors[keyof KiloFimErrors]
+
+export type KiloFimResponses = {
+  /**
+   * Streaming FIM completion response
+   */
+  200: {
+    choices?: Array<{
+      delta?: {
+        content?: string
+      }
+      text?: string
+    }>
+    usage?: {
+      prompt_tokens?: number
+      completion_tokens?: number
+    }
+    cost?: number
+  }
+}
+
+export type KiloFimResponse = KiloFimResponses[keyof KiloFimResponses]
+
 export type KiloAudioTranscriptionsData = {
   body?: {
     model: string
+    mode?: "transcribe" | "translate"
     input_audio: {
       data: string
       format: string
@@ -17788,14 +15230,6 @@ export type KiloAudioTranscriptionsErrors = {
    * BadRequest | InvalidRequestError
    */
   400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * KiloAccountUnavailable
-   */
-  403: KiloAccountUnavailable
-  /**
-   * KiloAccountContextError
-   */
-  409: KiloAccountContextError
 }
 
 export type KiloAudioTranscriptionsError = KiloAudioTranscriptionsErrors[keyof KiloAudioTranscriptionsErrors]
@@ -17827,10 +15261,6 @@ export type KiloModelsImagesErrors = {
    * BadRequest | InvalidRequestError
    */
   400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * KiloAccountUnavailable
-   */
-  403: KiloAccountUnavailable
 }
 
 export type KiloModelsImagesError = KiloModelsImagesErrors[keyof KiloModelsImagesErrors]
@@ -17863,10 +15293,6 @@ export type KiloModelsTranscriptionsErrors = {
    * BadRequest | InvalidRequestError
    */
   400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * KiloAccountUnavailable
-   */
-  403: KiloAccountUnavailable
 }
 
 export type KiloModelsTranscriptionsError = KiloModelsTranscriptionsErrors[keyof KiloModelsTranscriptionsErrors]
@@ -17899,10 +15325,6 @@ export type KiloNotificationsErrors = {
    * BadRequest | InvalidRequestError
    */
   400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * KiloAccountUnavailable
-   */
-  403: KiloAccountUnavailable
 }
 
 export type KiloNotificationsError = KiloNotificationsErrors[keyof KiloNotificationsErrors]
@@ -17943,14 +15365,6 @@ export type KiloOrganizationSetErrors = {
    * BadRequest | InvalidRequestError
    */
   400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * KiloAccountUnavailable
-   */
-  403: KiloAccountUnavailable
-  /**
-   * KiloAccountContextError
-   */
-  409: KiloAccountContextError
 }
 
 export type KiloOrganizationSetError = KiloOrganizationSetErrors[keyof KiloOrganizationSetErrors]
@@ -17982,10 +15396,6 @@ export type KiloCloudSessionsErrors = {
    * BadRequest | InvalidRequestError
    */
   400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * KiloAccountUnavailable
-   */
-  403: KiloAccountUnavailable
 }
 
 export type KiloCloudSessionsError = KiloCloudSessionsErrors[keyof KiloCloudSessionsErrors]
@@ -18025,10 +15435,6 @@ export type KiloCloudSessionGetErrors = {
    * Bad request
    */
   400: BadRequestError
-  /**
-   * KiloAccountUnavailable
-   */
-  403: KiloAccountUnavailable
   /**
    * Not found
    */
@@ -18090,10 +15496,6 @@ export type KiloCloudSessionImportErrors = {
    */
   400: EffectHttpApiErrorBadRequest | InvalidRequestError
   /**
-   * KiloAccountUnavailable
-   */
-  403: KiloAccountUnavailable
-  /**
    * Not found
    */
   404: NotFoundError
@@ -18145,10 +15547,6 @@ export type KilocodeResumeSessionErrors = {
    * NotFoundError
    */
   404: NotFoundError
-  /**
-   * KiloAccountContextError
-   */
-  409: KiloAccountContextError
 }
 
 export type KilocodeResumeSessionError = KilocodeResumeSessionErrors[keyof KilocodeResumeSessionErrors]
@@ -18639,10 +16037,6 @@ export type KilocodeProviderUsageGetErrors = {
    */
   400: BadRequestError
   /**
-   * KiloAccountUnavailable
-   */
-  403: KiloAccountUnavailable
-  /**
    * ServiceUnavailable
    */
   503: EffectHttpApiErrorServiceUnavailable
@@ -18675,10 +16069,6 @@ export type KilocodeProviderUsageRefreshErrors = {
    * Bad request
    */
   400: BadRequestError
-  /**
-   * KiloAccountUnavailable
-   */
-  403: KiloAccountUnavailable
   /**
    * ServiceUnavailable
    */
@@ -19356,6 +16746,52 @@ export type AnacondaDesktopSyncResponses = {
 
 export type AnacondaDesktopSyncResponse = AnacondaDesktopSyncResponses[keyof AnacondaDesktopSyncResponses]
 
+export type SessionShakeData = {
+  body?: never
+  path: {
+    sessionID: string
+  }
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/session/{sessionID}/shake"
+}
+
+export type SessionShakeErrors = {
+  /**
+   * BadRequest | InvalidRequestError
+   */
+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+}
+
+export type SessionShakeError = SessionShakeErrors[keyof SessionShakeErrors]
+
+export type SessionShakeResponses = {
+  /**
+   * Cleared historical tool output
+   */
+  200: {
+    parts: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    tokens: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    diagnostics?: {
+      rawMessages: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      projectionMessages: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      tools: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      completed: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      protected: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      compacted: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      candidates: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    }
+  }
+}
+
+export type SessionShakeResponse = SessionShakeResponses[keyof SessionShakeResponses]
+
 export type KilocodeMigrateSessionsData = {
   body?: {
     cwd?: string
@@ -19532,7 +16968,6 @@ export type RemoteEnableData = {
   query?: {
     directory?: string
     workspace?: string
-    tenant?: "personal"
   }
   url: "/remote/enable"
 }
@@ -19542,38 +16977,6 @@ export type RemoteEnableErrors = {
    * Bad request
    */
   400: BadRequestError
-  /**
-   * Unauthorized
-   */
-  401: {
-    error: "signed_out"
-    message: string
-    retryAfterSeconds?: number
-  }
-  /**
-   * Error
-   */
-  403: {
-    error: "reconnect_required"
-    message: string
-    retryAfterSeconds?: number
-  }
-  /**
-   * Error
-   */
-  429: {
-    error: "rate_limited"
-    message: string
-    retryAfterSeconds?: number
-  }
-  /**
-   * Error
-   */
-  503: {
-    error: "unavailable"
-    message: string
-    retryAfterSeconds?: number
-  }
 }
 
 export type RemoteEnableError = RemoteEnableErrors[keyof RemoteEnableErrors]
@@ -19780,10 +17183,6 @@ export type SessionHostProvidersErrors = {
    */
   402: SessionHostPaymentRequiredError
   /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
    * NotFoundError
    */
   404: NotFoundError
@@ -19831,10 +17230,6 @@ export type SessionHostListErrors = {
    */
   402: SessionHostPaymentRequiredError
   /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
    * NotFoundError
    */
   404: NotFoundError
@@ -19879,10 +17274,6 @@ export type SessionHostStartErrors = {
    * SessionHostPaymentRequiredError
    */
   402: SessionHostPaymentRequiredError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
   /**
    * NotFoundError
    */
@@ -19931,10 +17322,6 @@ export type SessionHostGetErrors = {
    * SessionHostPaymentRequiredError
    */
   402: SessionHostPaymentRequiredError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
   /**
    * NotFoundError
    */
@@ -19987,10 +17374,6 @@ export type SessionHostTranscriptErrors = {
    */
   402: SessionHostPaymentRequiredError
   /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
    * NotFoundError
    */
   404: NotFoundError
@@ -20041,10 +17424,6 @@ export type SessionHostAttachErrors = {
    */
   402: SessionHostPaymentRequiredError
   /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
    * NotFoundError
    */
   404: NotFoundError
@@ -20092,10 +17471,6 @@ export type SessionHostDetachErrors = {
    */
   402: SessionHostPaymentRequiredError
   /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
    * NotFoundError
    */
   404: NotFoundError
@@ -20137,7 +17512,6 @@ export type SessionHostListWorkspacesData = {
     cursor?: string
     repositoryUrl?: string
     organizationID?: SessionHostOrganizationId
-    personal?: "true"
   }
   url: "/kilocode/session-host/workspace"
 }
@@ -20151,10 +17525,6 @@ export type SessionHostListWorkspacesErrors = {
    * SessionHostPaymentRequiredError
    */
   402: SessionHostPaymentRequiredError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
   /**
    * NotFoundError
    */
@@ -20252,10 +17622,6 @@ export type SessionHostContinueWorkspaceErrors = {
    */
   402: SessionHostPaymentRequiredError | SessionHostInsufficientBalanceError
   /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
    * NotFoundError
    */
   404: NotFoundError
@@ -20304,10 +17670,6 @@ export type SessionHostListWorkspaceProfilesErrors = {
    * SessionHostPaymentRequiredError
    */
   402: SessionHostPaymentRequiredError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
   /**
    * NotFoundError
    */
@@ -20395,60 +17757,6 @@ export type SessionHostListWorkspaceRepositoriesResponses = {
 export type SessionHostListWorkspaceRepositoriesResponse =
   SessionHostListWorkspaceRepositoriesResponses[keyof SessionHostListWorkspaceRepositoriesResponses]
 
-export type SessionHostListWorkspaceRepositoryCatalogData = {
-  body?: never
-  path?: never
-  query?: {
-    organizationID?: string
-    personal?: "true"
-  }
-  url: "/kilocode/session-host/workspace/repositories/catalog"
-}
-
-export type SessionHostListWorkspaceRepositoryCatalogErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * SessionHostPaymentRequiredError
-   */
-  402: SessionHostPaymentRequiredError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * UpstreamError
-   */
-  502: UpstreamError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type SessionHostListWorkspaceRepositoryCatalogError =
-  SessionHostListWorkspaceRepositoryCatalogErrors[keyof SessionHostListWorkspaceRepositoryCatalogErrors]
-
-export type SessionHostListWorkspaceRepositoryCatalogResponses = {
-  /**
-   * GitHub repositories in the resolved scope
-   */
-  200: SessionHostWorkspaceRepositoryCatalog
-}
-
-export type SessionHostListWorkspaceRepositoryCatalogResponse =
-  SessionHostListWorkspaceRepositoryCatalogResponses[keyof SessionHostListWorkspaceRepositoryCatalogResponses]
-
 export type SessionHostSetWorkspacePersonalDefaultProfileData = {
   body?: SessionHostWorkspaceProfileDefaultInput
   path?: never
@@ -20465,10 +17773,6 @@ export type SessionHostSetWorkspacePersonalDefaultProfileErrors = {
    * SessionHostPaymentRequiredError
    */
   402: SessionHostPaymentRequiredError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
   /**
    * NotFoundError
    */
@@ -20521,10 +17825,6 @@ export type SessionHostClearWorkspacePersonalDefaultProfileErrors = {
    */
   402: SessionHostPaymentRequiredError
   /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
    * NotFoundError
    */
   404: NotFoundError
@@ -20576,10 +17876,6 @@ export type SessionHostDeleteWorkspaceErrors = {
    * SessionHostPaymentRequiredError
    */
   402: SessionHostPaymentRequiredError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
   /**
    * NotFoundError
    */
@@ -20634,10 +17930,6 @@ export type SessionHostGetWorkspaceErrors = {
    */
   402: SessionHostPaymentRequiredError
   /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
    * NotFoundError
    */
   404: NotFoundError
@@ -20687,10 +17979,6 @@ export type SessionHostGetWorkspaceStatusErrors = {
    * SessionHostPaymentRequiredError
    */
   402: SessionHostPaymentRequiredError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
   /**
    * NotFoundError
    */
@@ -20744,10 +18032,6 @@ export type SessionHostGetWorkspacePullRequestErrors = {
    */
   402: SessionHostPaymentRequiredError
   /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
    * NotFoundError
    */
   404: NotFoundError
@@ -20799,10 +18083,6 @@ export type SessionHostRefreshWorkspacePullRequestErrors = {
    * SessionHostPaymentRequiredError
    */
   402: SessionHostPaymentRequiredError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
   /**
    * NotFoundError
    */
@@ -20856,10 +18136,6 @@ export type SessionHostGetWorkspaceChangesErrors = {
    */
   402: SessionHostPaymentRequiredError
   /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
    * NotFoundError
    */
   404: NotFoundError
@@ -20911,10 +18187,6 @@ export type SessionHostRefreshWorkspaceChangesErrors = {
    * SessionHostPaymentRequiredError
    */
   402: SessionHostPaymentRequiredError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
   /**
    * NotFoundError
    */
@@ -20971,10 +18243,6 @@ export type SessionHostGetWorkspaceChangeFileErrors = {
    */
   402: SessionHostPaymentRequiredError
   /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
    * NotFoundError
    */
   404: NotFoundError
@@ -21026,10 +18294,6 @@ export type SessionHostGetWorkspacePullRequestDiffErrors = {
    * SessionHostPaymentRequiredError
    */
   402: SessionHostPaymentRequiredError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
   /**
    * NotFoundError
    */
@@ -21085,10 +18349,6 @@ export type SessionHostGetWorkspacePullRequestDiffFileErrors = {
    */
   402: SessionHostPaymentRequiredError
   /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
    * NotFoundError
    */
   404: NotFoundError
@@ -21143,10 +18403,6 @@ export type SessionHostListWorkspaceSessionsErrors = {
    */
   402: SessionHostPaymentRequiredError
   /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
    * NotFoundError
    */
   404: NotFoundError
@@ -21196,10 +18452,6 @@ export type SessionHostStartWorkspaceSessionErrors = {
    * SessionHostPaymentRequiredError
    */
   402: SessionHostPaymentRequiredError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
   /**
    * NotFoundError
    */
@@ -21535,70 +18787,6 @@ export type KilocodeSessionImportPartResponses = {
 
 export type KilocodeSessionImportPartResponse =
   KilocodeSessionImportPartResponses[keyof KilocodeSessionImportPartResponses]
-
-export type SessionVisibilityData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/visibility"
-}
-
-export type SessionVisibilityErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type SessionVisibilityError = SessionVisibilityErrors[keyof SessionVisibilityErrors]
-
-export type SessionVisibilityResponses = {
-  /**
-   * Presentation-only dollar visibility for the local session tree
-   */
-  200: SessionDollarVisibility
-}
-
-export type SessionVisibilityResponse = SessionVisibilityResponses[keyof SessionVisibilityResponses]
-
-export type SessionCloudVisibilityData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/kilocode/session-visibility/cloud/{sessionID}"
-}
-
-export type SessionCloudVisibilityErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type SessionCloudVisibilityError = SessionCloudVisibilityErrors[keyof SessionCloudVisibilityErrors]
-
-export type SessionCloudVisibilityResponses = {
-  /**
-   * Presentation-only dollar visibility for authenticated Cloud history
-   */
-  200: SessionDollarVisibility
-}
-
-export type SessionCloudVisibilityResponse = SessionCloudVisibilityResponses[keyof SessionCloudVisibilityResponses]
 
 export type SuggestionListData = {
   body?: never
@@ -22833,9 +20021,9 @@ export type V2SessionPromptErrors = {
    */
   404: SessionNotFoundError
   /**
-   * ConflictError | KiloPromptAccountContextError
+   * ConflictError
    */
-  409: ConflictError | KiloPromptAccountContextError
+  409: ConflictError
 }
 
 export type V2SessionPromptError = V2SessionPromptErrors[keyof V2SessionPromptErrors]
