@@ -1,7 +1,16 @@
 import { fetchKiloImageModels, fetchKiloTranscriptionModels } from "@kilocode/kilo-gateway"
+// fork_change start
+import {
+  GROQ_TRANSCRIPTIONS_URL,
+  GROQ_TRANSLATIONS_URL,
+  resolveGroqTranscriptionModel,
+  supportsGroqSpeechToTextMode,
+} from "@kilocode/kilo-gateway/speech-to-text"
+// fork_change end
 import { Effect } from "effect"
-import { HttpServerRequest } from "effect/unstable/http"
+import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http" // fork_change
 import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi"
+import { Auth } from "@/auth" // fork_change
 import { InstanceHttpApi } from "@/server/routes/instance/httpapi/api"
 import { AudioTranscriptionsBody } from "../groups/kilo-gateway"
 import { denyUnsupportedKiloOperation, managedAccountOperation } from "@/kilocode/account/http"
@@ -16,9 +25,19 @@ import { disconnect } from "@/kilocode/server/sse"
 import z from "zod"
 
 const orgId = z.guid()
+// fork_change start
+const GROQ_AUDIO_LIMIT = 25 * 1024 * 1024
+
+function jsonError(error: string, status: number) {
+  return HttpServerResponse.jsonUnsafe({ error }, { status })
+}
+// fork_change end
 
 export const kiloGatewayHandlers = HttpApiBuilder.group(InstanceHttpApi, "kilo", (handlers) =>
   Effect.gen(function* () {
+    // fork_change start
+    const auth = yield* Auth.Service
+    // fork_change end
     const profile = Effect.fn("KiloGatewayHttpApi.profile")(function* (ctx: {
       query: { refresh?: boolean; scope?: "policy" }
     }) {
@@ -152,9 +171,61 @@ export const kiloGatewayHandlers = HttpApiBuilder.group(InstanceHttpApi, "kilo",
       return yield* denyUnsupportedKiloOperation
     })
 
-    const audioTranscriptions = Effect.fn("KiloGatewayHttpApi.audioTranscriptions")(function* (_ctx: {
+    // fork_change start
+    const audioTranscriptions = Effect.fn("KiloGatewayHttpApi.audioTranscriptions")(function* (ctx: {
+      // fork_change end
       payload: typeof AudioTranscriptionsBody.Type
     }) {
+      // fork_change start
+      const model = resolveGroqTranscriptionModel(ctx.payload.model)
+      const mode = ctx.payload.mode ?? "transcribe"
+      if (model) {
+        if (!supportsGroqSpeechToTextMode(ctx.payload.model, mode)) {
+          return jsonError(`Groq model ${model} does not support voice translation`, 400)
+        }
+        const item = yield* auth.get("groq").pipe(Effect.mapError(() => new HttpApiError.Unauthorized({})))
+        const token = item?.type === "api" ? item.key : process.env.GROQ_API_KEY
+        if (!token) return jsonError("Groq API key is not configured", 401)
+        const file =
+          ctx.payload.input_audio.format === "m4a"
+            ? { name: "recording.m4a", type: "audio/mp4" }
+            : ctx.payload.input_audio.format === "wav"
+              ? { name: "recording.wav", type: "audio/wav" }
+              : undefined
+        if (!file) return jsonError("Only WAV or M4A audio input is supported for Groq transcription", 400)
+
+        const audio = Buffer.from(ctx.payload.input_audio.data, "base64")
+        if (!audio.byteLength) return jsonError("No audio was provided", 400)
+        if (audio.byteLength > GROQ_AUDIO_LIMIT) return jsonError("Audio exceeds Groq's 25 MB upload limit", 413)
+
+        const form = new FormData()
+        form.set("file", new Blob([audio], { type: file.type }), file.name)
+        form.set("model", model)
+        form.set("response_format", "json")
+        // The webview locale is not a reliable signal for the spoken language.
+        // Let Groq Whisper detect it from the recording instead.
+        if (ctx.payload.prompt) form.set("prompt", ctx.payload.prompt)
+
+        const request = yield* HttpServerRequest.HttpServerRequest
+        const response = yield* Effect.tryPromise({
+          try: () =>
+            fetch(mode === "translate" ? GROQ_TRANSLATIONS_URL : GROQ_TRANSCRIPTIONS_URL, {
+              method: "POST",
+              headers: { Authorization: `Bearer ${token}` },
+              signal: request.source instanceof Request ? request.source.signal : undefined,
+              body: form,
+            }),
+          catch: () => new HttpApiError.BadRequest({}),
+        })
+        const text = yield* Effect.promise(() => response.text())
+        return HttpServerResponse.raw(text, {
+          status: response.status,
+          contentType: response.headers.get("Content-Type") ?? "application/json",
+        })
+      }
+
+      if (mode === "translate") return jsonError("Voice translation is only supported by compatible Groq models", 400)
+      // fork_change end
       return yield* denyUnsupportedKiloOperation
     })
 
