@@ -70,6 +70,7 @@ export const AllowEverythingInput = z.object({
   enable: z.boolean(),
   requestID: zod(PermissionV1.ID).optional(),
   sessionID: zod(SessionID).optional(),
+  runtime: z.boolean().optional(), // [fork] VS Code runtime shield; in-memory, never persisted
 })
 // kilocode_change end
 
@@ -214,6 +215,8 @@ const layer = Layer.effect(
     )
 
     // kilocode_change start
+    let runtime = false // [fork] VS Code runtime shield: layer-wide, in-memory, managed-policy gated
+    const shield = { permission: "*", pattern: "*", action: "allow" } as const // [fork]
     const policy = (mode: "cached" | "reload" = "cached") => resolvePolicy(auth, config, undefined, mode)
     const managedState = () => policy().pipe(Effect.map(Managed.publicState))
     const authorizationScope = () => policy().pipe(Effect.map(Managed.scope))
@@ -244,7 +247,7 @@ const layer = Layer.effect(
               Managed.independent(rules),
               approved.filter((rule) => rule.action === "deny"),
             )
-          : resolve(permission, pattern, rules, approved, session)
+          : resolve(permission, pattern, rules, runtime ? [...approved, shield] : approved, session) // [fork] runtime shield
       const combined = (pattern: string, rules: Ruleset, session: Ruleset, policy: typeof initial, hard?: Ruleset) => {
         const base = localRule(request.permission, pattern, rules, session, policy.manual)
         if (!policy.operation || base.action === "deny") return base
@@ -629,6 +632,24 @@ const layer = Layer.effect(
       const s = yield* InstanceState.get(state)
 
       if (input.enable && !(yield* canEnableUnrestricted())) return false
+      // [fork] VS Code runtime shield: no persist; release only entries whose current() is "ok"
+      if (input.runtime) {
+        runtime = input.enable
+        if (!input.enable) return true // [fork]
+        const approved = [...s.approved, shield] // [fork]
+        for (const [id, entry] of s.pending) {
+          if (!covered(entry, approved, s.session[entry.info.sessionID] ?? [])) continue
+          if ((yield* current(s.pending, entry)) !== "ok") continue // [fork]
+          s.pending.delete(id)
+          yield* events.publish(Event.Replied, {
+            sessionID: entry.info.sessionID,
+            requestID: entry.info.id,
+            reply: "once",
+          })
+          yield* Deferred.succeed(entry.deferred, undefined)
+        }
+        return true // [fork]
+      }
       if (persist) yield* persist
       if (!input.enable) {
         if (input.sessionID) {

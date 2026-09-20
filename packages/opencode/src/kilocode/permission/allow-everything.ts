@@ -15,6 +15,9 @@ export namespace AllowEverythingPermission {
       const cfg = yield* Config.Service
       const rules: Permission.Ruleset = [{ permission: "*", pattern: "*", action: "allow" }]
 
+      // fork_change start
+      if (input.runtime) return yield* svc.allowEverything({ enable: input.enable, runtime: true })
+      // fork_change end
       const id = input.sessionID ? SessionID.make(input.sessionID) : undefined
       const persist = Effect.gen(function* () {
         if (!id) {
