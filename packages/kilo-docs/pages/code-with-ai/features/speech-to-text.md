@@ -34,7 +34,7 @@ Records audio through the IDE's Java sound support. The JetBrains plugin does no
 
 ### Sign in
 
-Enable and sign in to the Kilo provider to use voice input in prompt fields. Gateway transcription requests use your Kilo account through Kilo Gateway, so no separate OpenAI provider profile or API key is needed.
+Enable and sign in to the Kilo provider to use voice input in prompt fields. Gateway transcription requests use your Kilo account through Kilo Gateway, so no separate OpenAI provider profile or API key is needed. In the VS Code extension, you can instead configure the Groq provider with an API key and select a Groq Whisper model.
 
 ---
 
@@ -43,9 +43,11 @@ Enable and sign in to the Kilo provider to use voice input in prompt fields. Gat
 {% tabs %}
 {% tab label="VS Code" %}
 
-You can optionally choose a transcription model in **Settings** > **Models** > **Speech to Text Model**. Kilo stores this choice as `experimental.speech_to_text_model` in your global Kilo CLI config (`~/.config/kilo/kilo.jsonc`).
+You can optionally choose a transcription model in **Settings** > **Models** > **Speech to Text Model**. Kilo Gateway models route through your Kilo account; Groq Whisper models send audio directly to Groq with the configured Groq API key. Kilo stores this choice as `experimental.speech_to_text_model` in your global Kilo CLI config (`~/.config/kilo/kilo.jsonc`).
 
 The model list is discovered from the Kilo Gateway and reflects the transcription models available to your account or organization, so newly available models appear automatically.
+
+With **Groq / Whisper Large V3**, set **Voice Input Result** to translate speech into English text instead of returning the original spoken language. This uses Groq's translation endpoint. Whisper Large V3 Turbo supports transcription only.
 
 {% /tab %}
 {% tab label="JetBrains" %}
@@ -103,7 +105,7 @@ Custom transcription endpoints are not supported in the JetBrains plugin. Voice 
 
 ## Record prompts
 
-Microphone button visibility differs by client. In VS Code it appears when the Kilo provider is enabled and you are signed in, or when a custom transcription base URL and model are configured. In JetBrains it appears in editable prompt fields whenever the prompt is ready; signing in to the Kilo provider is still required for transcription through Kilo Gateway.
+Microphone button visibility differs by client. In VS Code it appears when the selected transcription provider is enabled and authenticated, or when a custom transcription base URL and model are configured. In JetBrains it appears in editable prompt fields whenever the prompt is ready; signing in to the Kilo provider is still required for transcription through Kilo Gateway.
 
 1. Click the microphone button to start recording
 2. Speak your message clearly
@@ -133,7 +135,7 @@ Use the **Toggle Voice Input** action to start or stop recording. It defaults to
 {% tab label="VS Code" %}
 
 - **Audio capture**: Uses native AVFoundation capture on macOS (unless `KILO_FFMPEG_PATH` or `FFMPEG_PATH` is set) and the bundled FFmpeg helper on Linux and Windows, with fallback to a system `ffmpeg` binary on `PATH`
-- **Transcription**: Sends audio through Kilo Gateway with the selected transcription model, or straight to your own base URL when one is set
+- **Transcription**: Sends audio through Kilo Gateway with the selected transcription model, straight to your own base URL when one is set, or directly to Groq with the configured Groq API key for Groq Whisper models
 
 {% /tab %}
 {% tab label="JetBrains" %}
@@ -158,7 +160,7 @@ Use the **Toggle Voice Input** action to start or stop recording. It defaults to
 
 **Transcription errors:**
 
-- Confirm the Kilo provider remains enabled and signed in, or that your custom base URL and API key are correct
+- Confirm the Kilo provider remains enabled and signed in, or that your Groq API key or custom base URL and API key are correct
 - For a custom base URL, confirm the service exposes `/models` and `/audio/transcriptions`
 - On Linux and Windows, verify a working `ffmpeg` binary is available on your PATH if the bundled helper cannot start. On macOS, confirm microphone access is allowed for the editor
 - Check your internet connection
@@ -195,7 +197,7 @@ Voice transcription in the VS Code extension has these requirements:
 - Requires an active internet connection, unless your custom base URL points at a local service
 - Requires a local VS Code window. In remote windows audio capture runs on the remote machine, which usually has no microphone
 - On Linux and Windows, requires the bundled FFmpeg helper or a system `ffmpeg` binary on `PATH`
-- Requires Kilo Gateway access through your Kilo account, or a custom OpenAI-compatible base URL with an explicit `experimental.speech_to_text_model` value when organization policy allows client-local credentials
+- Requires Kilo Gateway access through your Kilo account or a configured Groq provider API key for Groq Whisper models, or a custom OpenAI-compatible base URL with an explicit `experimental.speech_to_text_model` value when organization policy allows client-local credentials
 - Transcription accuracy depends on audio quality and speech clarity
 
 {% /tab %}
