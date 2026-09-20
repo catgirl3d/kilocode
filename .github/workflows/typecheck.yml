@@ -13,52 +13,12 @@ permissions:
 # kilocode_change end
 
 jobs:
-  # kilocode_change start
-  changes:
-    name: detect typecheck changes
-    runs-on: blacksmith-4vcpu-ubuntu-2404 # kilocode_change
-    permissions:
-      contents: read
-      pull-requests: read # paths-filter lists pull request files through the API
-    outputs:
-      javascript: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.javascript }}
-      jetbrains: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.jetbrains }}
-    steps:
-      - name: Checkout repository
-        if: github.event_name != 'workflow_dispatch'
-        uses: useblacksmith/checkout@41cdeedae8edb2e684ba22896a5fd2a3cb85db6b # kilocode_change
-        env: { BLACKSMITH_VM_ID: "" } # kilocode_change
-
-      - name: Detect typecheck changes
-        if: github.event_name != 'workflow_dispatch'
-        id: filter
-        uses: Kilo-Org/paths-filter@668c092af3649c4b664c54e4b704aa46782f6f7c # v3
-        with:
-          predicate-quantifier: every
-          filters: |
-            javascript:
-              - '**'
-              - '!.changeset/**'
-              - '!.kilo/plans/**'
-              - '!packages/kilo-jetbrains/**'
-            jetbrains:
-              - '**'
-              - '!.changeset/**'
-              - '!.kilo/plans/**'
-              - '!packages/opencode/**'
-              - '!packages/kilo-vscode/**'
-              - '!packages/kilo-docs/**'
-  # kilocode_change end
-
   typecheck-js:
     name: typecheck-js
-    needs: changes # kilocode_change
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.javascript == 'true' # kilocode_change
-    runs-on: blacksmith-4vcpu-ubuntu-2404 # kilocode_change
+    runs-on: ubuntu-latest # kilocode_change
     steps:
       - name: Checkout repository
-        uses: useblacksmith/checkout@41cdeedae8edb2e684ba22896a5fd2a3cb85db6b # kilocode_change
-        env: { BLACKSMITH_VM_ID: "" } # kilocode_change
+        uses: actions/checkout@v6 # kilocode_change
 
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
@@ -72,15 +32,41 @@ jobs:
       # kilocode_change end
 
   # kilocode_change start
-  typecheck-jetbrains:
-    name: typecheck-jetbrains
-    needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.jetbrains == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2404 # kilocode_change
+  jetbrains-changes:
+    if: github.repository == 'Kilo-Org/kilocode'
+    name: detect JetBrains changes
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      pull-requests: read # paths-filter lists pull request files through the API
+    outputs:
+      jetbrains: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.jetbrains }}
     steps:
       - name: Checkout repository
-        uses: useblacksmith/checkout@41cdeedae8edb2e684ba22896a5fd2a3cb85db6b # kilocode_change
-        env: { BLACKSMITH_VM_ID: "" } # kilocode_change
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/checkout@v6
+
+      - name: Detect JetBrains changes
+        if: github.event_name != 'workflow_dispatch'
+        id: filter
+        uses: Kilo-Org/paths-filter@668c092af3649c4b664c54e4b704aa46782f6f7c # v3
+        with:
+          predicate-quantifier: every
+          filters: |
+            jetbrains:
+              - '**'
+              - '!.changeset/**'
+              - '!packages/kilo-vscode/**'
+              - '!packages/kilo-docs/**'
+
+  typecheck-jetbrains:
+    name: typecheck-jetbrains
+    needs: jetbrains-changes
+    if: github.repository == 'Kilo-Org/kilocode' && (github.event_name == 'workflow_dispatch' || needs.jetbrains-changes.outputs.jetbrains == 'true')
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
 
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
@@ -104,32 +90,25 @@ jobs:
 
   required:
     name: typecheck
-    runs-on: blacksmith-4vcpu-ubuntu-2404 # kilocode_change
+    runs-on: ${{ github.repository == 'Kilo-Org/kilocode' && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-latest' }} # kilocode_change
     needs:
       - typecheck-js
-      - changes
+      - jetbrains-changes
       - typecheck-jetbrains
-    if: always()
+    if: always() && github.repository == 'Kilo-Org/kilocode'
     steps:
       - name: Verify typecheck jobs passed
         env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          CHANGES_JAVASCRIPT: ${{ needs.changes.outputs.javascript }}
-          CHANGES_JETBRAINS: ${{ needs.changes.outputs.jetbrains }}
           TYPECHECK_JS_RESULT: ${{ needs.typecheck-js.result }}
+          JETBRAINS_CHANGES_RESULT: ${{ needs.jetbrains-changes.result }}
+          CHANGES_JETBRAINS: ${{ needs.jetbrains-changes.outputs.jetbrains }}
           TYPECHECK_JETBRAINS_RESULT: ${{ needs.typecheck-jetbrains.result }}
         run: |
-          echo "changes=$CHANGES_RESULT"
-          echo "javascript=$CHANGES_JAVASCRIPT"
           echo "typecheck-js=$TYPECHECK_JS_RESULT"
+          echo "jetbrains-changes=$JETBRAINS_CHANGES_RESULT"
           echo "typecheck-jetbrains=$TYPECHECK_JETBRAINS_RESULT"
-          test "$CHANGES_RESULT" = "success"
-          if [ "$CHANGES_JAVASCRIPT" = "true" ]; then
-            test "$TYPECHECK_JS_RESULT" = "success"
-          else
-            test "$CHANGES_JAVASCRIPT" = "false"
-            test "$TYPECHECK_JS_RESULT" = "skipped"
-          fi
+          test "$TYPECHECK_JS_RESULT" = "success"
+          test "$JETBRAINS_CHANGES_RESULT" = "success"
           if [ "$CHANGES_JETBRAINS" = "true" ]; then
             test "$TYPECHECK_JETBRAINS_RESULT" = "success"
           else
