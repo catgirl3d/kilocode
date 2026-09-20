@@ -15,6 +15,7 @@ env:
 
 jobs:
   changes:
+    if: github.repository == 'Kilo-Org/kilocode'
     name: detect JetBrains changes
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm # kilocode_change
     outputs:
@@ -46,7 +47,7 @@ jobs:
   unit:
     name: jetbrains
     needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.jetbrains == 'true'
+    if: github.repository == 'Kilo-Org/kilocode' && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.jetbrains == 'true')
     runs-on: blacksmith-4vcpu-ubuntu-2404-arm # kilocode_change
     defaults:
       run:
@@ -108,7 +109,7 @@ jobs:
     needs:
       - changes
       - unit
-    if: always()
+    if: always() && github.repository == 'Kilo-Org/kilocode'
     runs-on: blacksmith-4vcpu-ubuntu-2404 # kilocode_change
     steps:
       - name: Verify JetBrains jobs passed
