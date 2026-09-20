@@ -1,66 +1,50 @@
 import * as vscode from "vscode"
-import type { Event, KiloClient } from "@kilocode/sdk/v2/client"
-import { replyOnce } from "../kilo-provider/handlers/permission-handler"
-import { accountScope } from "../kilo-provider/account-generation"
+import type { KiloClient } from "@kilocode/sdk/v2/client" // fork_change
 import { policyScope, readPolicy } from "../kilo-provider/managed-policy"
-import { retry } from "../services/cli-backend/retry"
 import type { KiloConnectionService } from "../services/cli-backend/connection-service"
-
-/**
- * Callback that resolves the working directory of a session the extension tracks.
- * Only tracked sessions resolve: the session map holds worktree and sub-agent overrides,
- * so a session that runs in the workspace root is absent from it. Such a session is
- * answered through its recorded permission route or the event's own directory instead.
- * The callback returns `undefined` when no directory is known, so the caller refuses
- * instead of guessing.
- */
-export type DirectoryResolver = (sessionId?: string) => string | undefined
 
 /**
  * Returns every unique directory the extension tracks
  * (workspace root + all registered worktree paths).
  */
 export type AllDirectories = () => string[]
-type Asked = Extract<Event, { type: "permission.asked" }>
 
 export interface AutoApproveController {
   active(): boolean
   state(directory?: string | null): Promise<AutoApproveState>
-  approve(event: Asked, directory?: string): Promise<boolean>
   toggle(directory?: string | null): Promise<boolean>
   onChange(listener: (active: boolean) => void): { dispose(): void }
 }
 
 export type AutoApproveState = {
   active: boolean
-  blocked?: "managed" | "unavailable"
+  blocked?: "managed" // fork_change
   unrestricted?: boolean
 }
 
 const CONFIG = "kilo-code.new.autoApprove"
 const KEY = "enabled"
 
+// fork_change start
 /**
- * Runtime auto-accept toggle for permissions.
- *
- * Instead of writing to the CLI config, the attention coordinator delegates
- * `permission.asked` events here and auto-replies "once". This avoids config-layer
- * issues (merged vs global, sparse defaults) and works even when the sidebar is closed.
+ * Runtime auto-accept toggle for permissions. The persisted extension setting is
+ * applied to each directory-scoped backend without writing global allow rules.
  *
  * The setting is user scoped: the controller follows the user value, and the toggle is
  * written to the user setting. Enabling saves that setting first, so a save that fails
  * leaves auto-approve off and says so. Disabling takes effect in memory at once and
  * still reports a rejected write.
  */
+// fork_change end
 export function registerToggleAutoApprove(
   context: vscode.ExtensionContext,
   connectionService: KiloConnectionService,
-  resolve: DirectoryResolver,
   directories: AllDirectories,
 ): AutoApproveController {
   let active = readActive()
-  // Invalidate in-flight drains and retries on a settings change or a new toggle.
+  // Bumped on state changes to invalidate in-flight runtime syncs. // fork_change
   let generation = 0
+  let queue: Promise<SyncStatus> = Promise.resolve("applied") // fork_change
   const listeners = new Set<(active: boolean) => void>()
 
   const notify = () => {
@@ -70,15 +54,14 @@ export function registerToggleAutoApprove(
   const state = async (directory?: string | null): Promise<AutoApproveState> => {
     const { client, current } = policyScope(connectionService)
     const dir = directory === undefined ? directories().at(0) : directory
-    if (!client || !current() || !dir) return { active: false, blocked: "unavailable" }
+    if (!client || !current() || !dir) return { active } // fork_change
     const policy = await readPolicy(client, dir)
-    if (!policy || policy.status === "unavailable" || !current()) return { active: false, blocked: "unavailable" }
+    if (!policy || policy.status === "unavailable" || !current()) return { active } // fork_change
     if (policy.status === "active" && policy.client_configuration?.disable_auto_approve)
       return { active: false, blocked: "managed", unrestricted: false }
     return { active, unrestricted: policy.status === "personal" || policy.unrestricted }
   }
 
-  // The config-change listener can apply the same value after our own write lands.
   const apply = (next: boolean) => {
     if (next === active) return
     active = next
@@ -86,8 +69,7 @@ export function registerToggleAutoApprove(
     notify()
   }
 
-  // One state transition at a time: a click during the settings write must see the
-  // state that write leaves, not the value it replaced.
+  // Serialize preference writes, but do not keep the transition open on a server RPC. // fork_change
   let transitions: Promise<unknown> = Promise.resolve()
   const transition = <T>(run: () => Promise<T>): Promise<T> => {
     const next = transitions.then(run, run)
@@ -113,10 +95,49 @@ export function registerToggleAutoApprove(
     }
   }
 
+  // fork_change start
+  type SyncStatus = "applied" | "refused" | "failed"
+  const sync = (snapshot: number): Promise<SyncStatus> => {
+    queue = queue.then(async (): Promise<SyncStatus> => {
+      if (generation !== snapshot) return "failed"
+      const client = tryGetClient(connectionService)
+      if (!client) return "failed"
+      const enable = active
+      let synced: SyncStatus = "applied"
+      for (const dir of directories()) {
+        if (generation !== snapshot) return "failed"
+        try {
+          const response = await client.permission.allowEverything(
+            { enable, runtime: true, directory: dir },
+            { throwOnError: true },
+          )
+          if (response?.data === true) continue
+          if (response?.data === false && enable && generation === snapshot) {
+            apply(false)
+            await save(false)
+            vscode.window.showErrorMessage(
+              "Your organization's policy does not permit auto-approve. Auto-approve is off.",
+            )
+            void sync(generation)
+            return "refused"
+          }
+          throw new Error("runtime shield update was not acknowledged")
+        } catch (err) {
+          synced = "failed"
+          console.error("[Kilo New] toggleAutoApprove: failed to update runtime shield:", err)
+        }
+      }
+      return generation === snapshot ? synced : "failed"
+    })
+    return queue
+  }
+  // fork_change end
+
   const setActive = async (next: boolean): Promise<boolean> => {
     if (next) {
       if (await save(true)) {
         apply(true)
+        void sync(generation) // fork_change
         return true
       }
       // The setting still says off. Tell every listener the state it now holds.
@@ -126,101 +147,73 @@ export function registerToggleAutoApprove(
       return false
     }
     apply(false)
+    void sync(generation) // fork_change
     return save(false)
   }
 
-  const drain = async (snapshot: number, scope: number | undefined) => {
-    // Drain any already-pending permission requests across all tracked directories
-    const client = tryGetClient(connectionService)
-    if (!client || scope === undefined) return
-    const current = () =>
-      generation === snapshot && accountScope() === scope && tryGetClient(connectionService) === client
-    for (const dir of directories()) {
-      if (!current()) break
-      try {
-        const { data: pending } = await retry(() => client.permission.list({ directory: dir }, { throwOnError: true }))
-        for (const req of pending) {
-          if (!current()) break
-          if (req.managed || req.metadata?.["sandboxEscalation"] === true || req.metadata?.["skillShell"] === true)
-            continue
-          await replyOnce(client, req.id, dir, current)
-        }
-      } catch (err) {
-        console.error("[Kilo New] toggleAutoApprove: failed to list pending permissions:", err)
-      }
-    }
-  }
-
   const toggle = async (directory?: string | null) => {
-    const intent = ++generation
+    generation++ // fork_change
     const turned = await transition(async () => {
-      const scope = accountScope()
       const status = await state(directory)
-      if (status.blocked) {
+      // fork_change start
+      if (status.blocked === "managed") {
+        // fork_change end
         void vscode.window.showInformationMessage(
-          status.blocked === "managed"
-            ? "Your organization has disabled auto-approve. Your saved preference is unchanged."
-            : "Auto-approve is unavailable until the current permission policy can be verified.",
+          "Your organization has disabled auto-approve. Your saved preference is unchanged.", // fork_change
         )
         return
       }
       const next = !active
-      const current = intent === generation
       const saved = await setActive(next)
-      return { next, saved, snapshot: current ? generation : intent, scope }
+      return { next, saved, snapshot: generation, queue } // fork_change
     })
+    // fork_change start
     if (!turned) return false
-    if (!turned.saved) return active
-    if (turned.next) {
-      vscode.window.showInformationMessage("Auto-approve enabled. Sandbox escalation prompts are excluded.")
-      await drain(turned.snapshot, turned.scope)
-    } else {
-      vscode.window.showInformationMessage("Auto-approve disabled")
+    const synced = await turned.queue
+    if (!turned.saved || generation !== turned.snapshot) return active
+    if (synced !== "applied") {
+      vscode.window.showWarningMessage(
+        turned.next
+          ? "Auto-approve is saved, but the Kilo CLI has not applied it yet. It applies when the extension next connects to the CLI."
+          : "Auto-approve is off in settings, but the Kilo CLI has not confirmed it. Permissions may still be approved automatically until the extension next connects to the CLI.",
+      )
+      return active
     }
+    if (!turned.next) {
+      vscode.window.showInformationMessage("Auto-approve disabled")
+      return active
+    }
+    vscode.window.showInformationMessage("Auto-approve enabled")
     return active
-  }
-
-  const approve = async (event: Asked, directory?: string) => {
-    if (!active) return false
-    const snapshot = generation
-    const scope = accountScope()
-    const client = tryGetClient(connectionService)
-    if (!client || scope === undefined) return false
-    if (
-      event.properties.managed ||
-      event.properties.metadata?.["sandboxEscalation"] === true ||
-      event.properties.metadata?.["skillShell"] === true
-    )
-      return false
-    // Answer only where the request is known to live: the event's own directory, the
-    // recorded route, or a session this extension holds a directory for. Without one,
-    // the request stays with the attention path.
-    const dir =
-      directory ?? connectionService.getPermissionDirectory(event.properties.id) ?? resolve(event.properties.sessionID)
-    if (!dir) return false
-    // The request belongs to its admitted operation, which may differ from the
-    // selected context shown by state(). Core rechecks it on every reply.
-    return replyOnce(
-      client,
-      event.properties.id,
-      dir,
-      () => generation === snapshot && accountScope() === scope && tryGetClient(connectionService) === client,
-    )
+    // fork_change end
   }
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (!event.affectsConfiguration(`${CONFIG}.${KEY}`)) return
-      apply(readActive())
+      // fork_change start
+      const next = readActive()
+      if (next === active) return
+      apply(next)
+      void sync(generation)
+      // fork_change end
     }),
   )
 
-  context.subscriptions.push(vscode.commands.registerCommand("kilo-code.new.toggleAutoApprove", () => toggle()))
+  // fork_change start
+  context.subscriptions.push({
+    dispose: connectionService.onStateChange((state) => {
+      if (state === "connected") void sync(generation)
+    }),
+  })
+  // fork_change end
+
+  context.subscriptions.push(vscode.commands.registerCommand("kilo-code.new.toggleAutoApprove", toggle)) // fork_change
+  void sync(generation) // fork_change
 
   return {
     active: () => active,
     state,
-    approve,
     toggle,
     onChange(listener) {
       listeners.add(listener)
