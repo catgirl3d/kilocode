@@ -1,7 +1,7 @@
 import type { KiloConnectionService } from "../services/cli-backend/connection-service"
 import { getErrorMessage } from "../kilo-provider-utils"
 import { byok, byokError, byokUnavailable, policyScope, readPolicy } from "../kilo-provider/managed-policy"
-import { getSpeechToTextModel } from "./models"
+import { getSpeechToTextModel, type SpeechToTextMode, type SpeechToTextModelDef } from "./models" // fork_change
 import { hasCustomSource, sourceHeaders, sourceUrl, type SpeechToTextSource } from "./source"
 
 const PATH = "/kilo/audio/transcriptions"
@@ -10,6 +10,7 @@ const PROMPT =
 
 type Req = {
   model?: string
+  mode?: SpeechToTextMode // fork_change
   data: string
   format: string
   language?: string
@@ -68,6 +69,7 @@ export async function transcribeSpeech(
       },
       body: JSON.stringify({
         model: input.model || model.id,
+        mode: input.mode ?? "transcribe", // fork_change
         input_audio: {
           data: input.data,
           format: input.format,
@@ -77,7 +79,7 @@ export async function transcribeSpeech(
       }),
     })
 
-    return await read(res)
+    return await read(res, undefined, model) // fork_change
   } catch (err) {
     return failure(err, signal)
   }
@@ -111,7 +113,13 @@ async function transcribeWithSource(
   }
 }
 
-async function read(res: Response, source?: SpeechToTextSource): Promise<SpeechToTextResult> {
+// fork_change start
+async function read(
+  res: Response,
+  source?: SpeechToTextSource,
+  model?: SpeechToTextModelDef,
+): Promise<SpeechToTextResult> {
+  // fork_change end
   const raw = await res.text()
   const body = parse(raw)
 
@@ -121,7 +129,14 @@ async function read(res: Response, source?: SpeechToTextSource): Promise<SpeechT
     return {
       ok: false,
       error: errorMessage(body, raw) ?? failed(res.status, source),
-      code: res.status === 401 && !source ? "not_authenticated" : undefined,
+      // fork_change start
+      code:
+        res.status === 401 && !source
+          ? model?.providerID === "kilo"
+            ? "not_authenticated"
+            : "provider_not_authenticated"
+          : undefined,
+      // fork_change end
     }
   }
 
