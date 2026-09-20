@@ -14,6 +14,7 @@
 | `kilo uninstall` | uninstall kilo and remove all related files |
 | `kilo serve` | starts a headless kilo server |
 | `kilo models [provider]` | list all available models |
+| `kilo account [action]` | manage Kilo account sign-in and organizations |
 | `kilo roll-call <filter>` | batch-test text models matching a filter for connectivity and latency |
 | `kilo profile` | show Kilo account profile |
 | `kilo auto` | custom auto routers: register client models and run client evals |
