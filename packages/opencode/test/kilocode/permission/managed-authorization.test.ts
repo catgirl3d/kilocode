@@ -152,6 +152,8 @@ it.instance(
       yield* Fiber.join(local)
       expect((yield* svc.pending(first.id))?.id).toBe(first.id)
       expect(yield* svc.allowEverything({ enable: true }, Effect.die("must not persist unrestricted mode"))).toBe(false)
+      expect(yield* svc.allowEverything({ enable: true, runtime: true })).toBe(false)
+      expect((yield* svc.pending(first.id))?.id).toBe(first.id)
 
       yield* svc.reply({ requestID: first.id, reply: "once", interactive: true })
       expect((yield* Fiber.join(waiting)).manual).toBe(true)
