@@ -223,6 +223,15 @@ export interface ValidateFilesRequest {
   paths: string[]
 }
 
+// fork_change start
+export interface ValidateInstructionPathRequest {
+  type: "validateInstructionPath"
+  requestId: string
+  path: string
+  scope: "global" | "project"
+  bindingId?: string
+}
+// fork_change end
 export interface CancelLoginRequest {
   type: "cancelLogin"
   /** The exact reconnect attempt to cancel, when the card or chooser being cancelled names one. */
@@ -1864,6 +1873,7 @@ export type WebviewMessage =
   | RequestFileSearchMessage
   | RequestSessionSearchMessage
   | RequestFilePickerMessage
+  | ValidateInstructionPathRequest // fork_change
   | RequestTerminalContextMessage
   | RequestGitChangesContextMessage
   | UpdateSettingRequest
