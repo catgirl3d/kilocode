@@ -1,8 +1,10 @@
 import { Bus } from "@/bus"
 import { BusEvent } from "@/bus/bus-event"
+import { InstanceRef } from "@/effect/instance-ref" // fork_change
 import { InstanceState } from "@/effect/instance-state"
 import { makeRuntime } from "@/effect/run-service"
 import { Identifier } from "@/id/id"
+import type { Info as ConfigInfo } from "@/config/config" // fork_change - break AppRuntime/AppLayer type cycle
 import { Instance, type InstanceContext } from "@/kilocode/instance"
 import { KiloShutdown } from "@/kilocode/cli/shutdown"
 import { model as modelEnv } from "@/kilocode/process/env"
@@ -955,8 +957,18 @@ export namespace BackgroundProcess {
     return false
   }
 
+  // fork_change start
+  export async function shell(ctx: InstanceContext): Promise<string> {
+    const [{ AppRuntime }, { Config }] = await Promise.all([import("@/effect/app-runtime"), import("@/config/config")])
+    const cfg: ConfigInfo = await AppRuntime.runPromise(
+      Config.Service.use((svc) => svc.get()).pipe(Effect.provideService(InstanceRef, ctx)),
+    )
+    return Shell.acceptable(cfg.shell)
+  }
+  // fork_change end
+
   async function launch(state: State, input: StartInput, id = ID.ascending(), opts?: Launch) {
-    const sh = opts?.shell ?? Shell.acceptable()
+    const sh = opts?.shell ?? (await shell(state.ctx)) // fork_change
     const cwd = path.resolve(state.dir, input.cwd ?? state.dir)
     const readyPattern = pattern(input.ready?.pattern)
     if (input.ready?.port && (await connected(input.ready.port))) {
