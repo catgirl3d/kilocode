@@ -1,7 +1,6 @@
 import { BackgroundProcess } from "@/kilocode/background-process"
 import { Tool } from "@/tool/tool"
 import { FSUtil } from "@opencode-ai/core/fs-util"
-import { Shell } from "@opencode-ai/core/shell"
 import { classifyShell } from "@/tool/shell"
 import { containsPath } from "@/project/instance-context"
 import { InstanceState } from "@/effect/instance-state"
@@ -230,7 +229,7 @@ const authorize = Effect.fn("BackgroundProcessTool.authorize")(function* (
   restart = false,
 ) {
   const inst = yield* InstanceState.context
-  const shell = Shell.acceptable()
+  const shell = yield* Effect.promise(() => BackgroundProcess.shell(inst)) // fork_change
   const scan = yield* classifyShell(input.command, shell)
   const glob = (dir: string) => {
     const pattern = path.join(dir, "*")
