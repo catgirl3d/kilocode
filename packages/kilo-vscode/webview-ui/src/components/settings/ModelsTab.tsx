@@ -1,4 +1,4 @@
-import { Component, For, Show, createMemo } from "solid-js"
+import { Component, For, Show, createMemo } from "solid-js" // fork_change
 import { Card } from "@kilocode/kilo-ui/card"
 import { Switch } from "@kilocode/kilo-ui/switch"
 import { useConfig } from "../../context/config"
@@ -10,6 +10,7 @@ import { ModelSelectorBase } from "../shared/ModelSelector"
 import { ThinkingSelectorBase } from "../shared/ThinkingSelector"
 import SettingsRow from "./SettingsRow"
 import { preserveVariant } from "../../context/session-variant-store"
+import AdvisorSettingsSection from "./AdvisorSettingsSection" // fork_change
 import VoiceInputSettingsSection from "./VoiceInputSettingsSection" // fork_change
 const ModelsTab: Component = () => {
   const { config, updateConfig } = useConfig() // fork_change
@@ -144,6 +145,9 @@ const ModelsTab: Component = () => {
             </Show>
           </div>
         </SettingsRow>
+        {/* fork_change start */}
+        <AdvisorSettingsSection />
+        {/* fork_change end */}
         <SettingsRow
           title={language.t("settings.context.compactionModel.title")}
           description={language.t("settings.context.compactionModel.description")}

@@ -6,6 +6,7 @@ import { Identifier } from "@/id/id"
 import { Instance } from "@/kilocode/instance"
 import { KilocodeModelState } from "@/kilocode/config/model-state"
 import { Provider } from "@/provider/provider"
+import { hasVariant } from "@/kilocode/provider/provider" // fork_change
 import { ProviderV2 } from "@opencode-ai/core/provider"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { Question } from "@/question"
@@ -182,7 +183,7 @@ export namespace PlanFollowup {
 
   function resolveVariant(value: string | undefined, model: Provider.Model | undefined) {
     if (!value) return undefined
-    if (model && !model.variants?.[value]) return undefined
+    if (model && !hasVariant(model, value)) return undefined // fork_change
     return value
   }
 
