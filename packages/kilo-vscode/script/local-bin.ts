@@ -14,6 +14,7 @@ import {
 } from "../src/services/cli-backend/cli-resources"
 import { currentBwrapTarget, ensureBwrapForTarget } from "./bwrap-helper"
 import { currentFfmpegTarget, ensureFfmpegForTarget, packages as ffmpegPackages } from "./ffmpeg-helper"
+import { ensureMicForTarget } from "./mic-helper" // fork_change
 
 const forceRebuild = process.argv.includes("--force")
 const compiledOnly = process.argv.includes("--compiled")
@@ -337,6 +338,7 @@ async function bundleKiloSandboxWorker() {
 async function ensureLocalHelpers() {
   const ffmpegTarget = requested.target ? `${requested.target.os}-${requested.target.arch}` : currentFfmpegTarget()
   await ensureFfmpegForTarget(ffmpegTarget, targetBinDir)
+  await ensureMicForTarget(ffmpegTarget, targetBinDir) // fork_change
   if (process.env.KILO_SKIP_BUNDLED_BWRAP === "1") return
   if (await sanitizeSandboxResources(targetBinDir, true)) return
   const bwrapTarget = requested.target ? `${requested.target.os}-${requested.target.arch}` : currentBwrapTarget()
@@ -350,7 +352,7 @@ async function writeSourceWrapper() {
   }
 
   const bun = Bun.which("bun") ?? "bun"
-  await $`mkdir -p ${targetBinDir}`
+  mkdirSync(targetBinDir, { recursive: true }) // fork_change
   await Bun.write(
     targetBinPath,
     [
@@ -455,8 +457,10 @@ async function main() {
     return null
   })
   if (!sourceBinPath) return
-  await $`mkdir -p ${targetBinDir}`
-  await $`cp ${sourceBinPath} ${targetBinPath}`
+  // fork_change start
+  mkdirSync(targetBinDir, { recursive: true })
+  copyFileSync(sourceBinPath, targetBinPath)
+  // fork_change end
   await copyTreeSitterResources(sourceBinPath, targetBinPath)
   await copySandboxResources(sourceBinPath, targetBinPath)
   await copyKiloSandboxWorker(sourceBinPath, targetBinPath)
