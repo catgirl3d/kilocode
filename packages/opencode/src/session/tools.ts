@@ -35,6 +35,11 @@ import * as ToolNetwork from "@/kilocode/sandbox/network"
 import { McpApps } from "@/kilocode/mcp/apps"
 import { BoardEnabled } from "@/kilocode/board/enabled"
 import { KiloCodeMode } from "@/kilocode/tool/code-mode" // kilocode_change
+import { KiloSnapshotMutation } from "@/kilocode/snapshot/mutation" // [fork]
+import { ShellPermission } from "@/tool/shell" // [fork]
+import { Shell } from "@opencode-ai/core/shell" // [fork]
+import { InstanceState } from "@/effect/instance-state" // [fork]
+import path from "path" // [fork]
 // kilocode_change end
 import { isRecord } from "@/util/record"
 import { RuntimeFlags } from "@/effect/runtime-flags"
@@ -57,7 +62,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   agent: Agent.Info
   model: Provider.Model
   session: Session.Info
-  processor: Pick<SessionProcessor.Handle, "message" | "metadata" | "completeToolCall"> // kilocode_change
+  processor: Pick<SessionProcessor.Handle, "message" | "metadata" | "completeToolCall" | "ensureSnapshot"> // kilocode_change
   namedAgentTypes: string[] // kilocode_change
   messages: SessionV1.WithParts[]
   promptOps: TaskPromptOps
@@ -70,6 +75,13 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   const tools: Record<string, AITool> = {}
   const run = yield* EffectBridge.make()
   const plugin = yield* Plugin.Service
+  // kilocode_change start - [fork] snapshot and hook lifecycle
+  const hooks = yield* plugin.list()
+  const hooked = hooks.some(
+    (hook) => typeof hook["tool.execute.before"] === "function" || typeof hook["tool.execute.after"] === "function",
+  )
+  const shellEnvHooked = hooks.some((hook) => typeof hook["shell.env"] === "function")
+  // kilocode_change end
   const permission = yield* Permission.Service
   // kilocode_change start
   const agents = yield* Agent.Service
@@ -101,6 +113,23 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   // kilocode_change end
   const restricted = yield* SandboxPolicy.networkRestricted(input.session.id) // kilocode_change
   const sandboxed = (yield* SandboxPolicy.status(input.session.id)).enabled // kilocode_change
+
+  // kilocode_change start - [fork] snapshot mutation detection
+  const shell = Shell.acceptable(cfg.shell)
+
+  const mutates = Effect.fn("SessionTools.mutates")(function* (toolID: string, args: Record<string, unknown>) {
+    const access = yield* Effect.gen(function* () {
+      if (toolID !== "bash" || typeof args.command !== "string") return undefined
+      const instance = yield* InstanceState.context
+      const cwd = path.resolve(instance.directory, typeof args.workdir === "string" ? args.workdir : ".")
+      return yield* ShellPermission.pipe(
+        Effect.flatMap((permission) => permission.snapshotAccess({ command: args.command as string, cwd, shell })),
+      )
+    }).pipe(Effect.catchCause(() => Effect.succeed("unknown" as const)))
+    return KiloSnapshotMutation.mayMutate({ tool: toolID, args, shell: access })
+  })
+  // kilocode_change end
+
   const context = (args: Record<string, unknown>, options: ToolExecutionOptions): Tool.Context => {
     const extra = {
       model: input.model,
@@ -227,6 +256,10 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
               })
             }
             // kilocode_change end
+            // kilocode_change start - [fork] defer workspace snapshots
+            if (hooked || (item.id === "bash" && shellEnvHooked) || (yield* mutates(item.id, args)))
+              yield* input.processor.ensureSnapshot()
+            // kilocode_change end
             yield* plugin.trigger(
               "tool.execute.before",
               { tool: item.id, sessionID: ctx.sessionID, callID: ctx.callID },
@@ -283,6 +316,10 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
           Effect.gen(function* () {
             const parsed = parseListMcpResourcesArgs(args)
             const ctx = context(toRecord(args), opts)
+            // kilocode_change start
+            if (hooked || KiloSnapshotMutation.mayMutate({ tool: MCP_RESOURCE_TOOLS.list, args: toRecord(args) }))
+              yield* input.processor.ensureSnapshot()
+            // kilocode_change end
             const clients = yield* mcp.clients()
             const resourceServers = Object.entries(clients)
               .filter((entry) => !!entry[1].getServerCapabilities()?.resources)
@@ -371,6 +408,13 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
           Effect.gen(function* () {
             const parsed = parseListMcpResourcesArgs(args)
             const ctx = context(toRecord(args), opts)
+            // kilocode_change start
+            if (
+              hooked ||
+              KiloSnapshotMutation.mayMutate({ tool: MCP_RESOURCE_TOOLS.listTemplates, args: toRecord(args) })
+            )
+              yield* input.processor.ensureSnapshot()
+            // kilocode_change end
             const clients = yield* mcp.clients()
             const resourceServers = Object.entries(clients)
               .filter((entry) => !!entry[1].getServerCapabilities()?.resources)
@@ -463,6 +507,10 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
           Effect.gen(function* () {
             const parsed = parseReadMcpResourceArgs(args)
             const ctx = context(toRecord(args), opts)
+            // kilocode_change start
+            if (hooked || KiloSnapshotMutation.mayMutate({ tool: MCP_RESOURCE_TOOLS.read, args: toRecord(args) }))
+              yield* input.processor.ensureSnapshot()
+            // kilocode_change end
             const clients = yield* mcp.clients()
             const client = clients[parsed.server]
             if (!client) {
@@ -547,6 +595,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
             yield* input.processor.metadata(opts.toolCallId, { metadata: mcpAppMeta })
           }
           // kilocode_change end
+          yield* input.processor.ensureSnapshot() // kilocode_change
           yield* plugin.trigger(
             "tool.execute.before",
             { tool: key, sessionID: ctx.sessionID, callID: opts.toolCallId },
