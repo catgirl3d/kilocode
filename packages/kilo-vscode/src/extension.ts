@@ -45,6 +45,9 @@ import { sameDirectory } from "./kilo-provider-utils"
 import { mcpAuth } from "./services/mcp-auth"
 import { showAuthUrl } from "./kilo-provider/mcp-oauth"
 import { handleIdeEnrollmentUri } from "./ide-enrollment"
+// fork_change start
+import { initSessionTags } from "./session-tags"
+// fork_change end
 
 let agentManager: AgentManagerProvider | undefined
 let caffeination: CaffeinationService | undefined
@@ -67,6 +70,7 @@ const panelTitleHandler = (panel: vscode.WebviewPanel) => (title: string) => {
 export async function activate(context: vscode.ExtensionContext) {
   console.log("Kilo Code extension is now active")
   shuttingDown = false
+  initSessionTags(context.globalState) // fork_change
 
   // Drives the "!kilo-code.new.isCursor" guards on the native view/title and
   // editor/title menu contributions — see isCursorHost() for why.
