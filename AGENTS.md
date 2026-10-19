@@ -44,6 +44,8 @@ During fork rebases, follow `FORK_REBASE.md`: start with known risks and update 
 | CI/local guards | Run affected guards documented above, such as `bun run knip`, `bun run check-kilocode-change`, `bun run script/check-opencode-annotations.ts --worktree`, or source link extraction |
 | Client E2E | Headless Docker runners: `bun run e2e:cli -- --list`, `bun run e2e:vscode -- --list`, `bun run e2e:jetbrains -- --list`, then targeted selectors; see the [client-e2e skill](.kilo/skills/client-e2e/SKILL.md). Standalone; do not add to CI workflows. |
 
+The full `bun run test:unit` in `packages/kilo-vscode/` takes several minutes. When it fails, read `packages/kilo-vscode/test-results/unit-failures.txt`: it lists every failure with `file:line`, the errors outside tests, and a rerun command. The full output is in `unit.log` next to it. Do not rerun the suite or search its output to find the failing tests; rerun only the listed files with `bun run test:unit ./tests/unit/<file>.test.ts`.
+
 The `pre-push` hook checks formatting, forbidden markers, the committed fork diff, and types. It does not replace other required local guards.
 
 **Fork rebase intermediate commits:** Defer final verification during replay, commit folding, or history surgery as specified in `FORK_REBASE.md`. Run the required final guards on the assembled tree before freezing it for review or pushing. Ordinary completed feature and documentation changes still require the relevant checks.
