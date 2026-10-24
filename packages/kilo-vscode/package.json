@@ -1356,7 +1356,7 @@
     "virtua": "catalog:",
     "ws": "8.21.0",
     "yaml": "2.8.3",
-    "zod": "^4.6.6"
+    "zod": "^4.6.7"
   },
   "peerDependencies": {}
 }
