@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test"
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test"
 import * as os from "node:os"
 import * as path from "node:path"
 import * as vscode from "vscode"
@@ -6,10 +6,24 @@ import { handleEditorAction } from "../../src/kilo-provider/editor-actions"
 
 const external = spyOn(vscode.env, "openExternal")
 const stat = spyOn(vscode.workspace.fs, "stat")
+const execute = spyOn(vscode.commands, "executeCommand")
 
-afterEach(() => {
+const reset = () => {
   external.mockClear()
   stat.mockClear()
+  execute.mockClear()
+}
+
+beforeEach(reset)
+afterEach(reset)
+
+describe("Source session routing", () => {
+  it("hands an attributed source session to the reveal command", () => {
+    const handled = handleEditorAction({ type: "openSourceSession", sessionID: "ses_sidebar" }, { dir: () => "/repo" })
+
+    expect(handled).toBe(true)
+    expect(execute.mock.calls).toEqual([["kilo-code.new.revealSession", "ses_sidebar"]])
+  })
 })
 
 describe("Markdown editor routing", () => {
