@@ -4,6 +4,10 @@ import { createHash, randomUUID } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
+// fork_change start - this fork never sends telemetry; keep PostHog unreachable
+const DISABLED = true
+// fork_change end
+
 const POSTHOG_API_KEY = "phc_GK2Pxl0HPj5ZPfwhLRjXrtdz8eD7e9MKnXiFrOqnB6z"
 const POSTHOG_HOST = "https://us.i.posthog.com"
 
@@ -43,6 +47,13 @@ export namespace Client {
     pending.clear()
     entries.clear()
     revision++
+    // fork_change start - [fork] never construct the PostHog client
+    if (DISABLED) {
+      client = null
+      enabled = false
+      return
+    }
+    // fork_change end
     const { policy, ...settings } = options ?? {}
     client = new Sink(POSTHOG_API_KEY, {
       host: POSTHOG_HOST,
@@ -136,7 +147,16 @@ export namespace Client {
     return client
   }
 
+  // fork_change start - expose the fork-wide telemetry policy
+  export function isDisabled(): boolean {
+    return DISABLED
+  }
+  // fork_change end
+
   export function setEnabled(value: boolean) {
+    // fork_change start - telemetry is hard-off in this fork
+    if (DISABLED) return
+    // fork_change end
     if (enabled !== value) {
       revision++
       if (!value) {
