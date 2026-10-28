@@ -89,7 +89,7 @@ describe("telemetry level", () => {
       expect((await post("/telemetry/setEnabled", true)).status).toBe(200)
       const read = await get()
       expect(read.status).toBe(200)
-      expect(await read.json()).toEqual({ enabled: env !== "off" })
+      expect(await read.json()).toEqual({ enabled: false })
     },
     20_000,
   )
@@ -101,7 +101,7 @@ describe("telemetry level", () => {
     expect(res.status).toBe(401)
   }, 20_000)
 
-  test("accepts only shaped neutral analytics or a verified admitted session target", async () => {
+  test("rejects all analytics under hard-off", async () => {
     const batches: { event: string; properties: Record<string, unknown> }[][] = []
     using sink = Bun.serve({
       hostname: "127.0.0.1",
@@ -154,19 +154,16 @@ describe("telemetry level", () => {
           event: "Work Style Selected",
           properties: { style: "autonomous", sessionID: sid, kilocodeOrganizationId: "forged" },
         }),
-      ).toBe(true)
+      ).toBe(false)
       await Client.shutdown(2_000)
-      expect(batches.flat()).toHaveLength(1)
-      expect(batches[0]?.[0]).toMatchObject({ event: "Work Style Selected", properties: { style: "autonomous" } })
-      expect(batches[0]?.[0]?.properties).not.toHaveProperty("sessionID")
-      expect(batches[0]?.[0]?.properties).not.toHaveProperty("kilocodeOrganizationId")
+      expect(batches.flat()).toHaveLength(0)
     } finally {
       await Client.shutdown()
       Identity.setOrganizationId(selected)
     }
   }, 20_000)
 
-  test("preserves personal completion and feedback without forwarding BYOK identifiers", async () => {
+  test("drops telemetry while completion still works", async () => {
     const events: { event: string; properties: Record<string, unknown> }[] = []
     using sink = Bun.serve({
       hostname: "127.0.0.1",
@@ -228,17 +225,12 @@ describe("telemetry level", () => {
               properties: { rating: "up", providerID: "kilo", sessionID: "forged" },
             }
             expect(await send("/telemetry/capture", feedback, other.path)).toBe(false)
-            expect(await send("/telemetry/capture", feedback)).toBe(true)
+            expect(await send("/telemetry/capture", feedback)).toBe(false)
           })
         }).pipe(Effect.provide(TestLLMServer.layer)),
       )
       await Client.shutdown(2_000)
-      expect(events.map((event) => event.event)).toContain("LLM Completion")
-      const feedback = events.find((item) => item.event === "Feedback Submitted")
-      expect(feedback?.properties).toMatchObject({ rating: "up", providerID: "local-test", modelID: "example" })
-      expect(feedback?.properties).not.toHaveProperty("sessionID")
-      expect(feedback?.properties).not.toHaveProperty("messageID")
-      expect(feedback?.properties).not.toHaveProperty("kilocodeOrganizationId")
+      expect(events).toHaveLength(0)
     } finally {
       await Client.shutdown()
     }
