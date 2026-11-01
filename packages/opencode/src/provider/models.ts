@@ -1,10 +1,12 @@
 // kilocode_change - new file
 import { Config } from "@/config/config"
+import { Auth } from "@/auth" // kilocode_change - [fork] OpenDesign auth
 import { ModelCache } from "./model-cache"
 import * as Core from "@opencode-ai/core/models-dev"
 import { Context, Effect, Layer } from "effect"
 import { AI_SDK_PROVIDERS, PROMPTS } from "@kilocode/kilo-gateway"
 import { overlay } from "@/kilocode/anaconda-desktop/provider"
+import { CatalogProvider as OpenDesignProvider, OPENDESIGN_ID, opendesignURL } from "@/kilocode/provider/opendesign" // kilocode_change - [fork] OpenDesign provider
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder" // kilocode_change
 import * as UtsGateway from "@/kilocode/provider/uts-gateway"
@@ -30,12 +32,13 @@ export interface Interface extends Core.Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/ModelsDev") {}
 
-export const layer: Layer.Layer<Service, never, Core.Service | Config.Service | ModelCache.Service> =
+export const layer: Layer.Layer<Service, never, Core.Service | Config.Service | Auth.Service | ModelCache.Service> = // kilocode_change - [fork] OpenDesign auth
   Layer.effect(
     Service,
     Effect.gen(function* () {
       const core = yield* Core.Service
       const config = yield* Config.Service
+      const auth = yield* Auth.Service // kilocode_change - [fork] OpenDesign auth
       const cache = yield* ModelCache.Service
 
       const member = Effect.fn("ModelsDev.member")(function* (): Effect.fn.Return<Member> {
@@ -59,6 +62,11 @@ export const layer: Layer.Layer<Service, never, Core.Service | Config.Service | 
         const apt = cfg.provider?.apertis?.options
         const aptURL = apt?.baseURL ?? "https://api.apertis.ai/v1"
         const aptOpts = apt?.baseURL ? { baseURL: apt.baseURL } : {}
+        // kilocode_change start - [fork] OpenDesign base URL from config, env or the Connect dialog
+        const odInfo = yield* auth.get(OPENDESIGN_ID).pipe(Effect.catch(() => Effect.succeed(undefined)))
+        const odURL = opendesignURL(cfg.provider?.opendesign?.options?.baseURL, odInfo)
+        const odOpts = { baseURL: odURL }
+        // kilocode_change end
 
         const addApertis = Effect.fnUntraced(function* () {
           if (providers.apertis) return
@@ -75,8 +83,19 @@ export const layer: Layer.Layer<Service, never, Core.Service | Config.Service | 
             yield* cache.refresh("apertis", aptOpts).pipe(Effect.ignore, Effect.forkDetach)
         })
 
+        // kilocode_change start - [fork] OpenDesign provider
+        const addOpenDesign = Effect.fnUntraced(function* () {
+          if (providers.opendesign) return
+          const models = yield* cache.fetch(OPENDESIGN_ID, odOpts).pipe(Effect.catch(() => Effect.succeed({})))
+          providers.opendesign = { ...OpenDesignProvider, api: odURL, models }
+          if (Object.keys(models).length === 0)
+            yield* cache.refresh(OPENDESIGN_ID, odOpts).pipe(Effect.ignore, Effect.forkDetach)
+        })
+        // kilocode_change end
+
         if (!allowed) {
           yield* addApertis()
+          yield* addOpenDesign() // kilocode_change - [fork]
           return providers
         }
 
@@ -91,6 +110,7 @@ export const layer: Layer.Layer<Service, never, Core.Service | Config.Service | 
             models: scoped.models,
           }
         yield* addApertis()
+        yield* addOpenDesign() // kilocode_change - [fork]
         return providers
       })
 
@@ -103,7 +123,7 @@ export const defaultLayer: Layer.Layer<Service> = Layer.suspend(() => AppNodeBui
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Core.node, Config.node, ModelCache.node],
+  deps: [Core.node, Config.node, Auth.node, ModelCache.node], // kilocode_change - [fork] OpenDesign auth
 })
 
 export { AI_SDK_PROVIDERS, PROMPTS }
