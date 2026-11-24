@@ -66,6 +66,24 @@ describe("scrubber", () => {
     expect(out.report.redactionsByType.aws_access_key).toBe(1)
   })
 
+  test("Scrubber redacts Supabase personal access tokens", async () => {
+    const scrubber = new Scrubber()
+    const token = "sbp_" + "a".repeat(40)
+    const oauth = "sbp_oauth_" + "a".repeat(40)
+    const ev = {
+      args: ["npx", "-y", "@supabase/mcp-server-supabase", "--access-token", token],
+      text: `use ${oauth} here`,
+    }
+    const out = await scrubber.scrubEvent(ev)
+    expect(out.success).toBe(true)
+    expect(out.data.args[4]).toBe("<<REDACTED:supabase_pat>>")
+    expect(out.data.text).toBe("use <<REDACTED:supabase_pat>> here")
+    expect(out.report.redactionsByType.supabase_pat).toBe(2)
+    const short = "sbp_" + "a".repeat(39)
+    expect(scrubString(short).value).toBe(short)
+    expect(scrubString(`x_${token}`).value).toBe(`x_${token}`)
+  })
+
   test("Scrubber returns failure with original payload on throw", async () => {
     const regex = {
       [Symbol.replace]() {

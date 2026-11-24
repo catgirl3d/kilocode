@@ -1122,6 +1122,8 @@ describe("memory redact values mode", () => {
       [make("glpat-", `${rep("a", 20)}.ab.${rep("c", 9)}`), "[redacted]"],
       [make("whsec_", rep("a", 32)), "[redacted]"],
       [make("sb_secret_", `${rep("a", 20)}_${rep("b", 20)}`), "[redacted]"],
+      [make("sbp_", rep("a", 40)), "[redacted]"],
+      [make("sbp_oauth_", rep("a", 40)), "[redacted]"],
       [make("ntn_", rep("a", 40)), "[redacted]"],
       [make("sntryu_", rep("a", 40)), "[redacted]"],
       [make("sntrys_", rep("a", 40)), "[redacted]"],
@@ -1137,6 +1139,8 @@ describe("memory redact values mode", () => {
       [`Authorization: Token ${rep("a", 32)}`, "Authorization: Token [redacted]"],
       [`tool --api-key ${rep("a", 20)}`, "tool --api-key [redacted]"],
       [`tool --auth-token ${rep("a", 20)}`, "tool --auth-token [redacted]"],
+      [`tool --access-token ${rep("a", 20)}`, "tool --access-token [redacted]"],
+      [`tool --access_token ${rep("a", 20)}`, "tool --access_token [redacted]"],
     ] as const
     for (const [input, expected] of cases) expect(MemoryRedact.text(input, values), input).toBe(expected)
 
@@ -1149,6 +1153,8 @@ describe("memory redact values mode", () => {
       make("whsec_", rep("a", 8)),
       make("sntrys_", rep("a", 8)),
       make("api_org_", rep("a", 8)),
+      make("sbp_", rep("a", 39)),
+      `x_${make("sbp_", rep("a", 40))}`,
       `KILO_CONFIG_CONTENT={"experimental":{}}`,
       "SUPABASE_SERVICE_ROLE=public",
       "Authorization: Token short",
