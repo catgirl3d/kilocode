@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test"
+import { createKiloClient } from "@kilocode/sdk/v2/client"
 import {
   handleImportAndSend,
   handleRequestCloudSessionData,
@@ -188,5 +189,69 @@ describe("cloud session preview handler", () => {
     } finally {
       AbortSignal.timeout = timeout
     }
+  })
+
+  // The real SDK client builds the requests; only the network is answered here,
+  // so a subagent field the SDK or the handler drops never reaches the bodies.
+  function wired() {
+    const bodies: Array<{ path: string; body: Record<string, unknown> }> = []
+    const fetch = Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : new Request(input, init)
+        const path = new URL(request.url).pathname
+        if (path.endsWith("/kilo/cloud/session/import")) {
+          const session = { id: "local", title: "Imported", directory: "/repo", time: { created: 1, updated: 1 } }
+          return Response.json(session)
+        }
+        bodies.push({ path, body: (await request.clone().json()) as Record<string, unknown> })
+        if (path.endsWith("/command")) return Response.json({ info: { id: "msg_reply", role: "assistant" }, parts: [] })
+        return new Response(null, { status: 204 })
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    ) satisfies typeof globalThis.fetch
+    const ctx: CloudSessionContext = {
+      ...context([]),
+      client: createKiloClient({ baseUrl: "http://kilo.test", fetch }),
+    }
+    return { ctx, bodies }
+  }
+
+  const send = (
+    ctx: CloudSessionContext,
+    command?: string,
+    subagent?: { providerID: string; modelID: string } | null,
+  ) =>
+    handleImportAndSend(
+      ctx,
+      "cloud",
+      command ? `/${command}` : "Continue",
+      "message",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      command,
+      undefined,
+      undefined,
+      undefined,
+      ...(subagent === undefined ? [] : [subagent]),
+    )
+
+  it("sends the subagent choice with the first message after a cloud import", async () => {
+    const { ctx, bodies } = wired()
+    await send(ctx, undefined, { providerID: "kilo", modelID: "next" })
+    expect(bodies.map((item) => item.path)).toEqual(["/session/local/prompt_async"])
+    expect(bodies[0]?.body.subagent).toEqual({ providerID: "kilo", modelID: "next" })
+  })
+
+  it("sends a reset with a command after a cloud import and omits an untouched choice", async () => {
+    const { ctx, bodies } = wired()
+    await send(ctx, "init", null)
+    await send(ctx, "init")
+    expect(bodies.map((item) => item.path)).toEqual(["/session/local/command", "/session/local/command"])
+    expect(bodies[0]?.body).toHaveProperty("subagent", null)
+    expect("subagent" in bodies[1]!.body).toBe(false)
   })
 })
