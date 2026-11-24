@@ -917,6 +917,13 @@ describe("outbound redaction boundary", () => {
       expected: "tool --api-key [redacted]",
     },
     {
+      id: "supabase-pat-argv",
+      input:
+        '"command": ["npx", "-y", "@supabase/mcp-server-supabase", "--access-token", "sbp_' + "a".repeat(40) + '"]',
+      secret: "sbp_" + "a".repeat(40),
+      expected: '"command": ["npx", "-y", "@supabase/mcp-server-supabase", "--access-token", "[redacted]"]',
+    },
+    {
       id: "supabase-service-role",
       input: "SUPABASE_SERVICE_ROLE_KEY=" + "a".repeat(32),
       secret: "a".repeat(32),
