@@ -18,6 +18,7 @@ const PATTERNS: Pattern[] = [
   { name: "openai_key", regex: /\bsk-[A-Za-z0-9_-]{20,}(?=\b|[^A-Za-z0-9_-])/g },
   { name: "anthropic_key", regex: /\bsk-ant-[A-Za-z0-9_\-]{20,}\b/g },
   { name: "github_pat", regex: /\bghp_[A-Za-z0-9]{36}\b/g },
+  { name: "supabase_pat", regex: /\bsbp_[A-Za-z0-9_]{40,}\b/g }, // fork_change
   { name: "stripe_key", regex: /\b(?:sk|pk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g },
   { name: "slack_token", regex: /\bxox[abpr]-[A-Za-z0-9-]{10,}\b/g },
   { name: "jwt", regex: /\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\b/g },
