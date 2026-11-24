@@ -39,6 +39,13 @@ directory is a real credential or was taken from a real file.
   `AccountKey` field is recognized inside a `;`-separated connection string.
 - The scanner also reads CLI flags (`--password value`, `mysql -p...`, `curl -u user:pass`), `.pgpass`
   and `.netrc` lines, `setx`, YAML block scalars, triple quotes, and `$(...)` substitutions.
+- A `.pgpass` row needs a numeric or `*` port and non-empty database and user fields without spaces.
+  Search output (`file:line:text`) never reads a relative file path as the host: only a complete row
+  after the prefix is masked, so code and CI lines with `::` stay readable.
+- `-u user:pass` and `--user user:pass` count after `curl` in the same command, including lines continued
+  with a backslash, backtick, or caret, or on a flag line with no command (`.curlrc`). docker, rsync,
+  and az use `-u` for a user and group, an update flag, or a URL, and a `scheme://` value is never a
+  password.
 - Query parameters stop at `&`/`#`, bracketed names (`password[]=`) keep the key, and `db.PWD`/`env.PWD`
   stay readable. Unquoted status words (`enabled`, `required`, `none`, ...) are not treated as passwords.
 - Additional prefixes: Google OAuth `GOCSPX-`, Shopify `shpat_`, Linear `lin_api_`, Replicate `r8_`,
@@ -47,9 +54,9 @@ directory is a real credential or was taken from a real file.
 - Newer families are covered by `capture.test.ts` and `outbound-redaction.test.ts` rather than static
   corpus rows: OpenCode `oc_sk_`, AWS `A3T`/`ABIA`/`ACCA`, Bedrock `ABSK`, DigitalOcean `doo_v1_`/
   `dor_v1_`, Doppler `dp.pt.`, Databricks `dapi`, Stripe/Clerk `sk_test_`/`sk_prod_`/`rk_*`, dotted
-  GitLab, Stripe `whsec_`, Supabase `sb_secret_`, Notion `ntn_`, Sentry `sntry*`, Vercel `vck_`,
+  GitLab, Stripe `whsec_`, Supabase `sb_secret_`/`sbp_`, Notion `ntn_`, Sentry `sntry*`, Vercel `vck_`,
   Cloudflare `cfoat_`, RunPod `rpa_`, Fireworks `fw_`, Hugging Face `api_org_`, and Slack webhook URLs.
-- Context carriers: `Authorization: Token`/`Api-Key`, `--api-key`/`--auth-token`, `KILO_AUTH_CONTENT`,
+- Context carriers: `Authorization: Token`/`Api-Key`, `--api-key`/`--auth-token`/`--access-token`, `KILO_AUTH_CONTENT`,
   `SERVICE_ROLE_KEY`/`SUPABASE_SERVICE_ROLE_KEY` including prefixed spellings, and `SUPABASE_SERVICE_KEY`
   are recognized in addition to the named assignments. Other names ending in `SERVICE_KEY` mask only
   key-shaped values, and names written with spaces (`service role key:`) are treated as prose.
@@ -111,6 +118,10 @@ These are deliberate trade-offs after review, not open bugs:
   not decode JSON or shell.
 - `blocksWrite` protects a recognized value replaced by `[redacted]` in the same slot. It is not a
   general edit-safety guarantee for arbitrary rewrites or moved credentials.
+- A `.pgpass` row with an empty database or user field, or with a space in either, is not masked.
+  Search output and code lines have the same shape, and masking them hid readable code.
+- `-u user:pass` after a curl wrapper whose name does not contain `curl` is not masked, because other
+  tools use the same flag for user and group names, update flags, and URLs.
 
 ## Using it
 
