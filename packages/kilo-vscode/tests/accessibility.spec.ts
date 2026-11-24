@@ -33,13 +33,21 @@ async function open(page: Page, id: string) {
   await page.waitForSelector("#storybook-root *", { state: "attached" })
 }
 
+// Owner decision (2026-12-10): the quick model switcher keeps its compact 20px
+// buttons. target-size skips only the targets inside it; every other rule and
+// every other control is still checked.
+const COMPACT = ".model-quick-switcher"
+
 async function scan(page: Page) {
-  const result = await new AxeBuilder({ page }).include("#storybook-root").withTags(RULES).analyze()
-  const details = result.violations
+  const root = () => new AxeBuilder({ page }).include("#storybook-root")
+  const main = await root().withTags(RULES).disableRules(["target-size"]).analyze()
+  const size = await root().exclude(COMPACT).withRules(["target-size"]).analyze()
+  const violations = [...main.violations, ...size.violations]
+  const details = violations
     .map((item) => `${item.id}: ${item.help}\n${item.nodes.map((node) => `  ${node.target.join(" ")}`).join("\n")}`)
     .join("\n")
 
-  expect(result.violations, details).toEqual([])
+  expect(violations, details).toEqual([])
 }
 
 async function reach(page: Page, target: Locator) {

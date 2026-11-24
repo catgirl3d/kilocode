@@ -6,6 +6,7 @@ interface Store {
   sessionOverrides: Record<string, Record<string, ModelSelection>>
   agentSelections: Record<string, string>
   variantSelections: Record<string, string>
+  subagentPicks?: Record<string, ModelSelection | null | undefined> // fork_change
 }
 
 export function createModelPreferences(options: {
@@ -49,6 +50,7 @@ export function createModelPreferences(options: {
     options.clear((store) => {
       delete store.agentSelections[id]
       delete store.sessionOverrides[id]
+      delete store.subagentPicks?.[id] // fork_change
       for (const key of sessionVariantKeys(store.variantSelections, id)) delete store.variantSelections[key]
     })
   }
