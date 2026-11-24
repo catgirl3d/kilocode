@@ -101,6 +101,7 @@ import type { AccountContextError } from "@/kilocode/permission/account-context-
 import { Current } from "@/kilocode/permission/managed-context" // kilocode_change
 import * as OptionalTelemetry from "@/kilocode/telemetry" // kilocode_change
 import { KiloSessionSteering } from "@/kilocode/session/steering" // kilocode_change
+import { KiloSubagentChoice } from "@/kilocode/session/subagent-choice" // kilocode_change - [fork] per-session subagent model
 import { Goal } from "@/kilocode/session/goal/runner" // kilocode_change
 import { GoalPolicy } from "@/kilocode/session/goal/policy" // kilocode_change
 import { GoalState } from "@/kilocode/session/goal/state" // kilocode_change
@@ -1030,6 +1031,15 @@ export const layer = Layer.effect(
       })
       if (!defer) yield* select
       // kilocode_change end
+      // kilocode_change start - [fork] remember the session's subagent model choice; a Goal defers it with its model
+      const remember = Effect.gen(function* () {
+        if (input.subagent === undefined) return
+        const current = yield* sessions.get(input.sessionID).pipe(Effect.orDie)
+        const metadata = KiloSubagentChoice.apply(current.metadata, input.subagent)
+        if (metadata) yield* sessions.setMetadata({ sessionID: input.sessionID, metadata })
+      })
+      if (!defer) yield* remember
+      // kilocode_change end
       yield* Effect.addFinalizer(() => instruction.clear(info.id))
 
       type Draft<T> = T extends SessionV1.Part ? Omit<T, "id"> & { id?: string } : never
@@ -1560,6 +1570,7 @@ export const layer = Layer.effect(
         yield* sessions.admit(input.sessionID)
         if (ticket && !ticket.current()) return yield* Effect.interrupt
         if (defer) yield* select
+        if (defer) yield* remember // [fork] a Goal stores its subagent choice only once admitted
         yield* sessions.updateMessage(info)
         for (const part of parts) yield* sessions.updatePart(part)
 
@@ -2722,6 +2733,7 @@ export const layer = Layer.effect(
           agent: userAgent,
           parts,
           variant: isSubtask ? input.variant : variant, // kilocode_change
+          subagent: input.subagent, // kilocode_change - [fork] per-session subagent model
           snapshotInitialization: input.snapshotInitialization, // kilocode_change
         },
         ticket,
@@ -2769,6 +2781,12 @@ export const PromptInput = Schema.Struct({
   format: Schema.optional(SessionV1.Format),
   system: Schema.optional(Schema.String),
   variant: Schema.optional(Schema.String),
+  // kilocode_change start - [fork] per-session subagent model
+  subagent: Schema.optional(Schema.NullOr(ModelRef)).annotate({
+    description:
+      "Subagent model chosen for this session. null returns to the configured subagent_model; omit to keep the session's current choice.",
+  }),
+  // kilocode_change end
   // kilocode_change start - managed product slow-snapshot policy
   snapshotInitialization: Schema.optional(Schema.Literal("wait")).annotate({
     description: "Wait silently if snapshot initialization is slow instead of asking the user.",
@@ -2827,6 +2845,12 @@ export const CommandInput = Schema.Struct({
   arguments: Schema.String,
   command: Schema.String,
   variant: Schema.optional(Schema.String),
+  // kilocode_change start - [fork] per-session subagent model
+  subagent: Schema.optional(Schema.NullOr(ModelRef)).annotate({
+    description:
+      "Subagent model chosen for this session. null returns to the configured subagent_model; omit to keep the session's current choice.",
+  }),
+  // kilocode_change end
   // kilocode_change start - managed product slow-snapshot policy
   snapshotInitialization: Schema.optional(Schema.Literal("wait")).annotate({
     description: "Wait silently if snapshot initialization is slow instead of asking the user.",
