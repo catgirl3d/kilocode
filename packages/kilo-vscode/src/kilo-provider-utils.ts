@@ -11,6 +11,7 @@ import {
   type SessionPageState,
 } from "./kilo-provider/session-page"
 import * as path from "path"
+import { subagentOf } from "./kilo-provider/subagent-choice" // fork_change
 
 export { SessionStreamScheduler } from "./kilo-provider/session-stream-scheduler"
 
@@ -245,6 +246,7 @@ export function sessionToWebview(
     // SolidJS store merge never clears the existing revert state.
     revert: session.revert ?? null,
     summary: session.summary ?? null,
+    subagent: subagentOf(session.metadata), // fork_change - null like revert, so a removed choice clears the webview copy
     goal:
       goal &&
       typeof goal === "object" &&

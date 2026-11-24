@@ -239,6 +239,12 @@ export const TaskTool = Tool.define(
       )
       if (msg.info.role !== "assistant") return yield* Effect.fail(new Error("Not an assistant message"))
       const source = { modelID: msg.info.modelID, providerID: msg.info.providerID }
+      // [fork] per-session subagent model: the chat's own choice, found from this session or its ancestors
+      const choice = yield* KiloTask.sessionChoice({
+        start: parent,
+        get: (id) =>
+          sessions.get(SessionID.make(id)).pipe(Effect.catchTag("NotFoundError", () => Effect.succeed(undefined))), // [fork]
+      })
       const selected = yield* KiloTask.resolveModel({
         name: next.name,
         agent: next,
@@ -246,6 +252,7 @@ export const TaskTool = Tool.define(
         parent: source,
         variant: msg.info.variant,
         workflow: KiloTask.workflow(ctx.extra),
+        session: choice, // [fork] per-session subagent model
         provider,
         enabled: selection, // [fork] restore opt-in selection gate
         allowed: cfg.experimental?.task_models, // [fork] limit explicit model choices
