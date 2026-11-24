@@ -22,6 +22,7 @@ You can configure models separately for different tasks in the VS Code extension
     3. Reuse your main model if you're not authenticated to the Kilo Gateway.
 - **Subagent model** — the default model for subagents launched by the `task` tool. Configured with the `subagent_model` key in `kilo.jsonc`, or the **Subagent Model** field on the **Settings → Models** tab.
   - If left unset, inherits whichever model the parent agent session is currently using.
+  - In VS Code, the subagent button next to the model selector in the chat input overrides it for the current session only. A new session starts from the Settings value, and choose **Use Settings default** to return to it. Changing it never interrupts running tasks: the choice applies from your next message.
 - **Memory model** — the model used for automatic [project memory](/docs/customize/context/memory#use-a-different-model-for-auto-save) saves. Configured with the `memory_model` key in `kilo.jsonc`.
   - If left unset, uses whichever model the session is currently using.
 - **Compaction model** - the model used to summarize context. Set `agent.compaction.model` in `kilo.jsonc`, or choose **Compaction model** under **Settings → Models**. If unset, compaction uses the current session's model. See [Context Condensing](/docs/customize/context/context-condensing#use-a-different-model-for-compaction).

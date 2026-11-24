@@ -105,6 +105,7 @@ const config = {
   loading: () => false,
   isDirty: () => false,
   saving: () => false,
+  blocked: () => false,
   saveError: () => null,
   updateConfig: () => {},
   updateGlobalConfig: () => {},

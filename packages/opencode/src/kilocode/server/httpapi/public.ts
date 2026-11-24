@@ -201,6 +201,19 @@ export function matchLegacyKiloOpenApi(input: Record<string, unknown>) {
   const name = update?.$ref?.replace("#/components/schemas/", "")
   const fields = name ? spec.components?.schemas?.[name]?.properties : update?.properties
   if (fields?.sessionID) fields.sessionID = nullable(fields.sessionID)
+
+  // fork_change start - null resets the session's subagent model to the Settings default
+  for (const path of [
+    "/session/{sessionID}/message",
+    "/session/{sessionID}/prompt_async",
+    "/session/{sessionID}/command",
+  ]) {
+    const prompt = spec.paths?.[path]?.post?.requestBody?.content?.["application/json"]?.schema
+    const promptRef = prompt?.$ref?.replace("#/components/schemas/", "")
+    const promptProps = promptRef ? spec.components?.schemas?.[promptRef]?.properties : prompt?.properties
+    if (promptProps?.subagent) promptProps.subagent = nullable(promptProps.subagent)
+  }
+  // fork_change end
 }
 
 function rebrand(value: unknown): void {

@@ -613,6 +613,7 @@ export namespace Goal {
                     agent: input.agent,
                     model: input.model ? Provider.parseModel(input.model) : undefined,
                     variant: input.variant,
+                    subagent: input.subagent, // fork_change
                     parts: [
                       { type: "text", text: `/goal ${objective ?? args}`, ignored: true },
                       ...(input.parts ?? []),

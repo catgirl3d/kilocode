@@ -179,6 +179,7 @@ export interface ImportAndSendMessage {
   commandArgs?: string
   /** Label for a prompt Kilo composed, such as an editor code action. */
   injectedTitle?: string
+  subagent?: { providerID: string; modelID: string } | null // fork_change - model sets it, null follows Settings, absent keeps it
 }
 
 export interface LoginRequest {
@@ -467,6 +468,7 @@ export interface SendCommandRequest {
   files?: FileAttachment[]
   agentManagerContext?: string
   contextDirectory?: string
+  subagent?: { providerID: string; modelID: string } | null // fork_change - model sets it, null follows Settings, absent keeps it
 }
 
 export interface RemoveSkillMessage {

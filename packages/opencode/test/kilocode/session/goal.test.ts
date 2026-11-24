@@ -1457,6 +1457,43 @@ it.instance(
 )
 
 it.instance(
+  "a goal start stopped before its commit does not store its subagent choice",
+  Effect.gen(function* () {
+    const { llm, prompt, sessions, session, metadata } = yield* setup()
+    const permission = yield* Permission.Service
+    const ready = yield* Latch.make()
+    const release = yield* Latch.make()
+    const list = permission.list
+    // Goal.command runs one permission.list admission before intake, one after
+    // ops.create has prepared the message, and one before the deferred commit.
+    // The second admission sits after the prepare step, where a non-deferred
+    // subagent write would land, and before the commit that stores the choice.
+    const stub = spyOn(permission, "list")
+      .mockImplementationOnce(() => list())
+      .mockImplementationOnce(() => ready.open.pipe(Effect.andThen(release.await), Effect.andThen(list())))
+    yield* Effect.addFinalizer(() => release.open.pipe(Effect.andThen(Effect.sync(() => stub.mockRestore()))))
+    const start = yield* prompt
+      .command({
+        sessionID: session.id,
+        command: "goal",
+        arguments: objective,
+        agent: "code",
+        model: "test/test-model",
+        subagent: { providerID: ProviderV2.ID.make("test"), modelID: ModelV2.ID.make("selected-model") },
+      })
+      .pipe(Effect.forkChild)
+    yield* awaitWithTimeout(ready.await, "goal start did not reach its pre-commit admission")
+    yield* awaitWithTimeout(prompt.cancel(session.id, "session"), "Stop waited for the pending goal start")
+    yield* release.open
+    const exit = yield* awaitWithTimeout(Fiber.await(start), "stopped goal start did not settle")
+    expect(Exit.hasInterrupts(exit)).toBe(true)
+    expect(yield* metadata).toMatchObject(retained)
+    expect((yield* sessions.get(session.id)).metadata?.["kilo.subagent"]).toBeUndefined()
+    expect(yield* llm.hits).toHaveLength(0)
+  }),
+)
+
+it.instance(
   "allows normal goal replacement but does not rearm a replacement after Stop",
   Effect.gen(function* () {
     const { llm, prompt, session, command, metadata, wait } = yield* setup()

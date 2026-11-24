@@ -89,6 +89,7 @@ import { resolveModelSelection, unavailableModelToast } from "./model-selection"
 import { COMPOSER, getAgentModel, getSelected } from "./session-model-store"
 import { isModelValid } from "./provider-utils"
 import { createSessionRecovery } from "./session-recovery"
+import { createSessionSubagent, type SubagentPick } from "./session-subagent" // fork_change
 import { errorIDs, preserveSessionErrors, withoutResolvedSessionErrors } from "./session-errors"
 import { PartStash } from "./part-stash"
 import { isolate, mergeOptimisticPart, mergeOptimisticParts, mergeParts } from "./session-parts"
@@ -127,6 +128,7 @@ interface SessionStore {
   toolParts: Record<string, ToolPart[]> // sessionID -> compact per-session tool index
   todos: Record<string, TodoItem[]> // sessionID -> todos
   sessionOverrides: Record<string, Record<string, ModelSelection>> // scope -> agent -> explicit model pick
+  subagentPicks: Record<string, SubagentPick | undefined> // fork_change - scope -> subagent model, null resets to the Settings default
   agentSelections: Record<string, string> // sessionID -> agent name
   variantSelections: Record<string, string> // session/agent scoped variant key -> variant name
   recentModels: ModelSelection[]
@@ -435,6 +437,7 @@ export const SessionProvider: ParentComponent = (props) => {
     toolParts: {},
     todos: {},
     sessionOverrides: {},
+    subagentPicks: {}, // fork_change
     agentSelections: {},
     variantSelections: {},
     recentModels: [],
@@ -594,7 +597,17 @@ export const SessionProvider: ParentComponent = (props) => {
     names: agentNames,
   })
   const recoverPrefs = recovery.messages
-  const recoverInfo = recovery.info
+  // fork_change start - the subagent model follows the main model's scopes
+  const subagents = createSessionSubagent({
+    picks: () => store.subagentPicks,
+    scope: (id) => id ?? currentSessionID() ?? COMPOSER,
+    set: (scope, value) => setStore("subagentPicks", scope, value),
+  })
+  const recoverInfo: typeof recovery.info = (info, names) => {
+    recovery.info(info, names)
+    subagents.recover(info)
+  }
+  // fork_change end
 
   const memory = createModelPreferences({
     store,
@@ -1231,6 +1244,7 @@ export const SessionProvider: ParentComponent = (props) => {
         if (pendingAgent) setStore("agentSelections", session.id, pendingAgent)
         // Move the draft's whole per-agent pick map, so each agent keeps its model.
         if (pendingPicks) setStore("sessionOverrides", session.id, pendingPicks)
+        subagents.move(draftID, session.id) // fork_change
         memory.forget(draftID)
         agentDrafts.promote(draftID)
       } else if (pendingAgent && !store.agentSelections[session.id]) {
@@ -1985,6 +1999,7 @@ export const SessionProvider: ParentComponent = (props) => {
           }
           delete s.agentSelections[sessionID]
           delete s.sessionOverrides[sessionID]
+          delete s.subagentPicks[sessionID] // fork_change
           for (const key of sessionVariantKeys(s.variantSelections, sessionID)) delete s.variantSelections[key]
         }),
       )
@@ -2164,6 +2179,7 @@ export const SessionProvider: ParentComponent = (props) => {
   function adoptComposer(draft: string) {
     const picks = store.sessionOverrides[COMPOSER]
     if (picks) setStore("sessionOverrides", draft, picks)
+    subagents.move(COMPOSER, draft) // fork_change
     for (const [key, value] of Object.entries(transferVariants(store.variantSelections, COMPOSER, draft))) {
       setStore("variantSelections", key, value)
     }
@@ -2290,6 +2306,7 @@ export const SessionProvider: ParentComponent = (props) => {
     if (preview) {
       const scope = draftID ?? sid
       const settings = submission(scope, selection)
+      const subagent = subagents.get(scope) // fork_change
       vscode.postMessage({
         type: "importAndSend",
         cloudSessionId: preview,
@@ -2303,6 +2320,7 @@ export const SessionProvider: ParentComponent = (props) => {
         review,
         browserFeedback,
         injectedTitle,
+        ...(subagent !== undefined ? { subagent } : {}), // fork_change
       })
       return true
     }
@@ -2318,6 +2336,7 @@ export const SessionProvider: ParentComponent = (props) => {
       }
     }
     const settings = submission(scope, selection)
+    const subagent = subagents.get(scope) // fork_change
 
     submit({
       type: "sendMessage",
@@ -2371,6 +2390,7 @@ export const SessionProvider: ParentComponent = (props) => {
 
     const effectiveDraftID = mintDraft(sid, draftID, true)
     const scope = effectiveDraftID ?? sid
+    const subagent = control ? undefined : subagents.get(scope) // fork_change
 
     if (effectiveSelection) applyOverrides(overrides, scope, effectiveSelection)
     const preset = overrides?.agent !== undefined || overrides?.model !== undefined // fork_change
@@ -2409,6 +2429,7 @@ export const SessionProvider: ParentComponent = (props) => {
         files,
         command,
         commandArgs: args,
+        ...(subagent !== undefined ? { subagent } : {}), // fork_change
       })
       return true
     }
@@ -2442,6 +2463,7 @@ export const SessionProvider: ParentComponent = (props) => {
       ...settings,
       files,
       agentManagerContext: context,
+      ...(subagent !== undefined ? { subagent } : {}), // fork_change
     })
     return true
   }
@@ -3078,6 +3100,8 @@ export const SessionProvider: ParentComponent = (props) => {
     selected,
     modelForAgent,
     selectModel,
+    subagent: subagents.get, // fork_change
+    setSubagent: subagents.put, // fork_change
     trackScopes: memory.track,
     costBreakdown,
     showsUsageCosts,
