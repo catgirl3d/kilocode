@@ -7227,6 +7227,26 @@
                   "variant": {
                     "type": "string"
                   },
+                  "subagent": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "providerID": {
+                            "type": "string"
+                          },
+                          "modelID": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["providerID", "modelID"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "snapshotInitialization": {
                     "type": "string",
                     "enum": ["wait"]
@@ -8169,6 +8189,26 @@
                   "variant": {
                     "type": "string"
                   },
+                  "subagent": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "providerID": {
+                            "type": "string"
+                          },
+                          "modelID": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["providerID", "modelID"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "snapshotInitialization": {
                     "type": "string",
                     "enum": ["wait"]
@@ -8345,6 +8385,26 @@
                   },
                   "variant": {
                     "type": "string"
+                  },
+                  "subagent": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "providerID": {
+                            "type": "string"
+                          },
+                          "modelID": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["providerID", "modelID"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "snapshotInitialization": {
                     "type": "string",

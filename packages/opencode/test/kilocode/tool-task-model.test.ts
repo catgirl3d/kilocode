@@ -12,6 +12,7 @@ import { SessionRunState } from "../../src/session/run-state"
 import { SessionStatus } from "../../src/session/status"
 import { SessionDrain } from "@/kilocode/session/drain"
 import { KiloTask } from "@/kilocode/tool/task"
+import { KiloSubagentChoice } from "@/kilocode/session/subagent-choice"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { Config } from "../../src/config/config"
 import { RuntimeFlags } from "../../src/effect/runtime-flags"
@@ -21,7 +22,7 @@ import { Instance } from "../../src/kilocode/instance"
 import { Session } from "../../src/session/session"
 import { MessageV2 } from "../../src/session/message-v2"
 import type { SessionPrompt } from "../../src/session/prompt"
-import { MessageID, PartID } from "../../src/session/schema"
+import { MessageID, PartID, SessionID } from "../../src/session/schema"
 import { ProviderV2 } from "@opencode-ai/core/provider"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { Provider } from "../../src/provider/provider"
@@ -241,6 +242,7 @@ function run(input: {
   launch?: { model?: string | null; provider?: string | null; variant?: string | null }
   resume?: Session.Info["model"]
   pin?: Parameters<typeof KiloTask.remember>[1]
+  choice?: unknown
 }) {
   return provideTmpdirInstance(
     () =>
@@ -250,6 +252,12 @@ function run(input: {
 
         const { chat, assistant } = yield* seed(input.agent, input.variant)
         const sessions = yield* Session.Service
+        if (input.choice !== undefined) {
+          yield* sessions.setMetadata({
+            sessionID: chat.id,
+            metadata: { ...chat.metadata, [KiloSubagentChoice.KEY]: input.choice },
+          })
+        }
         const child =
           input.resume || input.pin
             ? yield* sessions.create({
@@ -757,6 +765,222 @@ describe("tool.task model resolution", () => {
       ),
     ),
   )
+
+  describe("session subagent choice", () => {
+    const choice = sub
+    const configured = { subagent_model: "config-provider/config-model" }
+
+    it.live("beats the configured subagent default", () =>
+      run({ agent: "worker", variant: inherited, choice, config: configured }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            expect(result.prompt).toEqual(sub)
+            expect(result.model).toEqual(sub)
+            expect(result.variant).toBeUndefined()
+            expect(result.metadataVariant).toBeUndefined()
+          }),
+        ),
+      ),
+    )
+
+    it.live("applies when no subagent default is configured", () =>
+      run({ agent: "worker", variant: inherited, choice }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            expect(result.prompt).toEqual(sub)
+            expect(result.model).toEqual(sub)
+            expect(result.variant).toBeUndefined()
+          }),
+        ),
+      ),
+    )
+
+    it.live("stays below the agent model", () =>
+      run({
+        agent: "pinned",
+        variant: inherited,
+        choice,
+        config: { subagent_model: "saved-provider/saved-model" },
+      }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            expect(result.prompt).toEqual(cfg)
+            expect(result.variant).toEqual(cfgVariant)
+            expect(result.model).toEqual(cfg)
+          }),
+        ),
+      ),
+    )
+
+    it.live("stays below the saved TUI model", () =>
+      run({
+        agent: "worker",
+        choice,
+        state: { model: { worker: saved }, variant: { "saved-provider/saved-model": savedVariant } },
+      }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            expect(result.prompt).toEqual(saved)
+            expect(result.variant).toEqual(savedVariant)
+          }),
+        ),
+      ),
+    )
+
+    it.live("falls back to the configured default when the chosen model is unavailable", () =>
+      run({
+        agent: "worker",
+        variant: inherited,
+        choice: { providerID: "missing-provider", modelID: "missing-model" },
+        config: configured,
+      }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            expect(result.prompt).toEqual(cfg)
+            expect(result.model).toEqual(cfg)
+          }),
+        ),
+      ),
+    )
+
+    it.live("falls back to the parent when the chosen model is unavailable and nothing is configured", () =>
+      run({
+        agent: "worker",
+        variant: inherited,
+        choice: { providerID: "missing-provider", modelID: "missing-model" },
+      }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            expect(result.prompt).toEqual(parent)
+            expect(result.variant).toEqual(inherited)
+            expect(result.model).toEqual(parent)
+          }),
+        ),
+      ),
+    )
+
+    it.live("ignores a malformed stored choice", () =>
+      run({ agent: "worker", variant: inherited, choice: { providerID: "sub-provider" }, config: configured }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            expect(result.prompt).toEqual(cfg)
+            expect(result.model).toEqual(cfg)
+          }),
+        ),
+      ),
+    )
+
+    it.live("loses to an explicit per-task selection", () =>
+      run({
+        agent: "worker",
+        enabled: true,
+        choice,
+        config: configured,
+        selection: { model: "saved-provider/saved-model" },
+      }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            expect(result.prompt).toEqual(saved)
+            expect(result.model).toEqual(saved)
+          }),
+        ),
+      ),
+    )
+
+    it.live("loses to a stored task pin on resume", () =>
+      run({
+        agent: "worker",
+        enabled: true,
+        choice,
+        config: configured,
+        pin: { model: saved },
+      }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            expect(result.prompt).toEqual(saved)
+            expect(result.model).toEqual(saved)
+          }),
+        ),
+      ),
+    )
+
+    it.live("is followed on resume without a pin", () =>
+      run({
+        agent: "worker",
+        enabled: true,
+        choice,
+        config: configured,
+        resume: { id: cfg.modelID, providerID: cfg.providerID, variant: cfgVariant },
+      }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            expect(result.prompt).toEqual(sub)
+            expect(result.model).toEqual(sub)
+            expect(result.pin).toBeUndefined()
+          }),
+        ),
+      ),
+    )
+
+    it.live("uses the configured subagent variant when the chosen model supports it", () =>
+      run({ agent: "worker", variant: inherited, choice, config: { subagent_variant: subVariant } }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            expect(result.prompt).toEqual(sub)
+            expect(result.variant).toEqual(subVariant)
+            expect(result.metadataVariant).toEqual(subVariant)
+          }),
+        ),
+      ),
+    )
+
+    it.live("drops the configured subagent variant when the chosen model lacks it", () =>
+      run({ agent: "worker", variant: inherited, choice, config: { subagent_variant: cfgVariant } }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            expect(result.prompt).toEqual(sub)
+            expect(result.variant).toBeUndefined()
+          }),
+        ),
+      ),
+    )
+
+    it.live("applies a model-specific variant override", () =>
+      run({
+        agent: "worker",
+        variant: inherited,
+        choice,
+        config: {
+          subagent_variant: subVariant,
+          subagent_variant_overrides: { "sub-provider/sub-model": overrideVariant },
+        },
+      }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            expect(result.prompt).toEqual(sub)
+            expect(result.variant).toEqual(overrideVariant)
+            expect(result.metadataVariant).toEqual(overrideVariant)
+          }),
+        ),
+      ),
+    )
+
+    it.live("keeps the settings variant when the override is stale", () =>
+      run({
+        agent: "worker",
+        variant: inherited,
+        choice,
+        config: { subagent_variant: subVariant, subagent_variant_overrides: { "sub-provider/sub-model": "gone" } },
+      }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            expect(result.prompt).toEqual(sub)
+            expect(result.variant).toEqual(subVariant)
+          }),
+        ),
+      ),
+    )
+  })
 
   it.live("model-specific override replaces an inherited parent variant", () =>
     run({
@@ -1424,6 +1648,118 @@ describe("tool.task explicit model reasoning effort", () => {
           expect(result.variant).toEqual(overrideVariant)
         }),
       ),
+    ),
+  )
+})
+
+describe("tool.task session choice lookup", () => {
+  type Node = { parentID?: string; metadata?: Record<string, unknown> }
+  const stored = (value: unknown) => ({ [KiloSubagentChoice.KEY]: value })
+  const tree = (nodes: Record<string, Node>) => (id: string) => Effect.sync(() => nodes[id])
+
+  it.live("reads the calling session first", () =>
+    Effect.gen(function* () {
+      const found = yield* KiloTask.sessionChoice({
+        start: { parentID: "root", metadata: stored(sub) },
+        get: () => Effect.die("the walk must stop at the calling session"),
+      })
+      expect(found).toEqual(sub)
+    }),
+  )
+
+  it.live("walks up to the root chat's choice", () =>
+    Effect.gen(function* () {
+      const found = yield* KiloTask.sessionChoice({
+        start: { parentID: "mid" },
+        get: tree({ mid: { parentID: "root" }, root: { metadata: stored(sub) } }),
+      })
+      expect(found).toEqual(sub)
+    }),
+  )
+
+  it.live("prefers the nearest stored choice", () =>
+    Effect.gen(function* () {
+      const found = yield* KiloTask.sessionChoice({
+        start: { parentID: "mid" },
+        get: tree({ mid: { parentID: "root", metadata: stored(saved) }, root: { metadata: stored(sub) } }),
+      })
+      expect(found).toEqual(saved)
+    }),
+  )
+
+  it.live("skips a malformed choice and keeps walking", () =>
+    Effect.gen(function* () {
+      const found = yield* KiloTask.sessionChoice({
+        start: { parentID: "mid", metadata: stored("bad") },
+        get: tree({
+          mid: { parentID: "root", metadata: stored({ providerID: "x" }) },
+          root: { metadata: stored(sub) },
+        }),
+      })
+      expect(found).toEqual(sub)
+    }),
+  )
+
+  it.live("finds nothing without a stored choice", () =>
+    Effect.gen(function* () {
+      const found = yield* KiloTask.sessionChoice({
+        start: { parentID: "root" },
+        get: tree({ root: {} }),
+      })
+      expect(found).toBeUndefined()
+    }),
+  )
+
+  it.live("ends the walk when an ancestor is missing", () =>
+    Effect.gen(function* () {
+      const found = yield* KiloTask.sessionChoice({
+        start: { parentID: "gone" },
+        get: tree({ root: { metadata: stored(sub) } }),
+      })
+      expect(found).toBeUndefined()
+    }),
+  )
+
+  it.live("stops after 16 hops", () =>
+    Effect.gen(function* () {
+      const chain = Object.fromEntries(
+        Array.from({ length: 40 }, (_, index) => [
+          `s${index}`,
+          index === 19 ? { metadata: stored(sub) } : { parentID: `s${index + 1}` },
+        ]),
+      )
+      const reached = yield* KiloTask.sessionChoice({ start: { parentID: "s4" }, get: tree(chain) })
+      const far = yield* KiloTask.sessionChoice({ start: { parentID: "s3" }, get: tree(chain) })
+      expect(reached).toEqual(sub)
+      expect(far).toBeUndefined()
+    }),
+  )
+
+  it.live("terminates on a parent cycle", () =>
+    Effect.gen(function* () {
+      const found = yield* KiloTask.sessionChoice({
+        start: { parentID: "a" },
+        get: tree({ a: { parentID: "b" }, b: { parentID: "a" } }),
+      })
+      expect(found).toBeUndefined()
+    }),
+  )
+
+  it.live("follows the root chat's choice from a real nested session", () =>
+    provideTmpdirInstance(() =>
+      Effect.gen(function* () {
+        const sessions = yield* Session.Service
+        const root = yield* sessions.create({ title: "Root" })
+        yield* sessions.setMetadata({ sessionID: root.id, metadata: stored(sub) })
+        const mid = yield* sessions.create({ parentID: root.id, title: "Mid" })
+        const leaf = yield* sessions.create({ parentID: mid.id, title: "Leaf" })
+        const found = yield* KiloTask.sessionChoice({
+          start: leaf,
+          get: (id) =>
+            sessions.get(SessionID.make(id)).pipe(Effect.catchTag("NotFoundError", () => Effect.succeed(undefined))),
+        })
+        expect(found).toEqual(sub)
+      }),
     ),
   )
 })
