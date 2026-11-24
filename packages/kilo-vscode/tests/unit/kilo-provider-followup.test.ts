@@ -388,6 +388,7 @@ describe("KiloProvider follow-up sessions", () => {
         revert: null,
         summary: null,
         goal: null,
+        subagent: null,
       },
     })
   })
@@ -557,6 +558,7 @@ describe("KiloProvider follow-up sessions", () => {
           revert: null,
           summary: null,
           goal: null,
+          subagent: null,
         },
         activate: true,
       },
