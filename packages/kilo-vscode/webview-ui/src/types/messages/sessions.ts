@@ -53,6 +53,7 @@ export interface SessionInfo {
   agent?: string
   /** Model and effort the server last ran this session with; no variant means Default. */
   model?: { providerID: string; modelID: string; variant?: string }
+  subagent?: { providerID: string; modelID: string } | null // fork_change - the session's own subagent model; null follows Settings
   goal?: {
     text: string
     active: boolean

@@ -19,6 +19,7 @@ import type { Config } from "../../config/config"
 import { Provider } from "../../provider/provider"
 import z from "zod"
 import { permits, selectModel } from "./model-selection" // fork_change
+import { KiloSubagentChoice } from "../session/subagent-choice" // fork_change - per-session subagent model
 
 const log = Log.create({ service: "kilocode-task-model" })
 
@@ -369,6 +370,7 @@ export namespace KiloTask {
     parent: Model
     variant?: string
     workflow?: Workflow
+    session?: Model // fork_change - subagent model chosen in the chat for this session
     provider: Provider.Interface
   }) {
     const state = yield* saved(input.name)
@@ -402,6 +404,7 @@ export namespace KiloTask {
           }
         : undefined,
       agentModel ? { model: agentModel, variant: input.agent.variant, direct: true } : undefined,
+      input.session ? { model: input.session, variant: input.config.subagent_variant ?? undefined } : undefined, // fork_change - above the Settings default, below the agent's own model
       configured ? { model: configured, variant: input.config.subagent_variant ?? undefined } : undefined,
     ]
 
@@ -588,6 +591,34 @@ export namespace KiloTask {
     }
     // fork_change end
   })
+
+  // fork_change start - per-session subagent model
+  type Node = { parentID?: string; metadata?: Record<string, unknown> }
+  const HOPS = 16
+
+  /**
+   * Subagent model the chat chose for this session. Starts at the calling
+   * session and walks up its parents until one stores a valid choice. Child
+   * sessions never store their own, so a nested task follows the root chat.
+   * A missing ancestor ends the walk without a choice.
+   */
+  export const sessionChoice = Effect.fn("KiloTask.sessionChoice")(function* (input: {
+    start: Node
+    get: (id: string) => Effect.Effect<Node | undefined>
+  }) {
+    const walk = (node: Node, hops: number): Effect.Effect<Model | undefined> =>
+      Effect.gen(function* () {
+        const choice = KiloSubagentChoice.read(node.metadata)
+        if (choice)
+          return { providerID: ProviderV2.ID.make(choice.providerID), modelID: ModelV2.ID.make(choice.modelID) }
+        if (!node.parentID || hops >= HOPS) return undefined
+        const next = yield* input.get(node.parentID)
+        if (!next) return undefined
+        return yield* walk(next, hops + 1)
+      })
+    return yield* walk(input.start, 0)
+  })
+  // fork_change end
 
   export function workflow(value: unknown): Workflow | undefined {
     if (!value || typeof value !== "object") return undefined
