@@ -16,6 +16,7 @@ import { feedbackMetadata, type BrowserFeedbackData } from "../../shared/browser
 import { mergeInjected } from "../../shared/injected-prompt"
 import { completesWithoutStatus } from "../command-completion"
 import type { CloudSessionFailure } from "../../../webview-ui/src/types/messages/extension-messages"
+import type { SubagentChoice } from "../subagent-choice" // fork_change
 
 const TIMEOUT = 30_000
 
@@ -232,6 +233,7 @@ export async function handleImportAndSend(
   commandArgs?: string,
   browserFeedback?: BrowserFeedbackData,
   injectedTitle?: string,
+  subagent?: SubagentChoice | null, // fork_change
 ): Promise<void> {
   const fail = (error: string, accountChanged = false) => {
     ctx.postMessage({
@@ -313,6 +315,7 @@ export async function handleImportAndSend(
             agent,
             variant,
             parts,
+            ...(subagent !== undefined ? { subagent } : {}), // fork_change
           },
           { throwOnError: true },
         )
@@ -349,6 +352,7 @@ export async function handleImportAndSend(
           agent,
           variant,
           editorContext,
+          ...(subagent !== undefined ? { subagent } : {}), // fork_change
         },
         { throwOnError: true },
       )

@@ -12548,6 +12548,10 @@ export type SessionPromptData = {
     format?: OutputFormat
     system?: string
     variant?: string
+    subagent?: {
+      providerID: string
+      modelID: string
+    } | null
     snapshotInitialization?: "wait"
     editorContext?: {
       directory?: string
@@ -12909,6 +12913,10 @@ export type SessionPromptAsyncData = {
     format?: OutputFormat
     system?: string
     variant?: string
+    subagent?: {
+      providerID: string
+      modelID: string
+    } | null
     snapshotInitialization?: "wait"
     editorContext?: {
       directory?: string
@@ -12960,6 +12968,10 @@ export type SessionCommandData = {
     arguments: string
     command: string
     variant?: string
+    subagent?: {
+      providerID: string
+      modelID: string
+    } | null
     snapshotInitialization?: "wait"
     parts?: Array<{
       id?: string

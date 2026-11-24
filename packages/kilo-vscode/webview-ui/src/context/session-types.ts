@@ -122,6 +122,10 @@ export interface SessionContextValue {
   selected: (sessionID?: string) => ModelSelection | null
   modelForAgent: (agent: string) => ModelSelection | null
   selectModel: (providerID: string, modelID: string, sessionID?: string) => void
+  // fork_change start - per-session subagent model: a model is the session's choice, null resets it to the Settings default, undefined is untouched
+  subagent: (sessionID?: string) => ModelSelection | null | undefined
+  setSubagent: (sessionID: string | undefined, value: ModelSelection | null) => void
+  // fork_change end
   trackScopes: (ids: Accessor<readonly string[]>) => () => void
 
   // Cost and context usage for the current session
