@@ -14,6 +14,7 @@ import type {
   OrganizationSwitchChallengeMessage,
   OrganizationSwitchResultMessage,
 } from "../../types/messages"
+import { showsKiloPass, visibleKiloPass } from "../../utils/kilo-pass" // fork_change
 import { ProviderUsageCards } from "./ProviderUsageCards"
 import { OrgDeviceChallenge } from "./OrgDeviceChallenge"
 import { allowsPersonal, needsOrganization, switchError } from "./organization"
@@ -255,11 +256,10 @@ const ProfileView: Component<ProfileViewProps> = (props) => {
       error={props.providerUsageError}
       onRefresh={() => props.onRefreshProviderUsage?.()}
       onOpen={openExternal}
-      kiloPass={props.profileData?.kiloPass}
-      showKiloPass={
-        !!props.profileData &&
-        (policy() || ((props.profileData.currentOrgId ?? null) === null && allowsPersonal(props.profileData)))
-      }
+      /* fork_change start */
+      kiloPass={visibleKiloPass(props.profileData)}
+      showKiloPass={showsKiloPass(props.profileData)}
+      /* fork_change end */
       onGetKiloPass={handleGetPass}
     />
   )
