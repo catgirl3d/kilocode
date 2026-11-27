@@ -28,6 +28,7 @@ afterAll(() => {
   }
 })
 // kilocode_change end
+process.env["KILO_EVENT_JOURNAL"] = "on"
 
 // kilocode_change start - retry Windows SQLite locks until GC finalizers release them
 const cleanup = async (dir: string, retries = 30): Promise<void> => {
