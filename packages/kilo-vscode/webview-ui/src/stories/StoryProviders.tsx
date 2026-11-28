@@ -358,8 +358,8 @@ export function mockSessionValue(overrides?: {
     // fork_change start - deferred prompt sending for active turns
     deferMessage: () => true,
     deferredMessages: () => [],
-    releaseDeferred: noop,
-    cancelDeferred: noop,
+    releaseDeferred: async () => false,
+    cancelDeferred: async () => false,
     // fork_change end
     abort: noop,
     compact: noop,
