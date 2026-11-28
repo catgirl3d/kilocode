@@ -1327,7 +1327,11 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       if (message.messageID && goal.finish(message.messageID, false)) {
         return
       }
-      restoreFailed(message as SendMessageFailedMessage)
+      // fork_change start - the deferred chip restores its own failed send in this session
+      const failed = message as SendMessageFailedMessage
+      if (failed.afterTurn && failed.sessionID === sid()) return
+      restoreFailed(failed)
+      // fork_change end
     }
 
     if (message.type === "sessionCommandCompleted") {
@@ -2387,17 +2391,14 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                   size="small"
                   aria-label={language.t("prompt.deferred.sendNow")}
                   title={language.t("prompt.deferred.sendNow")}
-                  onClick={() => session.releaseDeferred(item.sessionID, item.id)}
+                  onClick={() => void session.releaseDeferred(item.sessionID, item.id)}
                 />
                 <IconButton
                   icon="close-small"
                   variant="ghost"
                   size="small"
                   aria-label={language.t("prompt.deferred.cancel")}
-                  onClick={() => {
-                    session.cancelDeferred(item.sessionID, item.id)
-                    restoreDeferred(item.sessionID, [item])
-                  }}
+                  onClick={() => void session.cancelDeferred(item.sessionID, item.id)}
                 />
               </div>
             )}
