@@ -7212,6 +7212,9 @@
                   "noReply": {
                     "type": "boolean"
                   },
+                  "afterTurn": {
+                    "type": "boolean"
+                  },
                   "tools": {
                     "type": "object",
                     "additionalProperties": {
@@ -8172,6 +8175,9 @@
                     "type": "string"
                   },
                   "noReply": {
+                    "type": "boolean"
+                  },
+                  "afterTurn": {
                     "type": "boolean"
                   },
                   "tools": {
