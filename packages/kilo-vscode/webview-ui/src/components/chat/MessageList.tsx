@@ -203,13 +203,17 @@ export const MessageList: Component<MessageListProps> = (props) => {
   // fork_change end
   const rows = createMemo((prev: TranscriptRow[] | undefined) => {
     const active = activeUserID()
+    // fork_change start - the deferred chip mirrors these queued prompts above
+    // the input, so their transcript rows stay hidden until the queue starts them
+    const deferredIDs = new Set(session.deferredMessages(session.currentSessionID()).map((item) => item.id))
+    // fork_change end
     return transcriptRows(
       turns(),
       (msg) => session.getParts(msg),
       {
         queued: queuedIDs(),
         live: new Set(active ? [active] : []),
-        hidden: session.isErrorHidden,
+        hidden: (id) => session.isErrorHidden(id) || deferredIDs.has(id), // fork_change
         revert: revert(),
       },
       prev,
