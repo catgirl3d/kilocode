@@ -219,8 +219,8 @@ export interface SessionContextValue {
   ) => boolean
   // fork_change start
   deferMessage: (input: DeferredSendInput) => boolean
-  cancelDeferred: (sessionID: string, id: string) => void
-  releaseDeferred: (sessionID: string, id: string) => void
+  cancelDeferred: (sessionID: string, id: string) => Promise<boolean>
+  releaseDeferred: (sessionID: string, id: string) => Promise<boolean>
   deferredMessages: (sessionID?: string) => DeferredSend[]
   // fork_change end
   sendCommand: (
