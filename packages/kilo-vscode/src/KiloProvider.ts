@@ -238,6 +238,7 @@ import {
 } from "./kilo-provider/shortcut-hints-settings"
 import { buildShortcutContextMessage, watchShortcutContext } from "./kilo-provider/shortcut-context"
 import { commit } from "./commit" // fork_change
+import { createInflight } from "./kilo-provider/inflight" // fork_change
 
 type ReviewCommentsHandler = (comments: unknown[], autoSend: boolean, sessionID?: string, directory?: string) => void
 
@@ -311,6 +312,7 @@ type SendWebviewMessage = {
   agentManagerContext?: unknown
   contextDirectory?: unknown
   injectedTitle?: unknown
+  afterTurn?: unknown // fork_change
 }
 type SandboxSupportClient = {
   support: (
@@ -576,6 +578,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   private readonly refreshes = new Map<string, number>()
   private readonly anacondaDesktop = new AnacondaDesktopBridge()
   private sessionStatusMap = new Map<string, SessionStatus["type"]>() // Latest status used for destructive config warnings.
+  private readonly sending = createInflight() // fork_change - in-flight sends by message ID
   private wakeupSessions = new Set<string>() // Sessions with a pending wakeup at the last seed.
   private wakeupSeeding = false // In-flight guard so concurrent transitions share one seed.
   private wakeupLive = new Map<string, number>() // Live pending counts seen during an in-flight seed.
@@ -1564,7 +1567,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           this.readyResolvers.splice(0).forEach((r) => r())
           break
         case "sendMessage": {
-          await this.sendWebviewMessage(message as SendWebviewMessage)
+          // fork_change start - a delete of this prompt waits until its send settles
+          const send = message as SendWebviewMessage
+          await this.sending.track(send.messageID, this.sendWebviewMessage(send))
+          // fork_change end
           break
         }
         case "sendCommand": {
@@ -2048,6 +2054,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       typeof message.contextDirectory === "string" ? message.contextDirectory : undefined,
       feedback?.browserFeedback,
       typeof message.injectedTitle === "string" ? message.injectedTitle : undefined,
+      message.afterTurn === true, // fork_change
     )
   }
 
@@ -3089,6 +3096,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   }
 
   private async handleDeleteMessage(sessionID: string, messageID: string, requestID?: string): Promise<void> {
+    await this.sending.wait(messageID) // fork_change - let an in-flight send of this prompt reach the CLI queue first
     const result = {
       type: "deleteMessageResult" as const,
       sessionID,
@@ -5269,6 +5277,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     contextDirectory?: string,
     browserFeedback?: BrowserFeedbackData,
     injectedTitle?: string,
+    afterTurn?: boolean, // fork_change
   ): Promise<void> {
     if (!this.client) {
       this.postMessage({
@@ -5281,6 +5290,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         files,
         review,
         browserFeedback,
+        afterTurn, // fork_change
       })
       return
     }
@@ -5336,6 +5346,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
               variant,
               editorContext,
               snapshotInitialization: this.opts.snapshotInitialization,
+              afterTurn, // fork_change
             }),
           sid,
           messageID,
@@ -5353,6 +5364,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         files,
         review,
         browserFeedback,
+        afterTurn, // fork_change
       })
     }
   }

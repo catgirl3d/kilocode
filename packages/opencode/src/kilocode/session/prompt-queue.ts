@@ -10,6 +10,7 @@ type Slot = {
   readonly previous: Promise<void>
   readonly done: PromiseWithResolvers<void>
   readonly tail: Promise<void>
+  readonly afterTurn: boolean // fork_change
 }
 
 type Target = {
@@ -25,6 +26,10 @@ type Queued = {
   readonly blocking: boolean
   // Enqueue order, so guards can ignore prompts older than the active slot.
   readonly seq: number
+  // A prompt sent as "after this turn": it waits for the active turn to close
+  // instead of preempting it between steps, and it never dismisses interactive
+  // prompts (question, suggestion).
+  readonly afterTurn: boolean
 }
 // fork_change end
 
@@ -179,15 +184,17 @@ export namespace KiloSessionPromptQueue {
 
   // fork_change start - keeps the single-argument form upstream changed
   /**
-   * True when a newer prompt was enqueued after the currently running slot
-   * began. runLoop calls this between LLM steps to break out so the next
-   * queued prompt can take over without starting another LLM round-trip for
-   * the now-superseded turn.
+   * True when a newer interactive prompt was enqueued after the currently
+   * running slot began. runLoop calls this between LLM steps to break out so
+   * the next queued prompt can take over without starting another LLM
+   * round-trip for the now-superseded turn. afterTurn prompts never preempt.
    */
   export function hasFollowup(sessionID: SessionID): boolean {
-    const l = latest.get(sessionID) ?? 0
     const a = activeSince.get(sessionID) ?? 0
-    return l > a && (waiting.get(sessionID)?.length ?? 0) > 0
+    // Only a normal prompt enqueued after the active slot started may break
+    // it: afterTurn prompts wait for the turn to close, and an older queued
+    // prompt already handed off.
+    return (waiting.get(sessionID) ?? []).some((item) => !item.afterTurn && item.seq > a)
   }
   // fork_change end
 
@@ -195,14 +202,16 @@ export namespace KiloSessionPromptQueue {
   /**
    * True when a newer blocking prompt was enqueued after the currently running
    * slot began. Interactive guards (question, suggestion) use this instead of
-   * hasFollowup: a waiting background task settlement must not suppress a
-   * prompt to the user, only a real follow-up prompt does.
+   * hasFollowup: neither a waiting background task settlement nor an afterTurn
+   * prompt may suppress a prompt to the user, only a real follow-up prompt does.
    */
   export function hasBlockingFollowup(sessionID: SessionID): boolean {
     const a = activeSince.get(sessionID) ?? 0
     // Only entries enqueued after the active slot started may preempt it; an
     // older queued prompt already handed off and must not revive preemption.
-    return (waiting.get(sessionID) ?? []).some((item) => item.blocking && item.seq > a)
+    // An afterTurn prompt is never blocking: the user's open question or
+    // suggestion stays until the active turn ends on its own.
+    return (waiting.get(sessionID) ?? []).some((item) => item.blocking && !item.afterTurn && item.seq > a)
   }
   // fork_change end
 
@@ -253,6 +262,9 @@ export namespace KiloSessionPromptQueue {
     // Background task settlements join the waiting FIFO as non-blocking so
     // they never supersede an interactive prompt the user is answering.
     nonBlocking = false,
+    // An afterTurn prompt is a real prompt that waits for the active turn to
+    // close; the FIFO, queue events, and drop all treat it like any other slot.
+    afterTurn = false,
     // fork_change end
   ): Effect.Effect<A, E> {
     return Effect.acquireUseRelease(
@@ -271,9 +283,21 @@ export namespace KiloSessionPromptQueue {
         if (!startsImmediately) {
           // Another slot is still running; this prompt joins the waiting FIFO.
           const list = waiting.get(sessionID) ?? []
-          publishIfChanged(sessionID, [...list, { id: target, blocking: !nonBlocking, seq: mine }]) // fork_change
+          // fork_change start
+          publishIfChanged(sessionID, [...list, { id: target, blocking: !nonBlocking, seq: mine, afterTurn }])
+          // fork_change end
         }
-        return { seq: mine, version: version(sessionID), target, previous, done, tail } satisfies Slot
+        // fork_change start - retain the afterTurn policy on the slot
+        return {
+          seq: mine,
+          version: version(sessionID),
+          target,
+          previous,
+          done,
+          tail,
+          afterTurn,
+        } satisfies Slot
+        // fork_change end
       }),
       (slot) =>
         reserved.pipe(
