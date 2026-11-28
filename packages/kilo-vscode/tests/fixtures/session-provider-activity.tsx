@@ -1640,32 +1640,51 @@ try {
       return count
     }
 
+    await emit({ type: "connectionState", state: "connected" })
+    // Removing a deferred prompt deletes its CLI-queued copy; answer like the host does.
+    const confirm = async (start: number) => {
+      await settle()
+      const drop = sent.slice(start).find((message) => message.type === "deleteMessage")
+      assert(drop?.type === "deleteMessage", "Removing a deferred prompt deletes its CLI-queued copy")
+      await emit({ type: "deleteMessageResult", requestID: drop.requestID, success: true })
+      await settle()
+      return drop
+    }
+    const reply = (parentID: string) => ({
+      id: `reply-${parentID}`,
+      sessionID: "composer",
+      role: "assistant",
+      parentID,
+      createdAt: new Date().toISOString(),
+    })
+
     const count = await hold("Hold to defer this prompt")
-    assert.equal(requests().length, count, "A held send while busy must not post immediately")
+    assert.equal(requests().length, count + 1, "A held send while busy is queued in the CLI right away")
     const deferred = value.deferredMessages("composer")
     assert.equal(deferred.length, 1, "The held prompt is stored for its session")
     assert.equal(deferred[0]?.text, "Hold to defer this prompt")
+    const queued = requests().at(-1)
+    assert(queued?.type === "sendMessage" && queued.messageID)
+    assert.equal(queued.text, "Hold to defer this prompt")
+    assert.equal(queued.afterTurn, true, "The held prompt waits behind the active turn")
+    assert.equal(queued.messageID, deferred[0]?.id, "The queued prompt keeps the chip ID")
     assert.equal(input().value, "", "Deferring clears the composer")
     const chip = host.querySelector(".prompt-deferred")
     assert(chip, "The pending chip is rendered above the prompt")
     assert.equal(chip.querySelector(".prompt-deferred-text")?.textContent, "Hold to defer this prompt")
 
-    await emit({
-      type: "sessionTurnClosed",
-      sessionID: "composer",
-      eventID: "defer-close-1",
-      reason: "completed",
-    })
+    await emit({ type: "sessionTurnClosed", sessionID: "composer", eventID: "defer-close-1", reason: "completed" })
     await emit({ type: "sessionStatus", sessionID: "composer", status: "idle" })
     await settle()
-    assert.equal(requests().length, count + 1, "A completed turn flushes the deferred prompt exactly once")
-    const flushed = requests().at(-1)
-    assert(flushed?.type === "sendMessage")
-    assert.equal(flushed.text, "Hold to defer this prompt")
-    assert.equal(value.deferredMessages("composer").length, 0, "Flushing removes the deferred item")
-    assert.equal(host.querySelector(".prompt-deferred"), null, "The chip disappears after the flush")
+    assert.equal(requests().length, count + 1, "A closed turn never sends the queued prompt again")
+    assert.equal(value.deferredMessages("composer").length, 1, "The chip stays until its prompt gets a reply")
+    await emit({ type: "messageCreated", message: reply(queued.messageID) })
+    assert.equal(value.deferredMessages("composer").length, 0, "A reply to the queued prompt removes the chip")
+    assert.equal(host.querySelector(".prompt-deferred"), null, "The chip disappears once its prompt started")
 
-    const superseded = await hold("Superseded deferred prompt")
+    const reloaded = await hold("Reply arrives in a reload")
+    const pending = requests().at(-1)
+    assert(pending?.type === "sendMessage" && pending.messageID)
     await emit({
       type: "sessionTurnClosed",
       sessionID: "composer",
@@ -1674,41 +1693,88 @@ try {
     })
     await emit({ type: "sessionStatus", sessionID: "composer", status: "idle" })
     await settle()
-    assert.equal(requests().length, superseded, "A superseded turn never flushes the held prompt")
+    assert.equal(requests().length, reloaded + 1, "No turn close sends the queued prompt again")
     assert.equal(value.deferredMessages("composer").length, 1)
-    await emit({ type: "sessionStatus", sessionID: "composer", status: "busy" })
     await emit({
-      type: "sessionTurnClosed",
+      type: "messagesLoaded",
       sessionID: "composer",
-      eventID: "defer-completed-2",
-      reason: "completed",
+      messages: [...unwrap(value.allMessages().composer ?? []), reply(pending.messageID)],
+      mode: "reconcile",
     })
-    await emit({ type: "sessionStatus", sessionID: "composer", status: "idle" })
-    await settle()
-    assert.equal(requests().length, superseded + 1, "The held prompt flushes after a completed turn")
-    assert.equal(value.deferredMessages("composer").length, 0)
+    assert.equal(value.deferredMessages("composer").length, 0, "A reply in reloaded history removes the chip")
 
-    const paused = await hold("Hold across a suggestion")
-    await emit({
-      type: "suggestionRequest",
-      suggestion: { id: "defer-suggestion", sessionID: "composer", text: "Continue?", actions: [] },
+    const failedComment = {
+      id: "failed-review",
+      file: "failed.ts",
+      line: 1,
+      side: "additions",
+      comment: "Keep failed review",
+    }
+    const failedBrowser = { id: "failed-browser", sessionId: "composer", selector: "button.failed" }
+    const failed = await hold("Failed after turn prompt", async () => {
+      await emit({
+        type: "setChatBoxMessage",
+        text: "Failed after turn prompt",
+        review: [failedComment],
+        browser: [failedBrowser],
+      })
     })
-    await emit({ type: "sessionStatus", sessionID: "composer", status: "idle" })
-    await settle()
-    assert.equal(requests().length, paused, "Suggestion idle without a turn close does not flush the held prompt")
-    assert.equal(value.deferredMessages("composer").length, 1)
-    await emit({ type: "suggestionResolved", requestID: "defer-suggestion" })
-    await emit({ type: "sessionStatus", sessionID: "composer", status: "busy" })
-    await emit({
-      type: "sessionTurnClosed",
+    const rejected = requests().at(-1)
+    assert(rejected?.type === "sendMessage" && rejected.messageID)
+    assert.equal(rejected.afterTurn, true)
+    assert.equal(
+      value.allMessages().composer?.some((message) => message.id === rejected.messageID),
+      true,
+      "The held prompt is optimistic in the chat",
+    )
+    const failureStart = sent.length
+    const failure = {
+      type: "sendMessageFailed",
+      error: "The host rejected the after turn send",
+      text: rejected.text,
       sessionID: "composer",
-      eventID: "defer-suggestion-close",
-      reason: "completed",
-    })
-    await emit({ type: "sessionStatus", sessionID: "composer", status: "idle" })
-    await settle()
-    assert.equal(requests().length, paused + 1, "The held prompt flushes after the suggestion turn ends")
+      messageID: rejected.messageID,
+      files: rejected.files,
+      review: rejected.review,
+      browserFeedback: rejected.browserFeedback,
+      afterTurn: true,
+    }
+    await emit(failure)
+    assert.equal(requests().length, failed + 1, "A failed held send is never retried")
+    assert.equal(value.deferredMessages("composer").length, 0, "A failed held prompt leaves the chip")
+    assert.equal(host.querySelector(".prompt-deferred"), null, "The failed chip disappears")
+    assert.equal(
+      value.allMessages().composer?.some((message) => message.id === rejected.messageID),
+      false,
+      "The failed optimistic message leaves the chat",
+    )
+    assert.equal(value.getParts(rejected.messageID).length, 0, "The failed optimistic parts leave the chat")
+    assert.equal(input().value, "Failed after turn prompt", "The failure restores the raw text once")
+    assert(host.querySelector('img[src="data:image/png;base64,cGl4ZWw="]'), "The failure restores held images")
+    assert.equal(
+      host.querySelectorAll(".prompt-review-row").length,
+      2,
+      "The failure restores review and browser attachments",
+    )
+    assert.equal(
+      [...host.querySelectorAll(".prompt-review-row")].some((row) => row.textContent?.includes("Keep failed review")),
+      true,
+      "The failure restores the deferred review comment",
+    )
+    assert.equal(
+      sent.slice(failureStart).some((message) => message.type === "sendMessage"),
+      false,
+      "The failure itself never resends the prompt",
+    )
+    await emit(failure)
+    assert.equal(requests().length, failed + 1, "A duplicate failure never resends the prompt")
     assert.equal(value.deferredMessages("composer").length, 0)
+    assert.equal(input().value, "Failed after turn prompt", "A duplicate failure does not restore a second copy")
+    assert.equal(
+      host.querySelectorAll(".prompt-review-row").length,
+      2,
+      "A duplicate failure does not duplicate attachments",
+    )
 
     const stopComment = { id: "stop-review", file: "stop.ts", line: 2, side: "additions", comment: "Keep raw text" }
     const stopBrowser = { id: "stop-browser", sessionId: "composer", selector: "button.stop" }
@@ -1720,31 +1786,38 @@ try {
         browser: [stopBrowser],
       })
     })
-    assert.equal(requests().length, stopped)
+    assert.equal(requests().length, stopped + 1)
+    const stopStart = sent.length
     value.abort()
-    await settle()
+    await confirm(stopStart)
     assert.equal(input().value, "Stop returns this prompt", "Stop restores the held prompt text")
     assert(host.querySelector('img[src="data:image/png;base64,cGl4ZWw="]'), "Stop restores held images")
     assert.equal(host.querySelectorAll(".prompt-review-row").length, 2, "Stop restores structured review data")
     assert.equal(value.deferredMessages("composer").length, 0, "Stop removes the deferred item")
     assert.equal(host.querySelector(".prompt-deferred"), null)
+    const order = sent.slice(stopStart).map((message) => message.type)
+    assert(
+      order.indexOf("deleteMessage") < order.indexOf("abort"),
+      "Stop removes the queued prompt before it aborts the turn",
+    )
     await emit({ type: "sessionTurnClosed", sessionID: "composer", reason: "interrupted" })
     await emit({ type: "sessionStatus", sessionID: "composer", status: "idle" })
     await settle()
-    assert.equal(requests().length, stopped, "A prompt restored by Stop is never sent")
+    assert.equal(requests().length, stopped + 1, "A prompt restored by Stop is never sent again")
 
     const stoppedWithNewText = await hold("Deferred raw text")
     input().value = "New draft"
     input().dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event)
     await settle()
+    const draftStart = sent.length
     value.abort()
-    await settle()
+    await confirm(draftStart)
     assert.equal(input().value, "New draft\n\nDeferred raw text", "Stop appends held raw text below a new draft")
     assert(host.querySelector('img[src="data:image/png;base64,cGl4ZWw="]'), "Stop restores held images below new text")
     await emit({ type: "sessionTurnClosed", sessionID: "composer", reason: "interrupted" })
     await emit({ type: "sessionStatus", sessionID: "composer", status: "idle" })
     await settle()
-    assert.equal(requests().length, stoppedWithNewText, "A stopped prompt with new text is never auto-sent")
+    assert.equal(requests().length, stoppedWithNewText + 1, "A stopped prompt with new text is never sent again")
 
     const cancelComment = {
       id: "cancel-review",
@@ -1762,14 +1835,15 @@ try {
         browser: [cancelBrowser],
       })
     })
-    assert.equal(requests().length, cancelled)
+    assert.equal(requests().length, cancelled + 1)
     const cancelButton = host.querySelector<HTMLButtonElement>(
       '.prompt-deferred-row [aria-label="prompt.deferred.cancel"]',
     )
     assert(cancelButton, "The deferred row exposes a cancel button")
+    const cancelStart = sent.length
     cancelButton.click()
-    await settle()
-    assert.equal(requests().length, cancelled, "Cancelling a deferred prompt never sends it")
+    await confirm(cancelStart)
+    assert.equal(requests().length, cancelled + 1, "Cancelling a deferred prompt never sends it again")
     assert.equal(input().value, "Cancel returns this prompt", "Cancel restores the deferred raw text")
     assert(host.querySelector('img[src="data:image/png;base64,cGl4ZWw="]'), "Cancel restores deferred images")
     assert.equal(
@@ -1784,13 +1858,14 @@ try {
     input().value = "Keep my new draft"
     input().dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event)
     await settle()
+    const appendStart = sent.length
     host.querySelector<HTMLButtonElement>('.prompt-deferred-row [aria-label="prompt.deferred.cancel"]')!.click()
-    await settle()
+    await confirm(appendStart)
     assert.equal(input().value, "Keep my new draft\n\nCancel appends this prompt", "Cancel appends below a new draft")
     await emit({ type: "sessionTurnClosed", sessionID: "composer", reason: "interrupted" })
     await emit({ type: "sessionStatus", sessionID: "composer", status: "idle" })
     await settle()
-    assert.equal(requests().length, cancelledWithNewText, "A prompt restored by cancel is never sent")
+    assert.equal(requests().length, cancelledWithNewText + 1, "A prompt restored by cancel is never sent again")
 
     await seed("Short press sends now")
     await emit({ type: "sessionStatus", sessionID: "composer", status: "busy" })
@@ -3209,9 +3284,17 @@ try {
       "release must start with a pending question",
     )
   }
+  const releaseStart = sent.length
   value.releaseSession("task-child")
   {
-    assert.equal(value.deferredMessages("task-child").length, 0, "release drops only the held child prompt")
+    assert.equal(value.deferredMessages("task-child").length, 0, "release drops the held child chip")
+    await settle()
+    const drop = sent.slice(releaseStart).find((message) => message.type === "deleteMessage")
+    assert(
+      drop?.type === "deleteMessage" && drop.sessionID === "task-child",
+      "release removes the held child prompt from the CLI queue",
+    )
+    await emit({ type: "deleteMessageResult", requestID: drop.requestID, success: true })
     assert.equal(value.allStatusMap()["task-child"]?.type, "busy", "release keeps the child status")
     assert.deepEqual(
       value.todos().map((item) => item.content),
@@ -3226,11 +3309,14 @@ try {
   await emit({ type: "sessionTurnClosed", sessionID: "task-child", reason: "completed" })
   await emit({ type: "sessionStatus", sessionID: "task-child", status: "idle" })
   {
-    assert.equal(
-      sent.slice(childStart).filter((message) => message.type === "sendMessage" && message.sessionID === "task-child")
-        .length,
-      0,
-      "a child turn closing after release must not send the held prompt",
+    assert.deepEqual(
+      sent
+        .slice(childStart)
+        .flatMap((message) =>
+          message.type === "sendMessage" && message.sessionID === "task-child" ? [message.afterTurn] : [],
+        ),
+      [true],
+      "the held child prompt was queued once, and a turn closing after release sends nothing more",
     )
   }
   await emit({ type: "questionResolved", requestID: "release-question" })
