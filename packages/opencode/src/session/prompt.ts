@@ -1582,7 +1582,9 @@ export const layer = Layer.effect(
         // [fork] a background task settlement waits behind interactive
         // blockers instead of dismissing them; only real prompts clear question/suggestion.
         const settlement = KiloSessionControl.settlement(input.parts)
-        const dismiss = settlement
+        const keep = settlement || input.afterTurn === true // [fork] an afterTurn prompt waits for the turn to close
+        // [fork] settlements and afterTurn prompts keep an open question or suggestion
+        const dismiss = keep
           ? Effect.void
           : Effect.gen(function* () {
               yield* Effect.promise(() => Suggestion.dismissAll(input.sessionID)).pipe(Effect.orDie)
@@ -1611,6 +1613,7 @@ export const layer = Layer.effect(
           bridge.run(lastAssistant(input.sessionID)),
           dismiss,
           settlement, // [fork] background settlements never supersede interactive prompts
+          input.afterTurn === true, // [fork] wait for the active turn to close
         )
         // kilocode_change end
       },
@@ -2665,6 +2668,7 @@ export const PromptInput = Schema.Struct({
   model: Schema.optional(ModelRef),
   agent: Schema.optional(Schema.String),
   noReply: Schema.optional(Schema.Boolean),
+  afterTurn: Schema.optional(Schema.Boolean), // kilocode_change - [fork] VS Code "after this turn" prompts wait in the CLI queue
   tools: Schema.optional(Schema.Record(Schema.String, Schema.Boolean)).annotate({
     description:
       "@deprecated tools and permissions have been merged, you can set permissions on the session itself now",
