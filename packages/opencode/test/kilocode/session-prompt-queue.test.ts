@@ -22,6 +22,7 @@ import { Session } from "../../src/session/session"
 import { MessageV2 } from "../../src/session/message-v2"
 import { SessionCompaction } from "../../src/session/compaction"
 import { SessionPrompt } from "../../src/session/prompt"
+import { SessionStatus } from "../../src/session/status"
 import { MessageID, SessionID } from "../../src/session/schema"
 import * as Log from "@opencode-ai/core/util/log"
 import { disposeTestRuntime, provideInstance, testInstanceStoreLayer, tmpdir } from "../fixture/fixture"
@@ -36,7 +37,9 @@ setDefaultTimeout(15_000)
 const previous = Flag.KILO_DB
 const dbfile = path.join(os.tmpdir(), `kilo-prompt-queue-${process.pid}-${crypto.randomUUID()}.db`)
 const layer = LayerNode.compile(LayerNode.group([Session.node, SessionProjector.node]))
-const prompt = LayerNode.compile(LayerNode.group([SessionPrompt.node, Question.node, SessionProjector.node]))
+const prompt = LayerNode.compile(
+  LayerNode.group([SessionPrompt.node, Question.node, SessionProjector.node, SessionStatus.node]),
+)
 const runtime = makeRuntime(Session.Service, layer)
 
 beforeAll(async () => {
@@ -58,14 +61,10 @@ const store = {
 }
 
 const sessions = {
-  create: (input?: Parameters<Session.Interface["create"]>[0]) =>
-    runtime.runPromise((svc) => svc.create(input)),
-  messages: (input: Parameters<Session.Interface["messages"]>[0]) =>
-    runtime.runPromise((svc) => svc.messages(input)),
-  updateMessage: <T extends MessageV2.Info>(msg: T) =>
-    runtime.runPromise((svc) => svc.updateMessage(msg)),
-  updatePart: <T extends MessageV2.Part>(part: T) =>
-    runtime.runPromise((svc) => svc.updatePart(part)),
+  create: (input?: Parameters<Session.Interface["create"]>[0]) => runtime.runPromise((svc) => svc.create(input)),
+  messages: (input: Parameters<Session.Interface["messages"]>[0]) => runtime.runPromise((svc) => svc.messages(input)),
+  updateMessage: <T extends MessageV2.Info>(msg: T) => runtime.runPromise((svc) => svc.updateMessage(msg)),
+  updatePart: <T extends MessageV2.Part>(part: T) => runtime.runPromise((svc) => svc.updatePart(part)),
 }
 
 function line(input: unknown) {
@@ -931,10 +930,7 @@ describe("session prompt queue", () => {
       await using tmp = await tmpdir({
         git: true,
         init: async (dir) => {
-          await Bun.write(
-            path.join(dir, "opencode.json"),
-            JSON.stringify(providerCfg(server.url.origin)),
-          )
+          await Bun.write(path.join(dir, "opencode.json"), JSON.stringify(providerCfg(server.url.origin)))
         },
       })
 
@@ -1267,10 +1263,7 @@ describe("session prompt queue", () => {
       await using tmp = await tmpdir({
         git: true,
         init: async (dir) => {
-          await Bun.write(
-            path.join(dir, "opencode.json"),
-            JSON.stringify(providerCfg(server.url.origin)),
-          )
+          await Bun.write(path.join(dir, "opencode.json"), JSON.stringify(providerCfg(server.url.origin)))
         },
       })
 
@@ -1448,6 +1441,389 @@ describe("session prompt queue", () => {
     expect(calls).toEqual(["first", "third"])
     expect(KiloSessionPromptQueue._hasInternalState(sessionID)).toBe(false)
   })
+
+  test("afterTurn waits for the active turn work to finish", async () => {
+    const sessionID = SessionID.make("session_after_turn_wait")
+    const ready = Promise.withResolvers<void>()
+    const done = Promise.withResolvers<void>()
+    const order: string[] = []
+    const firstID = MessageID.make("msg_after_wait_1")
+    const secondID = MessageID.make("msg_after_wait_2")
+
+    const first = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        firstID,
+        Effect.promise(async () => {
+          order.push("first:start")
+          ready.resolve()
+          await done.promise
+          order.push("first:end")
+          return "first"
+        }),
+        Effect.succeed("first-cancelled"),
+      ),
+    )
+    await ready.promise
+
+    const second = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        secondID,
+        Effect.sync(() => {
+          order.push("second:start")
+          return "second"
+        }),
+        Effect.succeed("second-cancelled"),
+        Effect.void,
+        false,
+        true,
+      ),
+    )
+
+    await Effect.runPromise(
+      pollWithTimeout(
+        Effect.sync(() => (KiloSessionPromptQueue.snapshot(sessionID).includes(secondID) ? true : undefined)),
+        "afterTurn prompt never joined the waiting FIFO",
+      ),
+    )
+    // It is visible to queue subscribers but must not take over before the
+    // active slot's work (including its turn close) has fully finished.
+    expect(order).toEqual(["first:start"])
+
+    done.resolve()
+    expect(await first).toBe("first")
+    expect(await second).toBe("second")
+    expect(order).toEqual(["first:start", "first:end", "second:start"])
+  })
+
+  test("afterTurn is ignored by follow-up guards while normal prompts still count", async () => {
+    const sessionID = SessionID.make("session_after_turn_guards")
+    const ready = Promise.withResolvers<void>()
+    const done = Promise.withResolvers<void>()
+    const afterID = MessageID.make("msg_guard_after")
+    const normalID = MessageID.make("msg_guard_normal")
+
+    const first = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        MessageID.make("msg_guard_active"),
+        Effect.promise(async () => {
+          ready.resolve()
+          await done.promise
+          return "first"
+        }),
+        Effect.succeed("first-cancelled"),
+      ),
+    )
+    await ready.promise
+
+    const after = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        afterID,
+        Effect.succeed("after"),
+        Effect.succeed("after-cancelled"),
+        Effect.void,
+        false,
+        true,
+      ),
+    )
+    await Effect.runPromise(
+      pollWithTimeout(
+        Effect.sync(() => (KiloSessionPromptQueue.snapshot(sessionID).includes(afterID) ? true : undefined)),
+        "afterTurn prompt never queued",
+      ),
+    )
+    expect(KiloSessionPromptQueue.hasFollowup(sessionID)).toBe(false)
+    expect(KiloSessionPromptQueue.hasBlockingFollowup(sessionID)).toBe(false)
+
+    const normal = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(sessionID, normalID, Effect.succeed("normal"), Effect.succeed("normal-cancelled")),
+    )
+    await Effect.runPromise(
+      pollWithTimeout(
+        Effect.sync(() => (KiloSessionPromptQueue.snapshot(sessionID).includes(normalID) ? true : undefined)),
+        "normal prompt never queued",
+      ),
+    )
+    expect(KiloSessionPromptQueue.hasFollowup(sessionID)).toBe(true)
+    expect(KiloSessionPromptQueue.hasBlockingFollowup(sessionID)).toBe(true)
+
+    done.resolve()
+    expect(await first).toBe("first")
+    expect(await after).toBe("after")
+    expect(await normal).toBe("normal")
+  })
+
+  test("a new afterTurn prompt does not preempt a turn that an older prompt waits behind", async () => {
+    const sessionID = SessionID.make("session_after_turn_older_waiting")
+    const ready = Promise.withResolvers<void>()
+    const done = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    const afterID = MessageID.make("msg_older_after")
+    const normalID = MessageID.make("msg_older_normal")
+    const laterID = MessageID.make("msg_older_later")
+    const wait = (id: MessageID, label: string) =>
+      Effect.runPromise(
+        pollWithTimeout(
+          Effect.sync(() => (KiloSessionPromptQueue.snapshot(sessionID).includes(id) ? true : undefined)),
+          label,
+        ),
+      )
+
+    const first = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        MessageID.make("msg_older_active"),
+        Effect.promise(async () => {
+          ready.resolve()
+          await done.promise
+          return "first"
+        }),
+        Effect.succeed("first-cancelled"),
+      ),
+    )
+    await ready.promise
+
+    const after = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        afterID,
+        Effect.promise(async () => {
+          started.resolve()
+          await finish.promise
+          return "after"
+        }),
+        Effect.succeed("after-cancelled"),
+        Effect.void,
+        false,
+        true,
+      ),
+    )
+    await wait(afterID, "afterTurn prompt never queued")
+    const normal = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(sessionID, normalID, Effect.succeed("normal"), Effect.succeed("normal-cancelled")),
+    )
+    await wait(normalID, "normal prompt never queued")
+
+    done.resolve()
+    expect(await first).toBe("first")
+    await started.promise
+    // The afterTurn slot is active and the older normal prompt waits behind it.
+    expect(KiloSessionPromptQueue.hasFollowup(sessionID)).toBe(false)
+
+    const later = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        laterID,
+        Effect.succeed("later"),
+        Effect.succeed("later-cancelled"),
+        Effect.void,
+        false,
+        true,
+      ),
+    )
+    await wait(laterID, "later afterTurn prompt never queued")
+    expect(KiloSessionPromptQueue.hasFollowup(sessionID)).toBe(false)
+
+    finish.resolve()
+    expect(await after).toBe("after")
+    expect(await normal).toBe("normal")
+    expect(await later).toBe("later")
+  })
+
+  test("afterTurn starts immediately on an idle session", async () => {
+    const sessionID = SessionID.make("session_after_turn_idle")
+    const id = MessageID.make("msg_after_idle")
+
+    const result = await Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        id,
+        Effect.succeed("work executed"),
+        Effect.succeed("cancelled"),
+        Effect.void,
+        false,
+        true,
+      ),
+    )
+
+    expect(result).toBe("work executed")
+    expect(KiloSessionPromptQueue.snapshot(sessionID)).toEqual([])
+    expect(KiloSessionPromptQueue._hasInternalState(sessionID)).toBe(false)
+  })
+
+  test("drop cancels a queued afterTurn prompt", async () => {
+    const sessionID = SessionID.make("session_after_turn_drop")
+    const ready = Promise.withResolvers<void>()
+    const done = Promise.withResolvers<void>()
+    const calls: string[] = []
+    const firstID = MessageID.make("msg_after_drop_1")
+    const secondID = MessageID.make("msg_after_drop_2")
+
+    const first = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        firstID,
+        Effect.promise(async () => {
+          calls.push("first")
+          ready.resolve()
+          await done.promise
+          return "first"
+        }),
+        Effect.succeed("first-cancelled"),
+      ),
+    )
+    await ready.promise
+
+    const second = Effect.runPromise(
+      KiloSessionPromptQueue.enqueue(
+        sessionID,
+        secondID,
+        Effect.sync(() => {
+          calls.push("second")
+          return "second"
+        }),
+        Effect.succeed("second-cancelled"),
+        Effect.void,
+        false,
+        true,
+      ),
+    )
+    await Effect.runPromise(
+      pollWithTimeout(
+        Effect.sync(() => (KiloSessionPromptQueue.snapshot(sessionID).includes(secondID) ? true : undefined)),
+        "afterTurn prompt never queued",
+      ),
+    )
+
+    expect(await Effect.runPromise(KiloSessionPromptQueue.drop(sessionID, secondID))).toBe(true)
+    expect(KiloSessionPromptQueue.snapshot(sessionID)).toEqual([])
+    done.resolve()
+
+    expect(await first).toBe("first")
+    expect(await second).toBe("second-cancelled")
+    expect(calls).toEqual(["first"])
+  })
+
+  test("afterTurn keeps a pending suggestion open while it waits for the turn", async () => {
+    const calls: number[] = []
+    const server = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const url = new URL(req.url)
+        if (!url.pathname.endsWith("/chat/completions")) return new Response("not found", { status: 404 })
+        calls.push(Date.now())
+        return new Response(reply({ text: "reply after turn" }), {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      },
+    })
+
+    try {
+      await using tmp = await tmpdir({
+        git: true,
+        init: async (dir) => {
+          await Bun.write(path.join(dir, "opencode.json"), JSON.stringify(providerCfg(server.url.origin)))
+        },
+      })
+
+      await provideTestInstance({
+        directory: tmp.path,
+        fn: async () =>
+          Effect.runPromise(
+            Effect.gen(function* () {
+              const prompt = yield* SessionPrompt.Service
+              const status = yield* SessionStatus.Service
+              const session = yield* Effect.promise(() => sessions.create({ title: "After turn vs suggestion" }))
+              const activeID = MessageID.make("msg_after_suggest_active")
+              const afterID = MessageID.make("msg_after_suggest_after")
+              const shown = Promise.withResolvers<void>()
+
+              // Hold the session tail, mirroring a turn that is still running.
+              const started = Promise.withResolvers<void>()
+              const release = Promise.withResolvers<void>()
+              const hold = yield* KiloSessionPromptQueue.enqueue(
+                session.id,
+                activeID,
+                Effect.gen(function* () {
+                  started.resolve()
+                  yield* Effect.promise(() => release.promise)
+                  return "held" as const
+                }),
+                Effect.succeed("held-cancelled" as const),
+              ).pipe(Effect.forkScoped)
+              yield* Effect.promise(() => started.promise)
+
+              const off = Bus.subscribe(Suggestion.Event.Shown, (event) => {
+                if (event.properties.sessionID === session.id) shown.resolve()
+              })
+              try {
+                const pending = Suggestion.show({
+                  sessionID: session.id,
+                  text: "Continue with the task?",
+                  actions: [{ label: "Continue", prompt: "Continue with the task" }],
+                }).catch((err) => {
+                  if (err instanceof Suggestion.DismissedError) return "dismissed"
+                  throw err
+                })
+                yield* Effect.promise(() => shown.promise)
+                // The suggest tool flips the session to idle while the user decides.
+                yield* status.set(session.id, { type: "idle" })
+
+                const after = yield* prompt
+                  .prompt({
+                    sessionID: session.id,
+                    agent: "code",
+                    messageID: afterID,
+                    parts: [{ type: "text", text: "after turn prompt" }],
+                    afterTurn: true,
+                  })
+                  .pipe(Effect.forkScoped)
+
+                yield* pollWithTimeout(
+                  Effect.sync(() =>
+                    KiloSessionPromptQueue.snapshot(session.id).includes(afterID) ? (true as const) : undefined,
+                  ),
+                  "afterTurn prompt never joined the waiting FIFO",
+                )
+
+                // The open suggestion is neither dismissed nor superseded: the
+                // idle status does not start the queued prompt on its own.
+                expect(yield* Effect.promise(() => Suggestion.list())).toHaveLength(1)
+                expect(KiloSessionPromptQueue.hasFollowup(session.id)).toBe(false)
+                expect(KiloSessionPromptQueue.hasBlockingFollowup(session.id)).toBe(false)
+                const before = yield* Effect.promise(() => sessions.messages({ sessionID: session.id }))
+                expect(before.some((item) => item.info.role === "assistant" && item.info.parentID === afterID)).toBe(
+                  false,
+                )
+
+                // Closing the suggestion and finishing the active work lets the
+                // afterTurn prompt run.
+                yield* Effect.promise(() => Suggestion.dismissAll(session.id))
+                expect(yield* Effect.promise(() => pending)).toBe("dismissed")
+                release.resolve()
+                expect(yield* Fiber.join(hold)).toBe("held")
+                const result = yield* Fiber.join(after)
+                expect(result.info.role).toBe("assistant")
+              } finally {
+                off()
+              }
+            }).pipe(
+              Effect.provide(prompt),
+              provideInstance(tmp.path),
+              Effect.provide(testInstanceStoreLayer),
+              Effect.scoped,
+            ),
+          ),
+      })
+    } finally {
+      server.stop(true)
+    }
+  }, 30_000)
 
   // session.queue.changed event surface + snapshot accessor
   describe("session.queue.changed", () => {

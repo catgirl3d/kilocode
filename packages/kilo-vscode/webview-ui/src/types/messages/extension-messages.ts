@@ -166,6 +166,7 @@ export interface SendMessageFailedMessage {
   files?: FileAttachment[]
   review?: import("../../../../src/shared/review-comments").ReviewMessageData
   browserFeedback?: BrowserFeedbackData
+  afterTurn?: boolean // fork_change
 }
 
 export interface SessionResumeResultMessage {

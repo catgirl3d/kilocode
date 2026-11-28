@@ -31,6 +31,7 @@ import { createSessionModelActions } from "./session-model-actions"
 import { createSessionFavorites } from "./model-favorites"
 import { createSessionShake } from "./session-shake"
 import { createDeferredSends } from "./session-deferred"
+import { createDeferredActions } from "./session-deferred-actions"
 import { createSessionClears } from "./session-clears"
 import { createSessionBtw } from "./session-btw"
 // fork_change end
@@ -194,21 +195,38 @@ export const SessionProvider: ParentComponent = (props) => {
   // fork_change end
   // Per-session status map — keyed by sessionID
   const [statusMap, setStatusMap] = createStore<Record<string, SessionStatusInfo>>({})
-  // fork_change start - hold prompts until the turn closes and the session is idle
-  const deferred = createDeferredSends({
-    status: (id) => statusMap[id]?.type ?? "idle",
-    send: (item) =>
+  // fork_change start - the chip mirrors prompts queued in the CLI after this turn
+  const deferred = createDeferredSends()
+  onCleanup(
+    vscode.onMessage((message) => {
+      if (message.type === "sessionQueueChanged") deferred.sync(message.sessionID, message.queued)
+    }),
+  )
+  const deferredActions = createDeferredActions({
+    connected: () => server.isConnected(),
+    add: deferred.add,
+    list: deferred.list,
+    cancel: deferred.cancel,
+    remove: deleteQueuedMessage,
+    select: selected,
+    available,
+    send: (item, queue) =>
       sendMessage(
         item.text,
-        undefined,
-        undefined,
+        queue?.providerID,
+        queue?.modelID,
         item.files,
         undefined,
         item.context,
         item.review,
         item.sessionID,
         item.browserFeedback,
+        undefined,
+        queue?.id,
+        queue !== undefined,
       ),
+    restore: (sessionID, items) =>
+      window.dispatchEvent(new CustomEvent("kilo:deferred-cancelled", { detail: { sessionID, items } })),
   })
   // fork_change end
   const [closeMap, setCloseMap] = createStore<Record<string, CloseState | undefined>>({})
@@ -886,7 +904,6 @@ export const SessionProvider: ParentComponent = (props) => {
   }
 
   function closed(message: Extract<ExtensionMessage, { type: "sessionTurnClosed" }>) {
-    if (message.reason !== "superseded") deferred.turnClosed(message.sessionID) // fork_change
     if (message.eventID && closeMap[message.sessionID]?.eventID === message.eventID) return
     if (message.reason === "completed" && closeMap[message.sessionID]?.reason === "error") return
     const ids = recoveries.get(message.sessionID)
@@ -1325,6 +1342,12 @@ export const SessionProvider: ParentComponent = (props) => {
     // arrives on its own, such as the host re-syncing a still-running child,
     // cannot rebuild the transcript behind a closed panel.
     if (transcriptDropped(sessionID)) return
+    // fork_change start - prompts with a reply have started, so their chips leave
+    deferred.replied(
+      sessionID,
+      messages.flatMap((msg) => (msg.role === "assistant" && msg.parentID ? [msg.parentID] : [])),
+    )
+    // fork_change end
 
     if (submissionMap[sessionID]) {
       for (const message of messages) {
@@ -1464,6 +1487,9 @@ export const SessionProvider: ParentComponent = (props) => {
 
   function handleMessageCreated(message: Message) {
     if (transcriptDropped(message.sessionID)) return
+    // fork_change start - a reply means the deferred prompt has started
+    if (message.role === "assistant" && message.parentID) deferred.replied(message.sessionID, [message.parentID])
+    // fork_change end
     if (message.role === "assistant") clearSessionDraftDiscarded(message.sessionID)
     // Message confirmed by server — no longer optimistic.
     // Keep placeholder parts until their canonical part.updated events arrive.
@@ -1640,8 +1666,6 @@ export const SessionProvider: ParentComponent = (props) => {
       // messages themselves will be reconciled on the next messagesLoaded.
       pendingOptimistic.delete(sessionID)
     }
-    if (newStatus === "busy") deferred.turnBusy(sessionID) // fork_change
-    if (newStatus === "idle" && prev !== "idle") deferred.flush(sessionID) // fork_change
     if (shouldAbort) vscode.postMessage({ type: "abort", sessionID, scope: "session" })
   }
 
@@ -1780,6 +1804,8 @@ export const SessionProvider: ParentComponent = (props) => {
         )
       })
     }
+
+    if (sid && message.messageID) deferredActions.failed(sid, message.messageID) // fork_change - returns to the composer
 
     showToast({
       variant: "error",
@@ -1975,6 +2001,7 @@ export const SessionProvider: ParentComponent = (props) => {
   // Release drops only the cached transcript: drafts, todos and the session's
   // events stay. It is still current, so clear its latched loading signal.
   function releaseSession(sessionID: string) {
+    void deferredActions.stop(sessionID) // fork_change - closing the tab also drops its CLI-queued prompts
     deferred.clear(sessionID) // fork_change
     releasedTranscripts.add(sessionID)
     dropTranscript(sessionID)
@@ -2260,7 +2287,7 @@ export const SessionProvider: ParentComponent = (props) => {
       batch(() => {
         clearClose(scope)
         addOptimistic(scope, messageID, input.text, input.files, input.review, input.browserFeedback)
-        startSubmission(scope, messageID)
+        if (!input.afterTurn) startSubmission(scope, messageID) // fork_change
       })
     }
     vscode.postMessage({ ...input, messageID })
@@ -2286,13 +2313,17 @@ export const SessionProvider: ParentComponent = (props) => {
     origin?: string | null,
     browserFeedback?: BrowserFeedbackData,
     injectedTitle?: string,
+    // fork_change start - [fork] deferred prompt identity and queue mode
+    messageID?: string,
+    afterTurn?: boolean,
+    // fork_change end
   ): boolean {
     if (!server.isConnected()) {
       console.warn("[Kilo New] Cannot send message: not connected")
       return false
     }
 
-    const messageID = Identifier.ascending("message")
+    const id = messageID ?? Identifier.ascending("message") // fork_change
 
     const sid = origin === undefined ? currentSessionID() : (origin ?? undefined)
     const selection = providerID && modelID ? { providerID, modelID } : selected(draftID ?? sid)
@@ -2311,7 +2342,7 @@ export const SessionProvider: ParentComponent = (props) => {
         type: "importAndSend",
         cloudSessionId: preview,
         text,
-        messageID,
+        messageID: id, // fork_change
         providerID: settings.model?.providerID,
         modelID: settings.model?.modelID,
         agent: settings.agent,
@@ -2325,7 +2356,7 @@ export const SessionProvider: ParentComponent = (props) => {
       return true
     }
 
-    dismiss(sid)
+    if (!afterTurn) dismiss(sid) // fork_change
 
     const effectiveDraftID = mintDraft(sid, draftID, false)
     const scope = effectiveDraftID ?? sid
@@ -2341,7 +2372,7 @@ export const SessionProvider: ParentComponent = (props) => {
     submit({
       type: "sendMessage",
       text,
-      messageID,
+      messageID: id, // fork_change
       sessionID: sid,
       draftID: effectiveDraftID,
       providerID: settings.model?.providerID,
@@ -2353,6 +2384,8 @@ export const SessionProvider: ParentComponent = (props) => {
       browserFeedback,
       agentManagerContext: context,
       injectedTitle,
+      afterTurn, // fork_change
+      ...(subagent !== undefined ? { subagent } : {}), // fork_change
     })
     return true
   }
@@ -2494,22 +2527,24 @@ export const SessionProvider: ParentComponent = (props) => {
     queueMicrotask(() => window.dispatchEvent(new CustomEvent("resumeAutoScroll")))
   }
 
-  function abort() {
+  // fork_change start - async so the CLI-queued mirrors are dropped before the abort
+  async function abort() {
+    // fork_change end
     const sessionID = currentSessionID()
     const scope = sessionID ?? draftSessionID()
     if (!scope) {
       console.warn("[Kilo New] Cannot abort: no current or pending session")
       return
     }
-    // fork_change start - return held prompts to the composer even if this Stop is
-    // swallowed for a pending submission; nothing is lost and nothing auto-sends
-    const held = deferred.take(scope)
-    if (held.length > 0)
-      window.dispatchEvent(new CustomEvent("kilo:deferred-cancelled", { detail: { sessionID: scope, items: held } }))
-    // fork_change end
     const messageID = [...pendingSubmissions].reverse().find(([, sid]) => sid === scope)?.[0]
     const goal = currentSession()?.goal?.active === true
-    const requested = aborts.request(scope, status(), messageID, goal)
+    // fork_change start - read the status before the deferred drops can wait on
+    // in-flight sends, then drop the CLI-queued copies so the ending turn cannot
+    // start them; the removed prompts return to the composer
+    const state = status()
+    if (deferred.list(scope).length > 0) await deferredActions.stop(scope)
+    // fork_change end
+    const requested = aborts.request(scope, state, messageID, goal) // fork_change
     if ((!goal && !requested) || !sessionID) return
 
     vscode.postMessage({
@@ -3168,9 +3203,9 @@ export const SessionProvider: ParentComponent = (props) => {
     submit,
     sendMessage,
     // fork_change start
-    deferMessage: deferred.add,
-    cancelDeferred: deferred.cancel,
-    releaseDeferred: deferred.release,
+    deferMessage: deferredActions.defer,
+    cancelDeferred: deferredActions.cancel,
+    releaseDeferred: deferredActions.release,
     deferredMessages: deferred.list,
     // fork_change end
     sendCommand,
