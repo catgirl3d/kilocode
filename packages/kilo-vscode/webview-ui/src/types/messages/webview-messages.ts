@@ -40,6 +40,8 @@ export interface SendMessageRequest {
   contextDirectory?: string
   /** Label for a prompt Kilo composed, such as an editor code action. */
   injectedTitle?: string
+  afterTurn?: boolean // fork_change
+  subagent?: { providerID: string; modelID: string } | null // fork_change - model sets it, null follows Settings, absent keeps it
 }
 
 export interface ResumeSessionRequest {
