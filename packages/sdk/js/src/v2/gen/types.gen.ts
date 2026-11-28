@@ -12955,6 +12955,7 @@ export type SessionPromptData = {
     }
     agent?: string
     noReply?: boolean
+    afterTurn?: boolean
     tools?: {
       [key: string]: boolean
     }
@@ -13328,6 +13329,7 @@ export type SessionPromptAsyncData = {
     }
     agent?: string
     noReply?: boolean
+    afterTurn?: boolean
     tools?: {
       [key: string]: boolean
     }
