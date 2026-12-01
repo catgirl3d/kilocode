@@ -162,7 +162,7 @@ import {
   type ReconnectHost,
 } from "./kilo-provider/handlers/reconnect"
 import {
-  BACKEND_STARTING_ERROR,
+  BACKEND_STARTING_ERROR, // fork_change
   handleLogin,
   handleLogout,
   handleSetOrganization,
@@ -4858,15 +4858,17 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           this.validConfigProject(project),
         )
       : undefined
+    // fork_change start - [fork] refresh after an expired binding
     if ((hasGlobal && !globalBinding) || (hasProject && !projectBinding)) {
       this.postMessage({
         type: "configUpdateFailed",
         message: "Settings changed or expired. Reload before saving.",
         ...(requestId !== undefined ? { requestId } : {}),
       })
-      void this.fetchAndSendConfig() // fork_change - [fork] refresh after an expired binding
+      void this.fetchAndSendConfig()
       return
     }
+    // fork_change end
 
     // fork_change start
     if (hasProject && this.projectDirectory === null) {
@@ -6207,15 +6209,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   private openEnrollment(): EnrollmentOwner | undefined {
     this.retireEnrollment()
     const client = this.client
-    if (!client) {
-      // A cold-launch click can land before the backend connects. Answer with a
-      // retryable error so the card leaves the initiating state and can be retried.
-      this.postMessage({
-        type: "deviceAuthFailed",
-        error: BACKEND_STARTING_ERROR,
-      })
-      return
-    }
+    if (!client) return // fork_change
     const owner = { token: ++this.enrollmentSerial, client, directory: this.getWorkspaceDirectory() }
     this.enrollment = { kind: "preflight", owner }
     return owner
@@ -6604,7 +6598,16 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
 
   private async startEnrollment(reconnect: boolean): Promise<void> {
     const owner = this.openEnrollment()
-    if (!owner) return
+    // fork_change start
+    if (!owner) {
+      if (reconnect) {
+        this.postMessage({ type: "deviceAuthCancelled" })
+        return
+      }
+      this.postMessage({ type: "deviceAuthFailed", error: BACKEND_STARTING_ERROR })
+      return
+    }
+    // fork_change end
     const server = this.serverKey()
     const gate = serverGate(server)
     if (gate.settlement) {

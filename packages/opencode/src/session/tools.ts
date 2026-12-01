@@ -280,7 +280,13 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
             if (ctx.recheck) yield* ctx.recheck()
             const raw = yield* SandboxPolicy.executeTool(ctx.sessionID, item, item.execute(args, ctx))
             const result = yield* pruning && SwePruner.prunable(item.id)
-              ? SwePruner.sweep({ tool: item.id, args, result: raw, sessionID: ctx.sessionID, abort: options.abortSignal })
+              ? SwePruner.sweep({
+                  tool: item.id,
+                  args,
+                  result: raw,
+                  sessionID: ctx.sessionID,
+                  abort: options.abortSignal, // [fork]
+                })
               : Effect.succeed(raw)
             // kilocode_change end
             const output = {
