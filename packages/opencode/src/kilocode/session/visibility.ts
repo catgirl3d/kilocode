@@ -97,13 +97,31 @@ export const decide = Effect.fn("SessionVisibility.decide")(function* (
   return { status: "visible", expiresAt: policy.expiresAt }
 })
 
+// fork_change start - a missing record is personal only for a personal account; existing records
+// without an organization, failed writes, and uncertain ids stay unavailable.
+export const stored = Effect.fnUntraced(function* (
+  storage: Storage.Interface,
+  id: SessionID,
+  auth: Auth.Interface,
+  cfg: Config.Interface,
+) {
+  if (uncertain.has(id)) return undefined
+  const saved = yield* storage.read<unknown>(key(id)).pipe(Effect.result)
+  if (saved._tag === "Success") return Record.safeParse(saved.success).data?.organization
+  if (saved.failure._tag !== "NotFoundError") return undefined
+  return (yield* capture(auth, cfg)) === null ? null : undefined
+})
+// fork_change end
+
 export const forSessions = Effect.fn("SessionVisibility.forSessions")(function* (
   ids: readonly SessionID[],
   storage: Storage.Interface,
   auth: Auth.Interface,
   cfg: Config.Interface,
 ): Effect.fn.Return<SessionVisibility> {
-  const orgs = new Set(yield* Effect.forEach(ids, (id) => organization(storage, id), { concurrency: 16 }))
+  // fork_change start - classify a missing record with the account shell instead of treating it as unavailable
+  const orgs = new Set(yield* Effect.forEach(ids, (id) => stored(storage, id, auth, cfg), { concurrency: 16 }))
+  // fork_change end
   if (orgs.has(undefined)) return unavailable
   const results = yield* Effect.forEach(orgs, (org) => decide(org, auth, cfg), { concurrency: 4 })
   if (results.some((item) => item.status === "restricted")) return { status: "restricted" }

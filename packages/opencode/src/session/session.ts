@@ -686,7 +686,7 @@ export const layer: Layer.Layer<
       const source = input.sourceID ?? result.parentID
       if (source) yield* SandboxPolicy.inherit(source, result.id, input.sandboxFallback, input.sourceDirectory)
       const org = yield* source
-        ? SessionVisibility.organization(storage, source)
+        ? SessionVisibility.stored(storage, source, auth, config) // [fork] D8: a source without a record
         : SessionVisibility.capture(auth, config)
       yield* SessionVisibility.remember(storage, result.id, org)
       yield* billing.create(result.id, source)

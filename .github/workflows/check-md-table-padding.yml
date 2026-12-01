@@ -18,8 +18,7 @@ jobs:
     name: Check markdown table padding
     runs-on: ubuntu-latest
     steps:
-      - uses: useblacksmith/checkout@41cdeedae8edb2e684ba22896a5fd2a3cb85db6b # kilocode_change
-        env: { BLACKSMITH_VM_ID: "" } # kilocode_change
+      - uses: actions/checkout@v6 # kilocode_change
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
