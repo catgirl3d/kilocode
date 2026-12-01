@@ -72,9 +72,6 @@ describe("enrollment deep link readiness", () => {
     const handle = await receive
     await handle({ type: "reconnectKilo" })
 
-    expect(sent).toContainEqual({
-      type: "deviceAuthFailed",
-      error: "The Kilo backend is still starting. Retry in a moment.",
-    })
+    expect(sent).toContainEqual({ type: "deviceAuthCancelled" })
   })
 })
