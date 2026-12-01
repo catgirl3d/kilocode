@@ -177,7 +177,8 @@ export const kiloGatewayHandlers = HttpApiBuilder.group(InstanceHttpApi, "kilo",
       const global = yield* config.getGlobal()
       if (
         KiloLLM.enabled(global) &&
-        (MemoryRedact.has(ctx.payload.prefix, { values: true }) || MemoryRedact.has(ctx.payload.suffix, { values: true }))
+        (MemoryRedact.has(ctx.payload.prefix, { values: true }) ||
+          MemoryRedact.has(ctx.payload.suffix, { values: true }))
       ) {
         return HttpServerResponse.raw(null, {
           status: 200,

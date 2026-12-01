@@ -61,11 +61,13 @@ async function send<T>(fn: () => Promise<T>, budget: () => number): Promise<T> {
  * rule save because the server may still persist the rules.
  * Rules are saved first so a failed save never continues to the reply.
  */
+// fork_change start
 export async function respondToPermission(
   client: KiloClient,
   input: Decision,
   timeout = 15_000,
-): Promise<{ error?: unknown; saved?: boolean }> {
+): Promise<{ error?: unknown; saved?: boolean; refused?: boolean }> {
+  // fork_change end
   const deadline = Date.now() + timeout
   const budget = () => Math.max(0, deadline - Date.now())
   const removed = input.removedAlways ?? []
@@ -87,10 +89,12 @@ export async function respondToPermission(
         budget,
       )
     }
-    await send(
+    // fork_change start
+    const response = await send(
       () =>
         client.permission.reply(
           {
+            // fork_change end
             requestID: input.requestID,
             directory: input.directory,
             reply: input.reply,
@@ -101,7 +105,7 @@ export async function respondToPermission(
         ),
       budget,
     )
-    return { saved }
+    return { saved, ...(response?.data === false ? { refused: true } : {}) } // fork_change
   } catch (error) {
     return { error, saved }
   }

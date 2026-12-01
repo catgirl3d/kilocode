@@ -28,6 +28,57 @@ describe("respondToPermission", () => {
     }
   })
 
+  it("reports a refused reply without treating it as an error", async () => {
+    const paths: string[] = []
+    const server = Bun.serve({
+      port: 0,
+      fetch(request) {
+        const path = new URL(request.url).pathname
+        paths.push(path)
+        return Response.json(path.endsWith("/reply") ? false : true)
+      },
+    })
+    try {
+      const result = await respondToPermission(createKiloClient({ baseUrl: server.url.href }), {
+        ...route,
+        reply: "once",
+        approvedAlways: [],
+        deniedAlways: [],
+      })
+      expect(result.error).toBeUndefined()
+      expect(result.refused).toBe(true)
+      expect(paths).toEqual(["/permission/p1/reply"])
+    } finally {
+      await server.stop(true)
+    }
+  })
+
+  it("reports a refused reply after saving rules", async () => {
+    const paths: string[] = []
+    const server = Bun.serve({
+      port: 0,
+      fetch(request) {
+        const path = new URL(request.url).pathname
+        paths.push(path)
+        return Response.json(path.endsWith("/reply") ? false : true)
+      },
+    })
+    try {
+      const result = await respondToPermission(createKiloClient({ baseUrl: server.url.href }), {
+        ...route,
+        reply: "always",
+        approvedAlways: ["bun *"],
+        deniedAlways: [],
+      })
+      expect(result.error).toBeUndefined()
+      expect(result.refused).toBe(true)
+      expect(result.saved).toBe(true)
+      expect(paths).toEqual(["/permission/p1/always-rules", "/permission/p1/reply"])
+    } finally {
+      await server.stop(true)
+    }
+  })
+
   it("sends the cleared patterns with the rule save", async () => {
     const bodies: unknown[] = []
     const paths: string[] = []

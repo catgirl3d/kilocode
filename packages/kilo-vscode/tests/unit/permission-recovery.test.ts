@@ -330,6 +330,37 @@ describe("handlePermissionResponse", () => {
     expect(messages).toEqual([{ type: "permissionError", permissionID: "p1" }])
   })
 
+  it("reports an organization policy refusal without resolving or clearing the permission", async () => {
+    const dir = "/workspace/.kilo/worktrees/feature"
+    const { fake, sdk, messages, replies, saves, permDirs } = ctx({ tracked: ["s1"] })
+    permDirs.set("p1", dir)
+    spyOn(sdk.permission, "reply").mockImplementation(async (args) => {
+      replies.push(args)
+      return { data: false }
+    })
+
+    await handlePermissionResponse(fake, "p1", "s1", "always", ["bun *"], [])
+
+    expect(saves).toEqual([
+      {
+        requestID: "p1",
+        directory: dir,
+        approvedAlways: ["bun *"],
+        deniedAlways: [],
+      },
+    ])
+    expect(replies).toEqual([{ requestID: "p1", reply: "always", directory: dir, interactive: true }])
+    expect(messages).toEqual([
+      {
+        type: "permissionError",
+        permissionID: "p1",
+        message: "Your organization's policy does not permit this permission reply.",
+      },
+    ])
+    expect(messages.some((message) => (message as { type: string }).type === "permissionResolved")).toBe(false)
+    expect(permDirs.has("p1")).toBe(true)
+  })
+
   it("treats an aborted rule save as stale once the request is settled", async () => {
     const error = new Error("The operation was aborted due to timeout")
     const { fake, messages, permDirs, queries } = ctx({ tracked: ["s1"], errors: { save: error } })
