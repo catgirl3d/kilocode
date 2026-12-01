@@ -16,7 +16,7 @@ export type PermissionResponse = "once" | "always" | "reject"
 export type PermissionResponseResult =
   | { kind: "resolved"; sessionID: string; response: PermissionResponse }
   | { kind: "stale" }
-  | { kind: "error" }
+  | { kind: "error"; message?: string } // fork_change
 
 const CANCELLED = "permission reply cancelled"
 
@@ -164,7 +164,9 @@ export async function handlePermissionResponse(
   const action = async (): Promise<PermissionResponseResult> => {
     if (!dir) return { kind: "error" }
 
-    const { error, saved } = await respondToPermission(client, {
+    // fork_change start - include the refused flag from the SDK
+    const { error, saved, refused } = await respondToPermission(client, {
+      // fork_change end
       requestID: permissionId,
       directory: dir,
       reply: response,
@@ -173,6 +175,11 @@ export async function handlePermissionResponse(
       removedAlways,
       message: feedback,
     })
+    // fork_change start
+    if (refused) {
+      return { kind: "error", message: "Your organization's policy does not permit this permission reply." }
+    }
+    // fork_change end
     if (error) {
       if (isNotFoundError(error)) {
         ctx.clearPermissionDirectory(permissionId)
@@ -200,8 +207,15 @@ export async function handlePermissionResponse(
   })
   if (result.kind === "error") {
     ctx.clearPermissionResponse?.(permissionId)
-    ctx.postMessage({ type: "permissionError", permissionID: permissionId })
+    // fork_change start
+    const message = "message" in result ? result.message : undefined
+    ctx.postMessage({
+      type: "permissionError",
+      permissionID: permissionId,
+      ...(message ? { message } : {}),
+    })
     return
+    // fork_change end
   }
   if (result.kind === "stale") {
     ctx.postMessage({ type: "permissionError", permissionID: permissionId, stale: true })

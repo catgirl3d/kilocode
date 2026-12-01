@@ -539,7 +539,8 @@ const live: Layer.Layer<
                   })
                   args.params.prompt = cleaned.messages as unknown as typeof args.params.prompt
                   if (cleaned.providerOptions)
-                    args.params.providerOptions = cleaned.providerOptions as unknown as typeof args.params.providerOptions
+                    args.params.providerOptions =
+                      cleaned.providerOptions as unknown as typeof args.params.providerOptions
                   // kilocode_change end
                 }
                 return args.params
