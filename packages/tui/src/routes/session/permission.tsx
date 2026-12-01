@@ -20,6 +20,7 @@ import { splitDiffHunks } from "@/kilocode/tui/diff"
 import { normalizeUrls } from "@/kilocode/util/url"
 import { MemoryPermissionRegistry } from "@/kilocode/cli/cmd/tui/routes/session/memory-permission"
 import { skillShellPrompt } from "@/kilocode/skills/display"
+import { useToast } from "../../ui/toast" // [fork]
 // kilocode_change end
 import { KILO_BASE_MODE, useBindings, useCommandShortcut } from "../../keymap"
 import { usePathFormatter } from "../../context/path-format"
@@ -142,15 +143,30 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
     stage: "permission" as PermissionStage,
   })
   const pathFormatter = usePathFormatter()
+  const toast = useToast() // kilocode_change
+  // kilocode_change start - surface organization policy refusals instead of dropping the reply silently
+  const respond = (input: {
+    reply: "once" | "always" | "reject"
+    requestID: string
+    directory?: string
+    message?: string
+  }) => {
+    void sdk.client.permission
+      .reply({
+        ...input,
+        workspace: project.workspace.current(),
+        interactive: true,
+      })
+      .then((result) => {
+        if (result.data === false)
+          toast.show({ message: "Organization policy does not permit this permission reply.", variant: "error" })
+      })
+      .catch((error) => toast.error(error))
+  }
+  // kilocode_change end
   // kilocode_change start - interrupt rejects directly, returning to the normal prompt's exit confirmation
   const interrupt = () => {
-    void sdk.client.permission.reply({
-      reply: "reject",
-      requestID: props.request.id,
-      directory: props.directory,
-      workspace: project.workspace.current(),
-      interactive: true,
-    })
+    respond({ reply: "reject", requestID: props.request.id, directory: props.directory }) // [fork]
   }
   // kilocode_change end
 
@@ -202,13 +218,7 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
           onSelect={(option) => {
             setStore("stage", "permission")
             if (option === "cancel") return
-            void sdk.client.permission.reply({
-              reply: "always",
-              requestID: props.request.id,
-              directory: props.directory,
-              workspace: project.workspace.current(),
-              interactive: true, // kilocode_change - human answered this prompt
-            })
+            respond({ reply: "always", requestID: props.request.id, directory: props.directory }) // kilocode_change
           }}
         />
       </Match>
@@ -216,14 +226,14 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
         <RejectPrompt
           onInterrupt={interrupt} // kilocode_change
           onConfirm={(message) => {
-            void sdk.client.permission.reply({
+            // kilocode_change start - a refused reply must not fail silently
+            respond({
               reply: "reject",
               requestID: props.request.id,
               directory: props.directory,
               message: message || undefined,
-              workspace: project.workspace.current(),
-              interactive: true, // kilocode_change - human answered this prompt
             })
+            // kilocode_change end
           }}
           onCancel={() => {
             setStore("stage", "permission")
@@ -538,13 +548,7 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
                   // kilocode_change end
                   return
                 }
-                void sdk.client.permission.reply({
-                  reply: "once",
-                  requestID: props.request.id,
-                  directory: props.directory,
-                  workspace: project.workspace.current(),
-                  interactive: true, // kilocode_change - human answered this prompt
-                })
+                respond({ reply: "once", requestID: props.request.id, directory: props.directory }) // kilocode_change
               }}
             />
           )
