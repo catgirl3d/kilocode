@@ -205,10 +205,26 @@ export async function handlePermissionResponse(
   if (result.kind === "error" || result.kind === "refused") {
     ctx.clearPermissionResponse?.(permissionId)
     if (result.kind === "refused" && dir) {
-      await fetchAndSendPendingPermissions(ctx, { directory: dir, id: permissionId })
+      // fork_change start
+      await fetchAndSendPendingPermissions(ctx, {
+        directory: dir,
+        id: permissionId,
+        // fork_change end
+        message: "Your organization's policy does not permit this permission reply.", // fork_change
+      }) // fork_change
       return
     }
-    ctx.postMessage({ type: "permissionError", permissionID: permissionId })
+    // fork_change start
+    ctx.postMessage({
+      type: "permissionError",
+      permissionID: permissionId,
+      // fork_change end
+      // fork_change start
+      ...(result.kind === "refused" && {
+        message: "Your organization's policy does not permit this permission reply.",
+      }),
+      // fork_change end
+    }) // fork_change
     return
   }
   if (result.kind === "stale") {
@@ -231,10 +247,18 @@ export async function handlePermissionResponse(
  */
 export async function fetchAndSendPendingPermissions(
   ctx: PermissionContext,
-  refused?: { directory: string; id: string },
+  refused?: { directory: string; id: string; message?: string }, // fork_change
 ): Promise<void> {
   const report = (stale?: true) => {
-    if (refused) ctx.postMessage({ type: "permissionError", permissionID: refused.id, ...(stale && { stale }) })
+    // fork_change start
+    if (refused)
+      ctx.postMessage({
+        type: "permissionError",
+        permissionID: refused.id,
+        // fork_change end
+        ...(refused.message && { message: refused.message }), // fork_change
+        ...(stale && { stale }), // fork_change
+      }) // fork_change
   }
   const client = ctx.client
   if (!client) return report()
