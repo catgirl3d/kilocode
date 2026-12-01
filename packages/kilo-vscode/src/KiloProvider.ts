@@ -4117,7 +4117,12 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       const client = this.client
       if (client) {
         const generation = accountGeneration()
-        await sendProfile(client, (msg) => this.postMessage(msg), undefined, () => accountCurrent(generation))
+        await sendProfile(
+          client,
+          (msg) => this.postMessage(msg),
+          undefined,
+          () => accountCurrent(generation),
+        )
       }
       await this.syncWebviewState(reconnect ? "sse-reconnected" : "sse-connected")
       if (reconnect) await this.recoverCurrentSessionAfterReconnect()
@@ -4589,15 +4594,17 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           this.validConfigProject(project),
         )
       : undefined
+    // fork_change start - [fork] refresh after an expired binding
     if ((hasGlobal && !globalBinding) || (hasProject && !projectBinding)) {
       this.postMessage({
         type: "configUpdateFailed",
         message: "Settings changed or expired. Reload before saving.",
         ...(requestId !== undefined ? { requestId } : {}),
       })
-      void this.fetchAndSendConfig() // fork_change - [fork] refresh after an expired binding
+      void this.fetchAndSendConfig()
       return
     }
+    // fork_change end
 
     // fork_change start
     if (hasProject && this.projectDirectory === null) {

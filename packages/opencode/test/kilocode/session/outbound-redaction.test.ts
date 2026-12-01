@@ -223,6 +223,7 @@ function layer(options: { native?: boolean; auth?: Auth.Info; plugins?: boolean 
     all: () => Effect.succeed<Record<string, Auth.Info>>(options.auth ? { openai: options.auth } : {}),
     set: () => Effect.void,
     remove: () => Effect.void,
+    present: () => Effect.succeed(false),
   }
   return AppNodeBuilder.build(LayerNode.group([LLM.node, Provider.node]), [
     [RuntimeFlags.node, RuntimeFlags.layer({ experimentalNativeLlm: options.native === true })],
