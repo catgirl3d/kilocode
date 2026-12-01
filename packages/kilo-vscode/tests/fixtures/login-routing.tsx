@@ -328,7 +328,12 @@ try {
     const unexpected = () => assert.fail("authorization refusal must stop before post-login work")
     const auth: AuthContext = {
       client: createKiloClient({ baseUrl: cli.url.origin }),
-      postMessage: (message) => post(message, window),
+      postMessage: (message) =>
+        post(message, {
+          dispatchEvent: (event) =>
+            window.dispatchEvent(event as unknown as Parameters<typeof window.dispatchEvent>[0]),
+          origin: window.location.origin,
+        }),
       getWorkspaceDirectory: () => "/workspace",
       disposeGlobal: unexpected,
       invalidateProviderUsage: unexpected,

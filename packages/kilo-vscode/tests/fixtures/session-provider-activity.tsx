@@ -2880,7 +2880,7 @@ try {
         const rememberedWins = target === "remembered" && !!effort
         const expected = rememberedWins ? "high" : (effort ?? "high")
         assert.deepEqual(
-          instance.submission(scope),
+          instance.submission(scope!),
           { model: first, variant: expected, agent: "code" },
           `${target}/${effort}/${scope}`,
         )
@@ -3235,7 +3235,7 @@ try {
         { model: status === "missing" ? openai.modelID : name, provider: "OpenAI" },
       ])
       const before = requests().length
-      const prompt = value.sendMessage("do not fall back to Kilo")
+      const prompt: boolean = value.sendMessage("do not fall back to Kilo")
       const command = value.sendCommand("review", "do not fall back to Kilo")
       assert.equal(requests().length, before, `Unavailable OpenAI model (${status}) must not dispatch`)
       assert.equal(prompt, false)
