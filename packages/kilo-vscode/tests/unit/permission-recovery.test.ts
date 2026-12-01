@@ -156,7 +156,11 @@ describe("handlePermissionResponse", () => {
     expect(replies).toEqual([{ requestID: "p1", directory: dir, reply: "once", interactive: true }])
     expect(queries).toEqual([dir])
     expect(messages).toEqual([
-      { type: "permissionError", permissionID: "p1" },
+      {
+        type: "permissionError",
+        permissionID: "p1",
+        message: "Your organization's policy does not permit this permission reply.",
+      },
       expect.objectContaining({
         type: "permissionRequest",
         permission: expect.objectContaining({ id: "p1", managed: { revision: 3 } }),
@@ -174,7 +178,14 @@ describe("handlePermissionResponse", () => {
     await handlePermissionResponse(fake, "p1", "child", "once", [], [])
 
     expect(queries).toEqual([dir])
-    expect(messages).toEqual([{ type: "permissionError", permissionID: "p1", stale: true }])
+    expect(messages).toEqual([
+      {
+        type: "permissionError",
+        permissionID: "p1",
+        message: "Your organization's policy does not permit this permission reply.",
+        stale: true,
+      },
+    ])
     expect(permDirs.has("p1")).toBe(false)
   })
 

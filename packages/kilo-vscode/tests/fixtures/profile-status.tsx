@@ -54,6 +54,8 @@ const View = () => {
       profileStatus={server.profileStatus()}
       deviceAuth={{ status: "idle" }}
       onLogin={() => {}}
+      onReconnect={() => {}}
+      onConfirmReconnect={() => {}}
     />
   )
 }

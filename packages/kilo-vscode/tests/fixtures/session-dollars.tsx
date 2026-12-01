@@ -24,8 +24,14 @@ const { createCostAlertHandler } = await import("../../webview-ui/src/context/co
 const { SessionContext } = await import("../../webview-ui/src/context/session")
 const { LanguageContext } = await import("../../webview-ui/src/context/language")
 const { ProviderContext } = await import("../../webview-ui/src/context/provider")
+const { ConfigContext } = await import("../../webview-ui/src/context/config")
 const { VSCodeProvider } = await import("../../webview-ui/src/context/vscode")
+const { ServerProvider } = await import("../../webview-ui/src/context/server")
+const { MemoryProvider } = await import("../../webview-ui/src/context/memory")
+const { createSessionBtw } = await import("../../webview-ui/src/context/session-btw")
+const { SessionTagsProvider } = await import("../../webview-ui/src/context/session-tags")
 const { TranscriptSearchProvider } = await import("../../webview-ui/src/context/transcript-search")
+const { DialogProvider } = await import("@kilocode/kilo-ui/context/dialog")
 const { TaskHeader } = await import("../../webview-ui/src/components/chat/TaskHeader")
 const { TaskUsage } = await import("../../webview-ui/src/components/chat/TaskUsage")
 const { QuestionDock } = await import("../../webview-ui/src/components/chat/QuestionDock")
@@ -85,11 +91,13 @@ function Fixture() {
     },
   })
   alerts = createCostAlertHandler(send, t, (alert) => dollars.current()?.route === alert.route)
+  const btw = createSessionBtw({ post: send, usage: () => undefined })
   const state = {
     currentSession: () => ({ id: session(), title: "History" }),
     currentSessionID: session,
     status: () => "idle",
     selected: () => null,
+    revert: () => undefined,
     messages: () => rows(session() ?? ""),
     visibleMessages: () => rows(session() ?? ""),
     getParts: () => [],
@@ -108,26 +116,31 @@ function Fixture() {
     }),
     questionErrors: () => new Set<string>(),
     selectedAgent: () => "code",
+    btw,
   }
   return (
     <SessionContext.Provider value={state as never}>
       <ProviderContext.Provider value={{ providers: () => ({}) } as never}>
-        <LanguageContext.Provider value={{ locale: () => "en", t } as never}>
-          <TranscriptSearchProvider>
-            <TaskHeader readonly />
-            <Show when={state.modelUsage()}>
-              {(data) => (
-                <TaskUsage
-                  usage={data()}
-                  tokens={{ input: 21, output: 8, cached: 4 }}
-                  showCosts={state.showsUsageCosts()}
-                  defaultOpen
-                />
-              )}
-            </Show>
-            <Show when={alerts.questions().at(0)}>{(item) => <QuestionDock request={item()} />}</Show>
-          </TranscriptSearchProvider>
-        </LanguageContext.Provider>
+        <ConfigContext.Provider value={{ settings: () => ({}) } as never}>
+          <LanguageContext.Provider value={{ locale: () => "en", t } as never}>
+            <MemoryProvider>
+              <TranscriptSearchProvider>
+                <TaskHeader readonly />
+                <Show when={state.modelUsage()}>
+                  {(data) => (
+                    <TaskUsage
+                      usage={data()}
+                      tokens={{ input: 21, output: 8, cached: 4, cacheWrite: 0 }}
+                      showCosts={state.showsUsageCosts()}
+                      defaultOpen
+                    />
+                  )}
+                </Show>
+                <Show when={alerts.questions().at(0)}>{(item) => <QuestionDock request={item()} />}</Show>
+              </TranscriptSearchProvider>
+            </MemoryProvider>
+          </LanguageContext.Provider>
+        </ConfigContext.Provider>
       </ProviderContext.Provider>
     </SessionContext.Provider>
   )
@@ -136,7 +149,13 @@ function Fixture() {
 const dispose = render(
   () => (
     <VSCodeProvider>
-      <Fixture />
+      <DialogProvider>
+        <ServerProvider>
+          <SessionTagsProvider>
+            <Fixture />
+          </SessionTagsProvider>
+        </ServerProvider>
+      </DialogProvider>
     </VSCodeProvider>
   ),
   root,
