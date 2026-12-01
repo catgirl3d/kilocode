@@ -96,6 +96,7 @@ function harness(input: Harness) {
     all: () => Effect.succeed({}),
     set: () => Effect.void,
     remove: () => Effect.void,
+    present: () => Effect.succeed(false),
   }
 
   // The hook output shape comes from the hook name, so the cast is the boundary.
