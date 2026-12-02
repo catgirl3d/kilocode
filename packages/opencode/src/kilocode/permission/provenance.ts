@@ -99,10 +99,14 @@ export namespace PermissionProvenance {
     if (!next) return next
     const prior = prev?.approval as Approval | undefined
     if (!("approval" in next)) return prior ? { ...next, approval: prior } : next
+    // fork_change start - [fork] keep tool progress when an approval is written
+    const base =
+      prev && Object.keys(prev).some((key) => key !== "approval") ? { ...prev, ...next } : next
+    // fork_change end
     const current = next.approval as Approval | undefined
-    if (!prior?.outsideWorkspace || !current || current.outsideWorkspace) return next
+    if (!prior?.outsideWorkspace || !current || current.outsideWorkspace) return base // fork_change
     return {
-      ...next,
+      ...base, // fork_change
       approval: {
         ...current,
         outsideWorkspace: true,

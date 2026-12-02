@@ -108,6 +108,15 @@ describe("PermissionProvenance.carryApproval", () => {
     })
   })
 
+  test("keeps tool progress when an approval is written over existing metadata", () => {
+    const progress = { advisors: [{ name: "critic", status: "reasoning" }] }
+    const next = { approval: { source: "yolo" as const } }
+    expect(PermissionProvenance.carryApproval({ ...progress, approval }, next)).toEqual({
+      ...progress,
+      approval: next.approval,
+    })
+  })
+
   test("does not override an approval the replacement sets itself", () => {
     const next = { approval: { source: "yolo" as const } }
     expect(PermissionProvenance.carryApproval({ approval }, next)).toBe(next)
