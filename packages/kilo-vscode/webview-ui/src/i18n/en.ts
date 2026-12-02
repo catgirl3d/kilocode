@@ -710,6 +710,14 @@ export const dict = {
   "session.tabs.pinHint": "Shift+click to pin or unpin",
   "session.action.copyId": "Copy session ID", // fork_change
   "session.action.copyId.failed": "Could not copy the session ID.", // fork_change
+  // fork_change start - consult_advisor progress labels
+  "ui.messagePart.advisor.waiting": "Waiting for first response",
+  "ui.messagePart.advisor.retrying": "Advisor retrying",
+  "ui.messagePart.advisor.reasoning": "Advisor is reasoning",
+  "ui.messagePart.advisor.writing": "Advisor is writing",
+  "ui.messagePart.advisor.stopped": "Stopped",
+  "ui.messagePart.advisor.cancelled": "Advisor cancelled",
+  // fork_change end
   "session.action.convert": "Convert to regular session", // fork_change
   "session.action.convert.description": "Copy this sub-agent's conversation into a new regular session", // fork_change
   "session.tab.local": "Local",
