@@ -4,6 +4,7 @@
 
 ### Features & Improvements
 
+- Preview the conflicts of the next upstream rebase with `bun run script/rebase-forecast.ts`: an in-memory test merge lists the conflicting files and the fork commits that touch each one, and `--replay` replays the fork's commits one by one to predict every stop and the files that stop more than once. Neither mode touches the checkout.
 - Show context-window usage as a percentage in place of the used-token count, and show the cache hit rate next to cached tokens in the VS Code chat header.
 - Show each advisor's model, live status (waiting, reasoning, writing, retrying, done, failed, unavailable), and answer in a separate card inside the `consult_advisor` tool in VS Code chat, both while the consultation runs and after it completes, instead of showing only a single "N of M advisors responded" title while the others are still working. The card keeps the request details under Input and marks advisors that were still running when the consultation stopped as Stopped.
 - Give automatically named Agent Manager branches the conventional `type/slug` form (`fix/...`, `feat/...`, `docs/...`) from a fixed type list, keep the slug short, and let a configured branch prefix replace the type; flat names that start with a known type are converted, while unknown types stay flat.
