@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// fork_change - new file
+// kilocode_change - new file - [fork] rebase conflict forecast
 /// <reference types="bun" />
 /**
  * Forecasts the conflicts of the next rebase of this fork onto upstream. It reads
