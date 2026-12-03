@@ -99,7 +99,7 @@ Recon notes are any pre-rebase notes listing the changed paths on both sides, th
 fork features at risk, and known overlap candidates — for example, `git diff
 --name-only <merge-base>..<old-main>` for fork paths, the same diff against the
 upstream range, and the fork changelog.
-They do not need to predict every stop.
+They do not need to predict every stop. `bun run script/rebase-forecast.ts` shows the conflicting files and their fork commits in seconds, and `--replay` predicts each stop; treat both as observations, not as a stop's route.
 
 ### Phase Gates
 
