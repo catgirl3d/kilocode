@@ -1479,6 +1479,7 @@ function advisorLabel(status: AdvisorStatus): AdvisorTextKey | undefined {
 
 function AdvisorCard(props: { entry: AdvisorEntry; live: boolean }) {
   const i18n = useI18n()
+  const [open, setOpen] = createSignal(false)
   const detail = createMemo(() => props.entry.error ?? props.entry.reason)
   const label = createMemo(() => {
     const key = advisorLabel(props.entry.status)
@@ -1491,19 +1492,37 @@ function AdvisorCard(props: { entry: AdvisorEntry; live: boolean }) {
     () => detail() ?? (stopped() ? advisorText(i18n, "ui.messagePart.advisor.stopped") : label()),
   )
   const showStatus = createMemo(() => props.entry.status !== "done" || !props.entry.text)
+  const title = () => (
+    <>
+      <span data-slot="advisor-card-name">{props.entry.name}</span>
+      <span data-slot="advisor-card-model">({model()})</span>
+    </>
+  )
 
   return (
     <div data-slot="advisor-card" data-status={props.entry.status}>
       <div data-slot="advisor-card-header">
-        <span data-slot="advisor-card-name">{props.entry.name}</span>
-        <span data-slot="advisor-card-model">({model()})</span>
+        <Show when={props.entry.text} fallback={<div data-slot="advisor-card-toggle">{title()}</div>}>
+          <button
+            type="button"
+            data-slot="advisor-card-toggle"
+            data-collapsible="true"
+            aria-expanded={open() ? "true" : "false"}
+            onClick={() => setOpen((value) => !value)}
+          >
+            <span data-slot="advisor-card-chevron">
+              <Icon name="chevron-down" size="small" />
+            </span>
+            {title()}
+          </button>
+        </Show>
         <span data-slot="advisor-card-actions">
           <Show when={props.entry.text}>
             <CopyButton value={() => props.entry.text ?? ""} label={i18n.t("ui.message.copy")} />
           </Show>
         </span>
       </div>
-      <Show when={props.entry.text}>
+      <Show when={open() && props.entry.text}>
         {(text) => (
           <div data-slot="advisor-card-body">
             <Markdown text={text()} />
@@ -1536,6 +1555,9 @@ function ConsultAdvisorTool(props: ToolProps) {
   const subtitle = createMemo(() =>
     stopped() ? advisorText(i18n, "ui.messagePart.advisor.cancelled") : props.stateTitle,
   )
+  const key = () => toolOpenKey({ tool: props.tool, callID: props.callID, partID: props.partID })
+  const [manual, setManual] = createSignal(readToolOpen(key(), undefined))
+  const expanded = createMemo(() => pending() || (manual() ?? props.status === "error"))
 
   return (
     <Show when={Array.isArray(props.metadata.advisors)} fallback={<McpTool {...props} />}>
@@ -1545,7 +1567,8 @@ function ConsultAdvisorTool(props: ToolProps) {
         tool={props.tool}
         partID={props.partID}
         callID={props.callID}
-        defaultOpen={pending() || props.status === "error" || props.defaultOpen}
+        open={expanded()}
+        onOpenChange={(value) => setManual(value)}
         hideDetails={props.hideDetails}
         locked={props.locked}
         trigger={<ToolTriggerRow title="consult_advisor" pending={pending()} subtitle={subtitle()} />}
