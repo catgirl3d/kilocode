@@ -20,6 +20,8 @@ import { SessionTranscript } from "@/kilocode/session/transcript"
 import { Tool } from "@/tool/tool"
 import * as ToolJsonSchema from "@/tool/json-schema"
 import * as AdvisorSlots from "@/kilocode/tool/advisor-slots"
+import * as AdvisorDecisions from "@/kilocode/tool/advisor-decisions"
+import * as KiloToolHistory from "@/kilocode/session/tool-history"
 import {
   FileRange,
   Params,
@@ -27,6 +29,7 @@ import {
   SAMPLE_BYTES,
   acquire,
   release,
+  evidence,
   BASE,
   errorOf,
   detail,
@@ -47,6 +50,7 @@ import {
   REASONING_TITLE,
   WRITING_TITLE,
   COMPLETED_TITLE,
+  EVIDENCE_TITLE,
   brief,
   type AdvisorProgress,
 } from "@/kilocode/tool/advisor-core"
@@ -297,6 +301,8 @@ export const ConsultAdvisorTool = Tool.define<
       ),
       execute: (params: Params, ctx: Tool.Context) =>
         Effect.gen(function* () {
+          const missing = evidence(params)
+          if (missing) return { title: EVIDENCE_TITLE, output: missing, metadata: {} }
           if (!acquire(ctx.sessionID)) {
             return {
               title: BUSY_TITLE,
@@ -403,6 +409,23 @@ export const ConsultAdvisorTool = Tool.define<
             const transcript = ctx.messages.length
               ? SessionTranscript.format(session, ctx.messages, { max: 100_000 })
               : "[no prior context]"
+            const decisions = AdvisorDecisions.render(
+              ctx.messages.flatMap((msg) =>
+                msg.parts.flatMap((part) => {
+                  if (part.type !== "tool" || part.tool !== "question" || part.state.status !== "completed") return []
+                  if (KiloToolHistory.cleared(part)) return []
+                  const meta = part.state.metadata as
+                    | { answers?: ReadonlyArray<ReadonlyArray<string>>; dismissed?: boolean }
+                    | undefined
+                  if (meta?.dismissed) return []
+                  const input = part.state.input as { questions?: { question?: string }[] } | undefined
+                  return (input?.questions ?? []).map((item, index) => ({
+                    question: item.question ?? "",
+                    answer: meta?.answers?.[index]?.join(", ") ?? "",
+                  }))
+                }),
+              ),
+            )
             const current = ctx.extra?.currentAssistant
             const parts = current
               ? (current.parts ??
@@ -443,6 +466,7 @@ export const ConsultAdvisorTool = Tool.define<
               question,
               proposal: params.proposal,
               transcript,
+              decisions,
               current: currentText,
               supplied: supplied?.text,
             })
