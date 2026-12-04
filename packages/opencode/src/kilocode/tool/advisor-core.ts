@@ -224,6 +224,14 @@ export const PATIENCE = 10_000
 export const REASONING_TITLE = "Advisor is reasoning"
 export const WRITING_TITLE = "Advisor is writing"
 export const COMPLETED_TITLE = "Advisor completed"
+export const EVIDENCE_TITLE = "Advisor needs evidence"
+
+/** A verification consultation must carry the work under review: files or materials. */
+export function evidence(params: Params) {
+  if (params.focus !== "verification") return undefined
+  if (params.files?.length || params.materials?.trim()) return undefined
+  return "A verification consultation needs the work under review. Attach the changed code as `files` ranges and the decisive lines of test output or errors as `materials`, then call consult_advisor again. Nothing was sent to the advisor."
+}
 
 /** The request text the advisor model receives. */
 export function brief(input: {
@@ -231,6 +239,7 @@ export function brief(input: {
   question: string
   proposal?: string
   transcript: string
+  decisions?: string
   current?: string
   supplied?: string
 }) {
@@ -240,6 +249,7 @@ export function brief(input: {
     ...(input.proposal ? ["Proposal:", clip(input.proposal)] : []),
     "Recent conversation transcript:",
     input.transcript,
+    ...(input.decisions ? ["User answers to earlier agent questions:", input.decisions] : []),
     ...(input.current ? ["Current assistant message (in progress):", clip(input.current)] : []),
     ...(input.supplied === undefined ? [] : [input.supplied]),
   ].join("\n\n")
