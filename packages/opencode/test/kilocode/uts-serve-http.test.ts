@@ -394,7 +394,6 @@ async function fenced() {
     for (const [path, method, payload] of [
       ["/auth/kilo", "PUT", { type: "api", key: "no-write" }],
       ["/kilo/audio/transcriptions", "POST", { model: "test", input_audio: { data: "", format: "wav" } }],
-      ["/kilocode/provider-usage", "GET"],
       ["/kilo/modes", "GET"],
       ["/indexing/models", "GET"],
       ["/kilo/cloud-sessions", "GET"],
