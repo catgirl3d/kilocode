@@ -12,6 +12,7 @@ import { Agent } from "../../../src/agent/agent"
 import { Config } from "../../../src/config/config"
 import { InstanceState } from "../../../src/effect/instance-state"
 import { ConsultAdvisorTool, acquire, release } from "../../../src/kilocode/tool/consult-advisor"
+import { ATTACHMENT_LIMIT } from "../../../src/kilocode/tool/advisor-core"
 import * as AdvisorSlots from "../../../src/kilocode/tool/advisor-slots"
 import { Provider } from "../../../src/provider/provider"
 import { LLM } from "../../../src/session/llm"
@@ -44,6 +45,7 @@ function layer(
   text = "guidance",
   error?: Error,
   events?: () => Stream.Stream<LLMEvent, unknown>,
+  session?: Session.Info,
 ) {
   const config = {
     experimental: { advisor_model: "prov/model", advisor_variant: variant },
@@ -53,7 +55,9 @@ function layer(
     Layer.mock(Agent.Service, { get: () => Effect.succeed(agent) }),
     Layer.mock(Config.Service, { get: () => Effect.succeed(config) }),
     Layer.mock(Provider.Service, { getModel: () => Effect.succeed(model) }),
-    Layer.mock(Session.Service, { get: () => Effect.succeed({ permission: [] } as unknown as Session.Info) }),
+    Layer.mock(Session.Service, {
+      get: () => Effect.succeed(session ?? ({ permission: [] } as unknown as Session.Info)),
+    }),
     Layer.mock(LLM.Service, {
       stream: (input: LLM.StreamInput) => {
         streams.push(input)
@@ -666,14 +670,14 @@ itStreams.effect("enforces the shared materials budget without clipping or conta
     requested.length = 0
     const tool = yield* Tool.init(yield* ConsultAdvisorTool)
     const prefix = "Supplied materials and file excerpts:\n\nMaterials:\n\n"
-    const exact = "x".repeat(100_000 - prefix.length)
+    const exact = "x".repeat(ATTACHMENT_LIMIT - prefix.length)
     const success = yield* tool.execute({ materials: exact }, context("ses_material_limit_exact"))
     expect(success.title).toBe("Advisor completed")
     expect(requested.at(-1)?.messages[0]?.content).toContain(exact)
 
     const overflow = yield* tool.execute({ materials: `${exact}x` }, context("ses_material_limit_overflow"))
     expect(overflow.title).toBe("Advisor failed")
-    expect(overflow.output).toContain("100000-character limit")
+    expect(overflow.output).toContain(`${ATTACHMENT_LIMIT}-character limit`)
     expect(requested).toHaveLength(1)
   }),
 )
@@ -1117,7 +1121,7 @@ itFiles.live("rejects a long selected line and combined attachments at the share
   Effect.gen(function* () {
     fileRequested.length = 0
     const dir = yield* tmpdirScoped()
-    yield* Effect.promise(() => writeFile(path.join(dir, "long.txt"), "x".repeat(110_000), "utf8"))
+    yield* Effect.promise(() => writeFile(path.join(dir, "long.txt"), "x".repeat(ATTACHMENT_LIMIT + 10_000), "utf8"))
     yield* Effect.promise(() => writeFile(path.join(dir, "small.txt"), "kept", "utf8"))
     const tool = yield* Tool.init(yield* ConsultAdvisorTool)
 
@@ -1125,17 +1129,17 @@ itFiles.live("rejects a long selected line and combined attachments at the share
       tool.execute({ files: [{ path: "long.txt", start: 1, end: 1 }] }, context("ses_long_line")),
     )
     expect(long.title).toBe("Advisor failed")
-    expect(long.output).toContain("100000-character limit")
+    expect(long.output).toContain(`${ATTACHMENT_LIMIT}-character limit`)
     expect(fileRequested).toEqual([])
 
     const combined = yield* provideInstance(dir)(
       tool.execute(
-        { materials: "x".repeat(99_900), files: [{ path: "small.txt", start: 1, end: 1 }] },
+        { materials: "x".repeat(ATTACHMENT_LIMIT - 100), files: [{ path: "small.txt", start: 1, end: 1 }] },
         context("ses_combined_budget"),
       ),
     )
     expect(combined.title).toBe("Advisor failed")
-    expect(combined.output).toContain("100000-character limit")
+    expect(combined.output).toContain(`${ATTACHMENT_LIMIT}-character limit`)
     expect(fileRequested).toEqual([])
   }),
 )
@@ -1969,5 +1973,112 @@ itSlotFiles.live("reports one EOF clamp warning with mixed advisor success and f
       expect(body).not.toContain("1: one")
       expect(body).not.toMatch(/^3: /m)
     }
+  }),
+)
+
+const evidenceStreams: LLM.StreamInput[] = []
+const itEvidence = testEffect(layer("high", evidenceStreams))
+
+itEvidence.effect("refuses a verification consultation without attachments before acquiring or contacting anyone", () =>
+  Effect.gen(function* () {
+    evidenceStreams.length = 0
+    const titles: { title?: string; metadata?: Record<string, any> }[] = []
+    const tool = yield* Tool.init(yield* ConsultAdvisorTool)
+    const result = yield* tool.execute(
+      { focus: "verification", question: "check" },
+      context("ses_evidence", undefined, titles),
+    )
+
+    expect(result.title).toBe("Advisor needs evidence")
+    expect(result.output).toContain("Attach the changed code")
+    expect(evidenceStreams).toEqual([])
+    expect(titles).toEqual([])
+    expect(acquire("ses_evidence")).toBe(true)
+    release("ses_evidence")
+  }),
+)
+
+itEvidence.effect("accepts a verification consultation with materials", () =>
+  Effect.gen(function* () {
+    evidenceStreams.length = 0
+    const tool = yield* Tool.init(yield* ConsultAdvisorTool)
+    const result = yield* tool.execute(
+      { focus: "verification", question: "check", materials: "1 failed" },
+      context("ses_evidence_with_materials"),
+    )
+
+    expect(result.title).toBe("Advisor completed")
+    expect(evidenceStreams[0]?.messages[0]?.content).toContain("Focus: verification")
+  }),
+)
+
+itEvidence.effect("treats whitespace-only materials as missing evidence", () =>
+  Effect.gen(function* () {
+    evidenceStreams.length = 0
+    const titles: { title?: string; metadata?: Record<string, any> }[] = []
+    const tool = yield* Tool.init(yield* ConsultAdvisorTool)
+    const result = yield* tool.execute(
+      { focus: "verification", question: "check", materials: "   " },
+      context("ses_evidence_spaces", undefined, titles),
+    )
+
+    expect(result.title).toBe("Advisor needs evidence")
+    expect(result.output).toContain("Attach the changed code")
+    expect(evidenceStreams).toEqual([])
+    expect(titles).toEqual([])
+  }),
+)
+
+const decisionStreams: LLM.StreamInput[] = []
+const decisionSession = {
+  title: "decisions",
+  directory: "/tmp",
+  time: { created: 0 },
+  permission: [],
+} as unknown as Session.Info
+const itDecisions = testEffect(layer("high", decisionStreams, "guidance", undefined, undefined, decisionSession))
+
+itDecisions.effect("shows the user's answers to earlier questions and skips dismissed or cleared ones", () =>
+  Effect.gen(function* () {
+    decisionStreams.length = 0
+    const part = (id: string, input: unknown, metadata: unknown) => ({
+      id,
+      messageID: "msg_decisions",
+      sessionID: "ses_decisions",
+      type: "tool",
+      tool: "question",
+      state: {
+        status: "completed",
+        input,
+        metadata,
+        title: "Question",
+        output: "",
+        time: { start: 0, end: 0 },
+      },
+    })
+    const messages = [
+      {
+        info: { role: "assistant" },
+        parts: [
+          part("part_answered", { questions: [{ question: "Which mode?" }] }, { answers: [["light"]] }),
+          part("part_dismissed", { questions: [{ question: "Skipped question?" }] }, { dismissed: true }),
+          part(
+            "part_cleared",
+            { questions: [{ question: "Cleared question?" }] },
+            { "kilocode.toolHistory": { cleared: 1 } },
+          ),
+        ],
+      } as unknown as SessionV1.WithParts,
+    ]
+    const tool = yield* Tool.init(yield* ConsultAdvisorTool)
+    const result = yield* tool.execute({ question: "review" }, { ...context("ses_decisions"), messages })
+
+    expect(result.title).toBe("Advisor completed")
+    const content = decisionStreams[0]?.messages[0]?.content
+    if (typeof content !== "string") throw new Error("expected text advisor content")
+    expect(content).toContain("User answers to earlier agent questions:")
+    expect(content).toContain('- "Which mode?" → light')
+    expect(content).not.toContain("Skipped question?")
+    expect(content).not.toContain("Cleared question?")
   }),
 )
