@@ -1187,7 +1187,7 @@ export const ModelSelectorBase: Component<ModelSelectorBaseProps> = (props) => {
                                 <FavoriteRowActions model={model} favorites={favoriteModels()} onShift={shift} />
                               </Show>
                               {/* fork_change end */}
-                              <Show when={session && props.favorites !== false}>
+                              <Show when={session && props.favorites !== false} /* fork_change */>
                                 <button
                                   type="button"
                                   class={`model-selector-star${starred() ? " model-selector-star--active" : ""}`}
