@@ -39,7 +39,6 @@ import {
   type MarketplaceRemoveResult,
 } from "@/kilocode/marketplace/schema"
 import { ProviderUsage } from "@opencode-ai/core/kilocode/provider-usage"
-import { denyUnsupportedKiloOperation } from "@/kilocode/account/http"
 import { Location } from "@opencode-ai/core/location"
 import { LocationServiceMap } from "@opencode-ai/core/location-services"
 import { AbsolutePath } from "@opencode-ai/core/schema"
@@ -465,14 +464,12 @@ export const kilocodeHandlers = HttpApiBuilder.group(InstanceHttpApi, "kilocode"
     })
 
     const providerUsage = Effect.fn("KilocodeHttpApi.providerUsage")(function* () {
-      yield* denyUnsupportedKiloOperation
       return yield* located(ProviderUsage.Service.use((usage) => usage.get())).pipe(
         Effect.mapError(() => new HttpApiError.ServiceUnavailable({})),
       )
     })
 
     const providerUsageRefresh = Effect.fn("KilocodeHttpApi.providerUsageRefresh")(function* () {
-      yield* denyUnsupportedKiloOperation
       return yield* located(ProviderUsage.Service.use((usage) => usage.refresh())).pipe(
         Effect.mapError(() => new HttpApiError.ServiceUnavailable({})),
       )
