@@ -4,6 +4,7 @@
 
 ### Features & Improvements
 
+- Show the advisor your answers to the agent's earlier questions, and require agents to attach the code and test output they ask the advisor to verify: a verification request without attached files or materials now returns attach-the-evidence guidance instead of a review based on the agent's summary alone. Attached files and materials can now total 200,000 characters, twice the previous limit.
 - Preview the conflicts of the next upstream rebase with `bun run script/rebase-forecast.ts`: an in-memory test merge lists the conflicting files and the fork commits that touch each one, and `--replay` replays the fork's commits one by one to predict every stop and the files that stop more than once. Neither mode touches the checkout.
 - Show context-window usage as a percentage in place of the used-token count, and show the cache hit rate next to cached tokens in the VS Code chat header.
 - Show each advisor's model, live status (waiting, reasoning, writing, retrying, done, failed, unavailable), and answer in a separate card inside the `consult_advisor` tool in VS Code chat, both while the consultation runs and after it completes, instead of showing only a single "N of M advisors responded" title while the others are still working. Advisor answers stay collapsed until clicked, long answers scroll inside the card, and the tool card collapses after completion. The card keeps the request details under Input and marks advisors that were still running when the consultation stopped as Stopped.
