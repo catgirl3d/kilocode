@@ -81,6 +81,7 @@
 
 ### Fixes & Enhancements
 
+- Show provider quotas such as ChatGPT (Codex), MiniMax, and OpenCode Go again in Plans & usage and the chat quota ring. Upstream refuses the whole usage route under the new Kilo sign-in; the fork serves it again because the Kilo token stays fenced in the credential store, so Kilo subscription quotas remain hidden until upstream serves them through the new sign-in.
 - Ignore null-only automatic branch name responses (`null`, `nullnull`, `null-null`) so an Agent Manager worktree is never renamed to a broken branch; the worktree stays armed for a later message.
 - Return a cancelled deferred prompt to the composer instead of dropping it: clicking the X on the "After this turn" row puts its text, images, review comments, browser references, and code contexts back into the input below any draft, and nothing is sent.
 - Stop hiding readable text as passwords when recognizable secrets are hidden before sending: search results and code lines with `::`, such as GitHub Actions `::error::` commands or `std::collections::HashMap`, and `-u` values of commands other than curl, such as `az rest -u https://…` or `docker run -u 1000:1000`. Real `.pgpass` rows and curl passwords are still masked.
