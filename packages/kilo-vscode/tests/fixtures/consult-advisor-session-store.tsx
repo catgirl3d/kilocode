@@ -68,6 +68,7 @@ document.body.append(root)
 const [closed, setClosed] = createSignal<ToolPart>()
 const [closedCompleted, setClosedCompleted] = createSignal<ToolPart>()
 const [realError, setRealError] = createSignal<ToolPart>()
+const [showExpanded, setShowExpanded] = createSignal(true)
 
 function Cards() {
   const session = useSession()
@@ -78,9 +79,11 @@ function Cards() {
       <Show when={part()}>
         {(value) => (
           <>
-            <div data-view="expanded">
-              <MessagePart part={value() as unknown as SDKPart} message={message} />
-            </div>
+            <Show when={showExpanded()}>
+              <div data-view="expanded">
+                <MessagePart part={value() as unknown as SDKPart} message={message} />
+              </div>
+            </Show>
             <div data-view="compact">
               <MessagePart part={value() as unknown as SDKPart} message={message} hideDetails />
             </div>
@@ -97,7 +100,7 @@ function Cards() {
       <Show when={closedCompleted()}>
         {(value) => (
           <div data-view="closed-completed">
-            <MessagePart part={value() as unknown as SDKPart} message={message} defaultOpen={false} />
+            <MessagePart part={value() as unknown as SDKPart} message={message} defaultOpen />
           </div>
         )}
       </Show>
@@ -173,7 +176,7 @@ update({
   sessionID,
   messageID: message.id,
   type: "tool",
-  callID: "call-advisor",
+  callID: "call-advisor-output",
   tool: "consult_advisor",
   state: {
     status: "completed",
@@ -323,7 +326,7 @@ assert.equal(warningsView[0]?.textContent, "requested lines 1-3; supplied 1-2")
 const cards = root.querySelectorAll<HTMLElement>('[data-view="expanded"] [data-slot="advisor-card"]')
 assert.equal(cards.length, 3, "advisor cards did not render")
 assert.equal(cards[0]?.querySelector('[data-slot="advisor-card-name"]')?.textContent, "Critic")
-assert.match(cards[0]?.textContent ?? "", /rebase recovery path/)
+assert.doesNotMatch(cards[0]?.textContent ?? "", /rebase recovery path/, "advisor answers start collapsed")
 assert.equal(cards[1]?.querySelector('[data-slot="advisor-card-name"]')?.textContent, "Security")
 assert.equal(cards[0]?.querySelector('[data-slot="advisor-card-model"]')?.textContent, "(claude-sonnet-4-5, high)")
 assert.equal(cards[1]?.querySelector('[data-slot="advisor-card-model"]')?.textContent, "(gpt-5, medium)")
@@ -332,15 +335,32 @@ const waiting = cards[2]?.querySelector<HTMLElement>('[data-component="text-shim
 assert.equal(waiting?.getAttribute("aria-label"), "Waiting for first response")
 assert.equal(cards[2]?.querySelector("button"), null, "waiting advisor must not show copy")
 
-const advisorCopy = cards[0]?.querySelector<HTMLButtonElement>("button")
+const criticToggle = cards[0]?.querySelector<HTMLButtonElement>(
+  '[data-slot="advisor-card-toggle"][data-collapsible="true"]',
+)
+assert.ok(criticToggle, "completed advisor answer toggle did not render")
+assert.equal(criticToggle.getAttribute("aria-expanded"), "false")
+assert.equal(criticToggle.getAttribute("aria-label"), null, "the visible advisor name provides the accessible name")
+assert.match(criticToggle.textContent ?? "", /Critic/)
+criticToggle.click()
+await window.happyDOM.waitUntilComplete()
+assert.equal(criticToggle.getAttribute("aria-expanded"), "true")
+assert.match(cards[0]?.textContent ?? "", /rebase recovery path/, "clicking the advisor header reveals its answer")
+criticToggle.click()
+await window.happyDOM.waitUntilComplete()
+assert.equal(criticToggle.getAttribute("aria-expanded"), "false")
+assert.doesNotMatch(cards[0]?.textContent ?? "", /rebase recovery path/)
+
+const advisorCopy = cards[0]?.querySelector<HTMLButtonElement>('[data-slot="advisor-card-actions"] button')
 assert.ok(advisorCopy, "advisor copy button did not render")
 hostMessages.length = 0
 advisorCopy.click()
 await window.happyDOM.waitUntilComplete()
+assert.doesNotMatch(cards[0]?.textContent ?? "", /rebase recovery path/, "copying must not expand the advisor answer")
 const advisorClipboard = hostMessages.find((entry) => entry.type === "copyToClipboard")
 assert.equal(advisorClipboard?.text, "Edge cases in the rebase recovery path look covered.")
 
-const secondCopy = cards[1]?.querySelector<HTMLButtonElement>("button")
+const secondCopy = cards[1]?.querySelector<HTMLButtonElement>('[data-slot="advisor-card-actions"] button')
 assert.ok(secondCopy, "second advisor copy button did not render")
 hostMessages.length = 0
 secondCopy.click()
@@ -397,8 +417,18 @@ assert.equal(
   root.querySelector('[data-view="closed-default"] [data-slot="collapsible-trigger"]')?.getAttribute("aria-expanded"),
   "true",
 )
-assert.match(closedCards[0]?.textContent ?? "", /rebase recovery path/)
-assert.ok(closedCards[0]?.querySelector("button"), "closed-default advisor copy missing")
+assert.doesNotMatch(closedCards[0]?.textContent ?? "", /rebase recovery path/, "live advisor answers stay collapsed")
+const closedToggle = closedCards[0]?.querySelector<HTMLButtonElement>(
+  '[data-slot="advisor-card-toggle"][data-collapsible="true"]',
+)
+assert.ok(closedToggle, "live advisor answer toggle missing")
+closedToggle.click()
+await window.happyDOM.waitUntilComplete()
+assert.match(closedCards[0]?.textContent ?? "", /rebase recovery path/, "a live advisor answer opens on demand")
+assert.ok(
+  closedCards[0]?.querySelector('[data-slot="advisor-card-actions"] button'),
+  "closed-default advisor copy missing",
+)
 
 const completeAdvisors = advisors().map((item) =>
   item.name === "Plan review" ? { ...item, status: "done", text: "Plan review guidance." } : item,
@@ -423,12 +453,38 @@ update({
   },
 })
 await window.happyDOM.waitUntilComplete()
+const collapsedTrigger = root.querySelector<HTMLElement>('[data-view="expanded"] [data-slot="collapsible-trigger"]')
+assert.equal(
+  collapsedTrigger?.getAttribute("aria-expanded"),
+  "false",
+  "completed advisor card must collapse after streaming",
+)
+collapsedTrigger?.click()
+await window.happyDOM.waitUntilComplete()
+assert.equal(collapsedTrigger?.getAttribute("aria-expanded"), "true", "the completed advisor card opens on click")
 const doneCards = root.querySelectorAll<HTMLElement>('[data-view="expanded"] [data-slot="advisor-card"]')
 assert.equal(doneCards.length, 3, "completed advisor cards did not render")
-assert.match(doneCards[2]?.textContent ?? "", /Plan review guidance/)
+assert.doesNotMatch(doneCards[2]?.textContent ?? "", /Plan review guidance/, "completed advisor answers stay collapsed")
+const planToggle = doneCards[2]?.querySelector<HTMLButtonElement>(
+  '[data-slot="advisor-card-toggle"][data-collapsible="true"]',
+)
+assert.ok(planToggle, "completed advisor answer toggle missing")
+planToggle.click()
+await window.happyDOM.waitUntilComplete()
+assert.match(doneCards[2]?.textContent ?? "", /Plan review guidance/, "clicking an advisor header reveals its answer")
 assert.equal(doneCards[2]?.querySelector('[data-component="text-shimmer"]'), null)
-assert.ok(doneCards[2]?.querySelector("button"), "completed card copy missing")
+assert.ok(doneCards[2]?.querySelector('[data-slot="advisor-card-actions"] button'), "completed card copy missing")
 assert.equal(root.querySelectorAll('[data-view="expanded"] [data-slot="advisor-warning"]').length, 1)
+
+setShowExpanded(false)
+await window.happyDOM.waitUntilComplete()
+setShowExpanded(true)
+await window.happyDOM.waitUntilComplete()
+assert.equal(
+  root.querySelector('[data-view="expanded"] [data-slot="collapsible-trigger"]')?.getAttribute("aria-expanded"),
+  "true",
+  "an opened completed advisor card stays open after remount",
+)
 
 setClosedCompleted({
   id: "part-advisor-closed-completed",
@@ -450,7 +506,7 @@ await window.happyDOM.waitUntilComplete()
 assert.equal(
   root.querySelector('[data-view="closed-completed"] [data-slot="collapsible-trigger"]')?.getAttribute("aria-expanded"),
   "false",
-  "completed advisor cards must respect defaultOpen=false",
+  "completed advisor cards must collapse even when defaultOpen is true",
 )
 
 update({
@@ -524,9 +580,33 @@ const stoppedCard = root.querySelector<HTMLElement>(
 assert.ok(stoppedCard, "stopped advisor card did not render")
 assert.equal(stoppedCard?.querySelector('[data-component="text-shimmer"]'), null)
 assert.equal(stoppedCard?.querySelector('[data-slot="advisor-card-detail"]')?.textContent, "Stopped")
+const stoppedDone = root.querySelector<HTMLElement>(
+  '[data-view="expanded"] [data-slot="advisor-card"][data-status="done"]',
+)
+assert.ok(stoppedDone, "the completed advisor card stays visible after an interrupted consultation")
+assert.doesNotMatch(
+  stoppedDone?.textContent ?? "",
+  /rebase recovery path/,
+  "a completed advisor answer stays collapsed after an interrupt",
+)
 assert.equal(
   root.querySelector('[data-view="expanded"] [data-slot="basic-tool-tool-subtitle"]')?.textContent,
   "Advisor cancelled",
+)
+
+const stoppedTrigger = root.querySelector<HTMLElement>('[data-view="expanded"] [data-slot="collapsible-trigger"]')
+assert.equal(stoppedTrigger?.getAttribute("aria-expanded"), "true", "an interrupted advisor card opens")
+stoppedTrigger?.click()
+await window.happyDOM.waitUntilComplete()
+assert.equal(stoppedTrigger?.getAttribute("aria-expanded"), "false", "an interrupted advisor card can be closed")
+setShowExpanded(false)
+await window.happyDOM.waitUntilComplete()
+setShowExpanded(true)
+await window.happyDOM.waitUntilComplete()
+assert.equal(
+  root.querySelector('[data-view="expanded"] [data-slot="collapsible-trigger"]')?.getAttribute("aria-expanded"),
+  "false",
+  "a closed interrupted advisor card stays closed after remount",
 )
 
 setRealError({

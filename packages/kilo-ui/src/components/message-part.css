@@ -440,9 +440,50 @@ body.vscode-high-contrast-light [data-component="user-message"] [data-slot="user
 
 [data-slot="advisor-card-header"] {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+[data-slot="advisor-card-toggle"] {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+[data-slot="advisor-card-toggle"][data-collapsible="true"] {
+  cursor: pointer;
+}
+
+[data-slot="advisor-card-toggle"][data-collapsible="true"]:focus-visible {
+  outline: 1px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+[data-slot="advisor-card-chevron"] {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  color: var(--icon-weak);
+  transition: transform 0.15s ease;
+  transform: rotate(-90deg);
+}
+
+[data-slot="advisor-card-toggle"][aria-expanded="true"] [data-slot="advisor-card-chevron"] {
+  transform: rotate(0deg);
+}
+
+:dir(rtl) [data-slot="advisor-card-toggle"][aria-expanded="false"] [data-slot="advisor-card-chevron"] {
+  transform: rotate(90deg);
 }
 
 [data-slot="advisor-card-name"],
@@ -467,6 +508,9 @@ body.vscode-high-contrast-light [data-component="user-message"] [data-slot="user
 
 [data-slot="advisor-card-body"] {
   min-width: 0;
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   color: var(--text-base);
 }
 
