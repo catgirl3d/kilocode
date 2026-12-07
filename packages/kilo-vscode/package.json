@@ -1177,6 +1177,117 @@
           ],
           "description": "Use different sounds for completion, input, and errors, or choose one sound for every event"
         },
+        "kilo-code.new.attention.soundDirectory": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Folder with custom WAV files for the sound map."
+        },
+        "kilo-code.new.attention.soundMap": {
+          "type": "object",
+          "default": {},
+          "scope": "machine",
+          "additionalProperties": false,
+          "properties": {
+            "done": {
+              "type": "string"
+            },
+            "subagent_done": {
+              "type": "string"
+            },
+            "subagent_error": {
+              "type": "string"
+            },
+            "question": {
+              "type": "string"
+            },
+            "permission": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            },
+            "buildSuccess": {
+              "type": "string"
+            },
+            "buildFailure": {
+              "type": "string"
+            },
+            "testSuccess": {
+              "type": "string"
+            },
+            "testFailure": {
+              "type": "string"
+            },
+            "typecheckSuccess": {
+              "type": "string"
+            },
+            "typecheckFailure": {
+              "type": "string"
+            },
+            "deployStart": {
+              "type": "string"
+            },
+            "deployComplete": {
+              "type": "string"
+            },
+            "commit": {
+              "type": "string"
+            },
+            "prCreated": {
+              "type": "string"
+            },
+            "backgroundDone": {
+              "type": "string"
+            },
+            "backgroundFailed": {
+              "type": "string"
+            },
+            "compaction": {
+              "type": "string"
+            },
+            "intro": {
+              "type": "string"
+            }
+          },
+          "description": "Custom sound per event: a file name inside the sound folder, an absolute path, or \"none\" to silence an event that has a default sound. The optional intro plays before voice-pack sounds."
+        },
+        "kilo-code.new.attention.soundSources": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "tasks",
+              "terminal"
+            ]
+          },
+          "default": [
+            "agent",
+            "tasks",
+            "terminal"
+          ],
+          "description": "Where command sounds (build, test, typecheck, deploy, commit, pull request) come from: the main agent's shell commands, VS Code tasks, terminal commands. All subagent sounds stay silent except its own completion or failure."
+        },
+        "kilo-code.new.attention.commandRules": {
+          "type": "object",
+          "default": {},
+          "scope": "window",
+          "additionalProperties": {
+            "enum": [
+              "build",
+              "test",
+              "typecheck",
+              "deploy",
+              "commit",
+              "pr",
+              "setup",
+              "none"
+            ]
+          },
+          "description": "Command rules that map command patterns to sounds. Patterns use the same syntax as permission rules: * matches any characters and ? matches one character, and a trailing \" *\" is optional. Later rules win, and user and workspace rules override the built-in table. Example: {\"just test *\": \"test\", \"npm run lint *\": \"none\"}."
+        },
         "kilo-code.new.showTaskTimeline": {
           "type": "boolean",
           "default": true,
