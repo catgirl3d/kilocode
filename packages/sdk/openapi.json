@@ -32555,6 +32555,9 @@
             "$ref": "#/components/schemas/EventSessionTurnClose"
           },
           {
+            "$ref": "#/components/schemas/EventSessionTaskSettled"
+          },
+          {
             "$ref": "#/components/schemas/EventSessionQueueChanged"
           },
           {
@@ -35699,6 +35702,9 @@
               },
               {
                 "$ref": "#/components/schemas/EventSessionTurnClose"
+              },
+              {
+                "$ref": "#/components/schemas/EventSessionTaskSettled"
               },
               {
                 "$ref": "#/components/schemas/EventSessionQueueChanged"
@@ -47556,6 +47562,38 @@
               }
             },
             "required": ["sessionID", "reason"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "type", "properties"],
+        "additionalProperties": false
+      },
+      "EventSessionTaskSettled": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["session.task.settled"]
+          },
+          "properties": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "type": "string",
+                "pattern": "^ses"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["completed", "error", "cancelled"]
+              },
+              "startedAt": {
+                "type": "number"
+              }
+            },
+            "required": ["sessionID", "status", "startedAt"],
             "additionalProperties": false
           }
         },

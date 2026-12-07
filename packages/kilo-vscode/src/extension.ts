@@ -17,7 +17,7 @@ import { formatBrowserFeedback } from "./shared/browser-feedback"
 import { EXTENSION_DISPLAY_NAME } from "./constants"
 import { KiloConnectionService } from "./services/cli-backend"
 import { retention } from "./services/task-cleanup/retention"
-import { AttentionService, showOSNotification } from "./services/attention"
+import { AttentionService, CommandWatcher, commandRules, cue, showOSNotification } from "./services/attention" // fork_change
 import { CaffeinationService } from "./services/caffeination"
 import { confirmCaffeination } from "./services/caffeination/confirm"
 import { createCaffeinationDriver } from "./services/caffeination/inhibitor"
@@ -455,6 +455,8 @@ export async function activate(context: vscode.ExtensionContext) {
     os: showOSNotification,
     show: reveal, // fork_change
   })
+
+  context.subscriptions.push(new CommandWatcher(cue, commandRules)) // fork_change - command sounds from VS Code tasks and integrated terminals
 
   provider.setAutoApproveController(autoApprove)
   agentManagerHost.setAutoApproveController(autoApprove)
