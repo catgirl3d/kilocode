@@ -218,6 +218,8 @@ const host = {
     onDidChangeActiveColorTheme: event,
     onDidCloseTerminal: event,
     onDidChangeActiveTerminal: event,
+    onDidStartTerminalShellExecution: event,
+    onDidEndTerminalShellExecution: event,
     showTextDocument: async () => {},
     showInformationMessage: async () => undefined,
     showQuickPick: async () => undefined,
@@ -251,6 +253,10 @@ const host = {
     },
     registerWebviewPanelSerializer: () => disposable(),
     registerUriHandler: () => disposable(),
+  },
+  tasks: {
+    onDidStartTaskProcess: event,
+    onDidEndTaskProcess: event,
   },
   commands: {
     registerCommand: () => disposable(),

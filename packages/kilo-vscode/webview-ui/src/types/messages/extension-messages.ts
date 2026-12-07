@@ -1090,6 +1090,14 @@ export interface NotificationSettingsLoadedMessage {
     attentionNotifications: boolean
     attentionOSNotifications: boolean
     attentionSound: string
+    // fork_change start - custom sound map
+    attentionSoundDirectory: string
+    attentionSoundMap: Record<string, string>
+    attentionSoundFiles: string[]
+    attentionSoundPack: Record<string, string[]>
+    attentionSoundSources: string[]
+    attentionCommandRules: Record<string, string>
+    // fork_change end
     osNotificationsAvailable: boolean
   }
 }
