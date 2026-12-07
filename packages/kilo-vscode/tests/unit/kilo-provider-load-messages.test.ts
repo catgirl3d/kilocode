@@ -302,7 +302,20 @@ type ProviderInternals = {
   setMaxCost: (value: unknown) => void
   handleRevertSession: (sid: string, messageID: string) => Promise<void>
   handleUnrevertSession: (sid: string) => Promise<void>
-  handleSendMessage: (text: string, messageID?: string, sessionID?: string, draftID?: string) => Promise<void>
+  handleSendMessage: (
+    text: string,
+    messageID?: string,
+    sessionID?: string,
+    draftID?: string,
+    providerID?: string,
+    modelID?: string,
+    agent?: string,
+    variant?: string,
+    files?: unknown[],
+    review?: unknown,
+    context?: string,
+    contextDirectory?: string,
+  ) => Promise<void>
   trackOpenSessions: (ids: string[]) => void
   fetchAndSendSandboxDefault: (directory?: string, requestID?: string) => Promise<void>
   handleSetSandboxDefault: (enabled: boolean, requestID: string, directory?: string) => Promise<void>
@@ -634,7 +647,9 @@ describe("KiloProvider session status reconciliation", () => {
 
   it("does not idle a worktree session from a root snapshot", async () => {
     const client = createClient({
-      status: async ({ directory }) => ({ data: directory === "/repo/worktree" ? { s1: { type: "busy" } } : {} }),
+      status: async ({ directory }) => ({
+        data: directory === "/repo/worktree" ? { s1: { type: "busy" } } : ({} as Record<string, SessionStatus>),
+      }),
     })
     const { provider, internal } = makeProvider(client)
     provider.setSessionDirectory("s1", "/repo/worktree")
@@ -1952,13 +1967,13 @@ describe("KiloProvider.handleLoadMessages / slim payload", () => {
     const requests: Array<{ path: string; dir: string | null }> = []
     const sdk = createKiloClient({
       baseUrl: "http://127.0.0.1:4096",
-      fetch: (request) => {
+      fetch: ((request: Request) => {
         const url = new URL(request.url)
         requests.push({ path: url.pathname, dir: url.searchParams.get("directory") })
         const result = pending.get(url.pathname)
         if (result) return result.promise
         return Promise.resolve(Response.json({ status: "restricted" }))
-      },
+      }) as typeof fetch,
     })
     const client = createClient()
     Object.assign(client.session, {
@@ -2478,12 +2493,10 @@ describe("KiloProvider setOrganization dispatch", () => {
   it("answers a request whose organization id cannot be dispatched", async () => {
     const client = createClient()
     const { internal, sent } = makeProvider(client)
-    const listener =
-      Promise.withResolvers<
-        (message: { type: string; organizationId?: unknown; requestID?: string }) => Promise<void>
-      >()
+    type Receive = (message: { type: string; organizationId?: unknown; requestID?: string }) => Promise<void>
+    const listener = Promise.withResolvers<Receive>()
     internal.setupWebviewMessageHandler({
-      onDidReceiveMessage: (handler: (message: never) => Promise<void>) => {
+      onDidReceiveMessage: (handler: Receive) => {
         listener.resolve(handler)
         return { dispose: () => {} }
       },
