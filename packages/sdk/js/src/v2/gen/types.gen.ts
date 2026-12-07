@@ -11,6 +11,7 @@ export type Event =
   | EventSessionNetworkRestored
   | EventSessionTurnOpen
   | EventSessionTurnClose
+  | EventSessionTaskSettled
   | EventSessionQueueChanged
   | EventSessionBtwUpdated
   | EventBackgroundProcessUpdated
@@ -1114,6 +1115,7 @@ export type GlobalEvent = {
     | EventSessionNetworkRestored
     | EventSessionTurnOpen
     | EventSessionTurnClose
+    | EventSessionTaskSettled
     | EventSessionQueueChanged
     | EventSessionBtwUpdated
     | EventBackgroundProcessUpdated
@@ -5118,6 +5120,16 @@ export type EventSessionTurnClose = {
     sessionID: string
     parentID?: string
     reason: "completed" | "error" | "interrupted" | "superseded"
+  }
+}
+
+export type EventSessionTaskSettled = {
+  id: string
+  type: "session.task.settled"
+  properties: {
+    sessionID: string
+    status: "completed" | "error" | "cancelled"
+    startedAt: number
   }
 }
 
