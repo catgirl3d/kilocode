@@ -210,6 +210,13 @@
       min-width: 0;
       max-width: 100%;
     }
+
+    /* fork_change start - keep the settings select inside the row instead of letting a long file name size it */
+    [data-component="select"] {
+      min-width: 0;
+      max-width: 100%;
+    }
+    /* fork_change end */
   }
 }
 
@@ -653,3 +660,47 @@
 [data-component="card"]:has(.settings-search-flash) {
   overflow-clip-margin: 6px;
 }
+
+/* fork_change start - sound map list: hide the empty header of the ungrouped section */
+[data-component="select-content"].sound-map-select [data-slot="select-section"]:empty {
+  display: none;
+}
+
+/* The play test button shares the row with the select, so the input column grows to fit both. */
+[data-slot="settings-row-input"]:has(> .sound-row, > .command-rule-row) {
+  width: 190px;
+  max-width: min(190px, 100%);
+}
+
+.sound-row [data-slot="select-select-trigger"],
+.command-rule-row [data-slot="select-select-trigger"] {
+  min-width: 0;
+}
+
+.sound-row > [data-component="select"],
+.command-rule-row > [data-component="select"] {
+  flex: 1 1 0;
+}
+
+/* Command rule patterns read as code and may be one long token. */
+[data-slot="command-rule"] [data-slot="settings-row-label-title"] {
+  font-family: var(--vscode-editor-font-family, monospace);
+  overflow-wrap: anywhere;
+}
+
+/* Shown before the play button when the mapped file is not in the folder. The column grows by the
+   icon and the gap (16px + 8px), so the play button and the select line up with the other rows. */
+[data-slot="settings-row-input"]:has(> .sound-row [data-slot="sound-missing"]) {
+  width: 214px;
+  max-width: min(214px, 100%);
+}
+
+.sound-row [data-slot="sound-missing"] {
+  display: flex;
+}
+
+/* The icon sets its own color, so the warning color goes on the icon itself. */
+.sound-row [data-slot="sound-missing"] [data-component="icon"] {
+  color: var(--icon-warning-base);
+}
+/* fork_change end */
