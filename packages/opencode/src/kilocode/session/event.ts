@@ -23,6 +23,16 @@ export const KiloSessionEvent = {
       reason: CloseReason,
     }),
   ),
+  // fork_change start - terminal Task job settlement, independent of child turn close
+  TaskSettled: BusEvent.define(
+    "session.task.settled",
+    Schema.Struct({
+      sessionID: SessionID,
+      status: Schema.Literals(["completed", "error", "cancelled"]),
+      startedAt: Schema.Finite,
+    }),
+  ),
+  // fork_change end
   // FIFO snapshot of queued (waiting, not-yet-running)
   // user message IDs per session, for remote clients (mobile) to show
   // "Queued" badges. The currently-running turn's own message is not included.
