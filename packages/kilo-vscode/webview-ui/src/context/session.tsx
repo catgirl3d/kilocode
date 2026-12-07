@@ -91,6 +91,7 @@ import { COMPOSER, getAgentModel, getSelected } from "./session-model-store"
 import { isModelValid } from "./provider-utils"
 import { createSessionRecovery } from "./session-recovery"
 import { createSessionSubagent, type SubagentPick } from "./session-subagent" // fork_change
+import { createDeliver } from "./session-deliver" // fork_change
 import { errorIDs, preserveSessionErrors, withoutResolvedSessionErrors } from "./session-errors"
 import { PartStash } from "./part-stash"
 import { isolate, mergeOptimisticPart, mergeOptimisticParts, mergeParts } from "./session-parts"
@@ -615,6 +616,7 @@ export const SessionProvider: ParentComponent = (props) => {
     names: agentNames,
   })
   const recoverPrefs = recovery.messages
+  const deliver = createDeliver((message) => vscode.postMessage(message)) // fork_change - a refused send is undone, not left half-done
   // fork_change start - the subagent model follows the main model's scopes
   const subagents = createSessionSubagent({
     picks: () => store.subagentPicks,
@@ -2290,7 +2292,10 @@ export const SessionProvider: ParentComponent = (props) => {
         if (!input.afterTurn) startSubmission(scope, messageID) // fork_change
       })
     }
-    vscode.postMessage({ ...input, messageID })
+    // fork_change start - a refused prompt leaves no bubble or Thinking state behind
+    const failed = (error: string) => handleSendMessageFailed({ ...input, type: "sendMessageFailed", error, messageID })
+    return deliver(failed, { ...input, messageID })
+    // fork_change end
   }
 
   function available(selection: ModelSelection | null): selection is ModelSelection {
@@ -2369,7 +2374,9 @@ export const SessionProvider: ParentComponent = (props) => {
     const settings = submission(scope, selection)
     const subagent = subagents.get(scope) // fork_change
 
-    submit({
+    // fork_change start - a refused prompt reports failure so the prompt box keeps the draft
+    return submit({
+      // fork_change end
       type: "sendMessage",
       text,
       messageID: id, // fork_change
@@ -2387,7 +2394,6 @@ export const SessionProvider: ParentComponent = (props) => {
       afterTurn, // fork_change
       ...(subagent !== undefined ? { subagent } : {}), // fork_change
     })
-    return true
   }
 
   function sendCommand(
@@ -2484,8 +2490,20 @@ export const SessionProvider: ParentComponent = (props) => {
     }
     // fork_change start
     prepare()
-    // fork_change end
-    vscode.postMessage({
+    // A refused command is undone like a host failure and reports it, so the prompt box keeps the draft.
+    const text = `/${command} ${args}`.trim()
+    const refused = (error: string) =>
+      handleSendMessageFailed({
+        type: "sendMessageFailed",
+        error,
+        text,
+        sessionID: sid,
+        draftID: effectiveDraftID,
+        messageID,
+        files,
+      })
+    return deliver(refused, {
+      // fork_change end
       type: "sendCommand",
       command,
       arguments: args,
@@ -2498,7 +2516,6 @@ export const SessionProvider: ParentComponent = (props) => {
       agentManagerContext: context,
       ...(subagent !== undefined ? { subagent } : {}), // fork_change
     })
-    return true
   }
 
   const resumable = () =>
