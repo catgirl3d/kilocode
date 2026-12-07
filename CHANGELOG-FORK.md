@@ -4,6 +4,7 @@
 
 ### Features & Improvements
 
+- Play custom sounds for task completion, builds, tests, typechecks, deploys, commits, pull request creation, background processes, and automatic compaction: map each event to a WAV file in Settings → Notifications, choose which command sources (agent, VS Code tasks, terminal) are heard, keep commands silent when their exit code is ambiguous, such as through a pipe or `||`, add an optional intro that plays before every sound, preview any file from the dropdown with its play button, and play separate sounds when a subagent task completes or fails. Add your own command rules (`kilo-code.new.attention.commandRules`) with the same pattern syntax as permission rules.
 - Show the advisor your answers to the agent's earlier questions, and require agents to attach the code and test output they ask the advisor to verify: a verification request without attached files or materials now returns attach-the-evidence guidance instead of a review based on the agent's summary alone.
 - Preview the conflicts of the next upstream rebase with `bun run script/rebase-forecast.ts`: an in-memory test merge lists the conflicting files and the fork commits that touch each one, and `--replay` replays the fork's commits one by one to predict every stop and the files that stop more than once. Neither mode touches the checkout.
 - Show context-window usage as a percentage in place of the used-token count, and show the cache hit rate next to cached tokens in the VS Code chat header.

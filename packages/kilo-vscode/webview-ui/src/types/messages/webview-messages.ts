@@ -796,6 +796,22 @@ export interface TestOSNotificationMessage {
   type: "testOSNotification"
 }
 
+// fork_change start - custom sound map
+export interface PickSoundDirectoryMessage {
+  type: "pickSoundDirectory"
+}
+
+export interface TestSoundTriggerMessage {
+  type: "testSoundTrigger"
+  trigger: string
+}
+
+export interface PreviewSoundFileMessage {
+  type: "previewSoundFile"
+  value: string
+}
+// fork_change end
+
 export interface ResetAllSettingsRequest {
   type: "resetAllSettings"
 }
@@ -2101,6 +2117,9 @@ export type WebviewMessage =
   | RequestNotificationSettingsMessage
   | TestNotificationMessage
   | TestOSNotificationMessage
+  | PickSoundDirectoryMessage // fork_change
+  | TestSoundTriggerMessage // fork_change
+  | PreviewSoundFileMessage // fork_change
   | ResetAllSettingsRequest
   | ResetReadNotificationsRequest
   | SettingsTabChangedMessage

@@ -1,7 +1,9 @@
-import { describe, expect, it } from "bun:test"
+import { afterEach, describe, expect, it } from "bun:test"
 import * as vscode from "vscode"
 import type { TuiAttentionSoundName } from "@kilocode/plugin/tui"
-import { AttentionService, type AttentionNotice } from "../../src/services/attention/service"
+import { AttentionService, commandRules, cue, type AttentionNotice } from "../../src/services/attention/service"
+import { SoundTriggers, classify, type SoundSource, type SoundTrigger } from "../../src/services/attention/audio-hooks"
+import { defaults } from "../../src/services/attention/command-rules"
 import type { KiloConnectionService } from "../../src/services/cli-backend/connection-service"
 import type { SSEPayload } from "../../src/services/cli-backend/sdk-sse-adapter"
 import { CustomSoundIDs, resolveSoundID } from "../../src/services/attention/sound"
@@ -18,9 +20,11 @@ function setup(
     show?: (sessionID: string, directory?: string) => void
     action?: boolean
     capture?: boolean
+    cue?: (trigger: SoundTrigger, source: SoundSource) => boolean
   } = {},
 ) {
   const sounds: TuiAttentionSoundName[] = []
+  const cues: Array<{ trigger: SoundTrigger; source: SoundSource }> = []
   const messages: Array<{ message: string; style: "error" | "info" | "warning" }> = []
   const events: Array<(event: SSEPayload, directory?: string) => void> = []
   const states: Array<(state: "connecting" | "connected" | "disconnected" | "error") => void> = []
@@ -73,12 +77,19 @@ function setup(
     visible: (sessionID) => (typeof opts.visible === "function" ? opts.visible(sessionID) : (opts.visible ?? false)),
     os: opts.os,
     show: opts.show,
+    cue:
+      opts.cue ??
+      ((trigger, source) => {
+        cues.push({ trigger, source })
+        return true
+      }),
   })
   if (opts.capture !== false) {
     ;(service as unknown as { notify: (sound: TuiAttentionSoundName) => void }).notify = (sound) => sounds.push(sound)
   }
   return {
     sounds,
+    cues,
     messages,
     event: (event: SSEPayload, directory?: string) => events[0]?.(event, directory),
     state: (state: "connecting" | "connected" | "disconnected" | "error") => states[0]?.(state),
@@ -130,6 +141,74 @@ describe("AttentionService", () => {
     test.event(event({ type: "session.turn.close", properties: { sessionID: "parent", reason: "completed" } }))
 
     expect(test.sounds).toEqual(["done"])
+    test.service.dispose()
+  })
+
+  it("cues subagent_done once per completed task settlement", () => {
+    const test = setup()
+    const settled = event({
+      type: "session.task.settled",
+      properties: { sessionID: "child", status: "completed", startedAt: 1 },
+    })
+    test.event(settled)
+    test.event(settled)
+
+    expect(test.cues).toEqual([{ trigger: "subagent_done", source: "agent" }])
+    expect(test.sounds).toEqual([])
+    test.service.dispose()
+  })
+
+  it("cues an error settlement only when the session error did not already play", () => {
+    const first = setup()
+    first.event(
+      event({
+        type: "session.task.settled",
+        properties: { sessionID: "child", status: "error", startedAt: 1 },
+      }),
+    )
+    expect(first.cues).toEqual([{ trigger: "subagent_error", source: "agent" }])
+    first.service.dispose()
+
+    const second = setup()
+    second.event(event({ type: "session.status", properties: { sessionID: "child", status: { type: "busy" } } }))
+    second.event(event({ type: "session.error", properties: { sessionID: "child", error: { name: "ApiError" } } }))
+    second.event(
+      event({
+        type: "session.task.settled",
+        properties: { sessionID: "child", status: "error", startedAt: 1 },
+      }),
+    )
+    expect(second.sounds).toEqual(["error"])
+    expect(second.cues).toEqual([])
+    second.service.dispose()
+  })
+
+  it("does not duplicate a cue when settlement error arrives before session error", () => {
+    const test = setup()
+    test.event(event({ type: "session.status", properties: { sessionID: "child", status: { type: "busy" } } }))
+    test.event(
+      event({
+        type: "session.task.settled",
+        properties: { sessionID: "child", status: "error", startedAt: 1 },
+      }),
+    )
+    test.event(event({ type: "session.error", properties: { sessionID: "child", error: { name: "ApiError" } } }))
+
+    expect(test.cues).toEqual([{ trigger: "subagent_error", source: "agent" }])
+    expect(test.sounds).toEqual([])
+    test.service.dispose()
+  })
+
+  it("ignores cancelled task settlements", () => {
+    const test = setup()
+    test.event(
+      event({
+        type: "session.task.settled",
+        properties: { sessionID: "child", status: "cancelled", startedAt: 1 },
+      }),
+    )
+    expect(test.cues).toEqual([])
+    expect(test.sounds).toEqual([])
     test.service.dispose()
   })
 
@@ -443,10 +522,271 @@ describe("AttentionService", () => {
   })
 })
 
+describe("command and process cues", () => {
+  function part(id: string, state: unknown, tool = "bash") {
+    return event({
+      type: "message.part.updated",
+      properties: {
+        sessionID: "s1",
+        time: 1,
+        part: { id, sessionID: "s1", messageID: "m1", type: "tool", callID: id, tool, state },
+      },
+    })
+  }
+
+  it("plays a command cue from a completed bash part without notifications", () => {
+    const test = setup()
+    test.event(
+      part("p1", { status: "running", input: { command: "bun test" }, metadata: { output: "" }, time: { start: 1 } }),
+    )
+    test.event(
+      part("p1", {
+        status: "completed",
+        input: { command: "bun test" },
+        output: "ok",
+        title: "bun test",
+        metadata: { exit: 0 },
+        time: { start: 1, end: 2 },
+      }),
+    )
+
+    expect(test.cues).toEqual([{ trigger: "testSuccess", source: "agent" }])
+    expect(test.sounds).toEqual([])
+    expect(test.messages).toEqual([])
+    test.service.dispose()
+  })
+
+  it.each(["error", "disconnected"] as const)("keeps bash completion history across backend %s", (state) => {
+    const test = setup()
+    test.event(
+      part("p1", { status: "running", input: { command: "bun test" }, metadata: { output: "" }, time: { start: 1 } }),
+    )
+    test.state(state)
+    test.event(
+      part("p1", {
+        status: "completed",
+        input: { command: "bun test" },
+        output: "ok",
+        title: "bun test",
+        metadata: { exit: 0 },
+        time: { start: 1, end: 2 },
+      }),
+    )
+
+    expect(test.cues).toEqual([{ trigger: "testSuccess", source: "agent" }])
+    test.service.dispose()
+  })
+
+  it("cues deploy start once when the shell process actually starts", () => {
+    const test = setup()
+    test.event(part("p1", { status: "running", input: { command: "bun run deploy" }, time: { start: 1 } }))
+    test.event(
+      part("p1", {
+        status: "running",
+        input: { command: "bun run deploy" },
+        metadata: { output: "" },
+        time: { start: 1 },
+      }),
+    )
+    test.event(
+      part("p1", {
+        status: "running",
+        input: { command: "bun run deploy" },
+        metadata: { output: "" },
+        time: { start: 1 },
+      }),
+    )
+
+    expect(test.cues).toEqual([{ trigger: "deployStart", source: "agent" }])
+    test.service.dispose()
+  })
+
+  it("ignores non-bash tools and manual compaction", () => {
+    const test = setup()
+    test.event(part("p1", { status: "completed", input: { command: "bun test" }, metadata: { exit: 0 } }, "read"))
+    test.event(
+      event({
+        type: "message.part.updated",
+        properties: {
+          sessionID: "s1",
+          time: 1,
+          part: { id: "c1", sessionID: "s1", messageID: "m1", type: "compaction", auto: false },
+        },
+      }),
+    )
+
+    expect(test.cues).toEqual([])
+    test.service.dispose()
+  })
+
+  it("cues background completion only on a live-to-terminal transition", () => {
+    const test = setup()
+    test.event(
+      event({
+        type: "background_process.updated",
+        properties: { info: { id: "b1", sessionID: "s1", status: "running" }, scope: "session" },
+      }),
+    )
+    test.event(
+      event({
+        type: "background_process.updated",
+        properties: { info: { id: "b1", sessionID: "s1", status: "exited" }, scope: "session" },
+      }),
+    )
+
+    expect(test.cues).toEqual([{ trigger: "backgroundDone", source: "agent" }])
+    test.service.dispose()
+  })
+
+  it.each(["error", "disconnected"] as const)("keeps background process history across backend %s", (state) => {
+    const test = setup()
+    test.event(
+      event({
+        type: "background_process.updated",
+        properties: { info: { id: "b1", sessionID: "s1", status: "running" }, scope: "session" },
+      }),
+    )
+    test.state(state)
+    test.event(
+      event({
+        type: "background_process.updated",
+        properties: { info: { id: "b1", sessionID: "s1", status: "exited" }, scope: "session" },
+      }),
+    )
+
+    expect(test.cues).toEqual([{ trigger: "backgroundDone", source: "agent" }])
+    test.service.dispose()
+  })
+
+  it("clears command history when disposed", () => {
+    const test = setup()
+    test.event(
+      part("p1", { status: "running", input: { command: "bun test" }, metadata: { output: "" }, time: { start: 1 } }),
+    )
+    test.service.dispose()
+    test.event(
+      part("p1", {
+        status: "completed",
+        input: { command: "bun test" },
+        output: "ok",
+        title: "bun test",
+        metadata: { exit: 0 },
+        time: { start: 1, end: 2 },
+      }),
+    )
+
+    expect(test.cues).toEqual([])
+  })
+
+  it("cues automatic compaction once", () => {
+    const test = setup()
+    test.event(
+      event({
+        type: "message.part.updated",
+        properties: {
+          sessionID: "s1",
+          time: 1,
+          part: { id: "c1", sessionID: "s1", messageID: "m1", type: "compaction", auto: true },
+        },
+      }),
+    )
+    test.event(
+      event({
+        type: "message.part.updated",
+        properties: {
+          sessionID: "s1",
+          time: 1,
+          part: { id: "c1", sessionID: "s1", messageID: "m1", type: "compaction", auto: true },
+        },
+      }),
+    )
+
+    expect(test.cues).toEqual([{ trigger: "compaction", source: "agent" }])
+    test.service.dispose()
+  })
+})
+
+describe("cue configuration", () => {
+  it("stays silent while sound notifications are disabled", () => {
+    const original = vscode.workspace.getConfiguration
+    const values: Record<string, unknown> = { enabled: false, soundSources: ["agent", "tasks", "terminal"] }
+    ;(vscode.workspace as unknown as { getConfiguration: typeof vscode.workspace.getConfiguration }).getConfiguration =
+      () =>
+        ({
+          get: <T>(key: string, value?: T) => (key in values ? values[key] : value),
+        }) as vscode.WorkspaceConfiguration
+    expect(cue("buildSuccess", "agent")).toBe(false)
+    expect(cue("done", "agent")).toBe(false)
+    ;(vscode.workspace as unknown as { getConfiguration: typeof vscode.workspace.getConfiguration }).getConfiguration =
+      original
+  })
+
+  it("stays silent for a command trigger from a disabled source", () => {
+    const original = vscode.workspace.getConfiguration
+    const values: Record<string, unknown> = { enabled: true, soundSources: ["tasks"] }
+    ;(vscode.workspace as unknown as { getConfiguration: typeof vscode.workspace.getConfiguration }).getConfiguration =
+      () =>
+        ({
+          get: <T>(key: string, value?: T) => (key in values ? values[key] : value),
+        }) as vscode.WorkspaceConfiguration
+    expect(cue("buildSuccess", "agent")).toBe(false)
+    ;(vscode.workspace as unknown as { getConfiguration: typeof vscode.workspace.getConfiguration }).getConfiguration =
+      original
+  })
+})
+
+describe("command rules loader", () => {
+  const original = vscode.workspace.getConfiguration
+
+  function stub(value: { globalValue?: unknown; workspaceValue?: unknown }) {
+    ;(vscode.workspace as unknown as { getConfiguration: typeof vscode.workspace.getConfiguration }).getConfiguration =
+      () =>
+        ({
+          inspect: () => value,
+        }) as unknown as vscode.WorkspaceConfiguration
+  }
+
+  afterEach(() => {
+    ;(vscode.workspace as unknown as { getConfiguration: typeof vscode.workspace.getConfiguration }).getConfiguration =
+      original
+  })
+
+  it("lets the user layer override built-in rules", () => {
+    stub({ globalValue: { "npm test *": "none" } })
+    expect(classify("npm test", commandRules())).toBeUndefined()
+  })
+
+  it("lets the workspace layer override the user layer", () => {
+    stub({ globalValue: { "npm test *": "none" }, workspaceValue: { "npm test *": "test" } })
+    expect(commandRules().at(-1)).toEqual({ pattern: "npm test *", action: "test" })
+    expect(classify("npm test", commandRules())?.kind).toBe("test")
+  })
+
+  it("skips entries whose action is unknown or not a string", () => {
+    stub({ globalValue: { "just test *": "test", "bad *": "explode", "worse *": 7 } })
+    const rules = commandRules()
+    expect(rules).toHaveLength(defaults.length + 1)
+    expect(rules.at(-1)).toEqual({ pattern: "just test *", action: "test" })
+  })
+})
+
 describe("attention defaults", () => {
   it("keeps attention sounds opt-in", async () => {
     const manifest = (await Bun.file(new URL("../../package.json", import.meta.url)).json()) as {
-      contributes: { configuration: { properties: Record<string, { default?: unknown; enum?: unknown[] }> } }
+      contributes: {
+        configuration: {
+          properties: Record<
+            string,
+            {
+              default?: unknown
+              enum?: unknown[]
+              scope?: string
+              properties?: Record<string, unknown>
+              items?: { enum?: unknown[] }
+            }
+          >
+        }
+      }
     }
     const properties = manifest.contributes.configuration.properties
 
@@ -455,6 +795,13 @@ describe("attention defaults", () => {
     expect(properties["kilo-code.new.attention.OSNotifications"]?.default).toBe(false)
     expect(properties["kilo-code.new.attention.sound"]?.default).toBe("default")
     expect(properties["kilo-code.new.attention.sound"]?.enum).toEqual(["default", "system", ...CustomSoundIDs])
+    expect(properties["kilo-code.new.attention.soundDirectory"]?.scope).toBe("machine")
+    expect(properties["kilo-code.new.attention.soundMap"]?.scope).toBe("machine")
+    expect(properties["kilo-code.new.attention.soundMap"]?.default).toEqual({})
+    expect(Object.keys(properties["kilo-code.new.attention.soundMap"]?.properties ?? {})).toEqual([...SoundTriggers])
+    expect(properties["kilo-code.new.attention.soundSources"]?.scope).toBeUndefined()
+    expect(properties["kilo-code.new.attention.soundSources"]?.default).toEqual(["agent", "tasks", "terminal"])
+    expect(properties["kilo-code.new.attention.soundSources"]?.items?.enum).toEqual(["agent", "tasks", "terminal"])
     expect(properties["kilo-code.new.sounds.agentEnabled"]).toBeUndefined()
     expect(properties["kilo-code.new.sounds.permissionsEnabled"]).toBeUndefined()
     expect(properties["kilo-code.new.sounds.errorsEnabled"]).toBeUndefined()

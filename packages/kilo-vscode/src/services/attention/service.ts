@@ -1,8 +1,20 @@
+import * as fs from "node:fs" // fork_change
 import * as vscode from "vscode"
-import type { TuiAttentionSoundName } from "@kilocode/plugin/tui"
 import type { SSEPayload } from "../cli-backend/sdk-sse-adapter"
 import type { KiloConnectionService } from "../cli-backend/connection-service"
-import { playSound, resolveSoundID } from "./sound"
+// fork_change start
+import {
+  AudioHooks,
+  plan,
+  sourceAllowed,
+  type BaseTrigger,
+  type Cue,
+  type SoundSource,
+  type SoundTrigger,
+} from "./audio-hooks"
+// fork_change end
+import { defaults, type CommandRule, type RuleAction } from "./command-rules" // fork_change
+import { playFileAfter, playSound, playSoundAfter, resolveSoundID, soundRoot } from "./sound" // fork_change
 import { t } from "../i18n"
 import { lines } from "./notice"
 
@@ -12,7 +24,12 @@ type Permission = Extract<SSEPayload, { type: "permission.asked" | "permission.r
 type Asked = Extract<Permission, { type: "permission.asked" }>
 type Status = Extract<SSEPayload, { type: "session.status" }>
 type Close = Extract<SSEPayload, { type: "session.turn.close" }>
+type Settled = Extract<SSEPayload, { type: "session.task.settled" }> // fork_change
 type Error = Extract<SSEPayload, { type: "session.error" }>
+// fork_change start
+type Part = Extract<SSEPayload, { type: "message.part.updated" }>
+type Background = Extract<SSEPayload, { type: "background_process.updated" }>
+// fork_change end
 
 export type AttentionNotice = {
   message: string
@@ -27,22 +44,81 @@ type Options = {
   visible?: (sessionID: string) => boolean
   os?: (notice: AttentionNotice) => void
   show?: (sessionID: string, directory?: string) => void | Promise<void>
+  cue?: Cue // fork_change - test seam for the playback side effect
+} // fork_change
+
+// fork_change start - single playback entry point shared by agent events, tasks, and terminals.
+export function cue(trigger: SoundTrigger, source: SoundSource, options: { force?: boolean } = {}): boolean {
+  const config = vscode.workspace.getConfiguration("kilo-code.new.attention")
+  if (!options.force && !config.get<boolean>("enabled", false)) return false
+  if (
+    !options.force &&
+    !sourceAllowed(trigger, source, config.get<string[]>("soundSources", ["agent", "tasks", "terminal"]))
+  )
+    return false
+  const dir = config.get<string>("soundDirectory", "") ?? ""
+  const stored = config.get<Record<string, string>>("soundMap", {})
+  const map = stored && typeof stored === "object" ? stored : {}
+  const sound = plan(trigger, dir, map, (file) => fs.existsSync(file), soundRoot)
+  if (sound.missing) console.warn("[Kilo New] custom notification sound is missing", { trigger, file: sound.missing })
+  if (sound.invalid) {
+    console.warn("[Kilo New] custom notification sound path is invalid", { trigger, value: sound.invalid })
+  }
+  if (sound.introMissing) {
+    console.warn("[Kilo New] custom notification intro is missing", { intro: sound.introMissing })
+  }
+  if (sound.introInvalid) {
+    console.warn("[Kilo New] custom notification intro path is invalid", { value: sound.introInvalid })
+  }
+  if (sound.silent) return false
+  if (sound.file) {
+    void playFileAfter(sound.file, sound.intro)
+    return true
+  }
+  if (!sound.bundled) return false
+  // Base triggers keep their bundled per-event sound when the map has no usable file.
+  const bundled = sound.bundled === "subagent_error" ? "error" : sound.bundled
+  void playSoundAfter(bundled, resolveSoundID(config.get<string>("sound", "default")), sound.intro)
+  return true
 }
+// fork_change end
 
 export function previewSound(value: string) {
   void playSound("default", resolveSoundID(value))
 }
 
+// fork_change start - command rules come from the built-in table and both settings layers
+const ruleActions = new Set<RuleAction>(["build", "test", "typecheck", "deploy", "commit", "pr", "setup", "none"])
+
+function entries(value: unknown): CommandRule[] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return []
+  return Object.entries(value).flatMap(([pattern, action]) =>
+    typeof pattern === "string" && typeof action === "string" && ruleActions.has(action as RuleAction)
+      ? [{ pattern, action: action as RuleAction }]
+      : [],
+  )
+}
+
+export function commandRules(): CommandRule[] {
+  const config = vscode.workspace.getConfiguration("kilo-code.new.attention")
+  const inspect = config.inspect<unknown>("commandRules")
+  return [...defaults, ...entries(inspect?.globalValue), ...entries(inspect?.workspaceValue)]
+}
+// fork_change end
+
 export class AttentionService implements vscode.Disposable {
   private readonly active = new Set<string>()
   private readonly goals = new Set<string>()
   private readonly errored = new Set<string>()
+  private readonly failed = new Set<string>() // fork_change
+  private readonly settlements = new Set<string>() // fork_change
   // Error notifications held until the root turn closes, keyed by session.
   // Distinct from `errored`, which also covers manual aborts and only
   // suppresses the following "done".
   private readonly pending = new Map<string, string | undefined>()
   private readonly questions = new Set<string>()
   private readonly permissions = new Set<string>()
+  private readonly hooks = new AudioHooks(commandRules) // fork_change
   private readonly unsubscribeEvent: () => void
   private readonly unsubscribeState: () => void
 
@@ -60,6 +136,7 @@ export class AttentionService implements vscode.Disposable {
     this.unsubscribeEvent()
     this.unsubscribeState()
     this.reset()
+    this.hooks.reset() // fork_change
   }
 
   private handle(event: SSEPayload, directory?: string) {
@@ -73,7 +150,13 @@ export class AttentionService implements vscode.Disposable {
     if (event.type === "session.deleted") return this.remove(event.properties.sessionID)
     if (event.type === "session.status") return this.status(event)
     if (event.type === "session.turn.close") return this.close(event, directory)
+    if (event.type === "session.task.settled") return this.settled(event) // fork_change
     if (event.type === "session.error") return this.error(event)
+    // fork_change start - command, background process, and compaction cues
+    if (event.type === "message.part.updated") return this.part(event)
+    if (event.type === "background_process.updated") return this.background(event)
+    if (event.type === "background_process.deleted") return this.hooks.deleted(event.properties.processID)
+    // fork_change end
   }
 
   private sync(event: Sync) {
@@ -92,6 +175,8 @@ export class AttentionService implements vscode.Disposable {
     this.active.delete(sessionID)
     this.goals.delete(sessionID)
     this.errored.delete(sessionID)
+    this.failed.delete(sessionID) // fork_change
+    for (const key of this.settlements) if (key.startsWith(`${sessionID}:`)) this.settlements.delete(key) // fork_change
     this.pending.delete(sessionID)
   }
 
@@ -130,6 +215,7 @@ export class AttentionService implements vscode.Disposable {
     if (event.properties.status.type !== "busy" && event.properties.status.type !== "retry") return
     this.active.add(sessionID)
     this.errored.delete(sessionID)
+    this.failed.delete(sessionID) // fork_change
     this.pending.delete(sessionID)
   }
 
@@ -155,21 +241,83 @@ export class AttentionService implements vscode.Disposable {
     if (!sessionID || !this.active.has(sessionID)) return
     this.errored.add(sessionID)
     if (event.properties.error?.name === "MessageAbortedError") return
+    // fork_change start - a settlement error may arrive first; keep the normal pending
+    // bookkeeping (child error toasts are dropped by close anyway), just skip the cue
+    if (this.failed.delete(sessionID)) {
+      this.announce("error", sessionID)
+      return
+    }
+    // fork_change end
+    this.failed.add(sessionID) // fork_change
     this.notify("error", sessionID)
   }
 
-  private notify(sound: TuiAttentionSoundName, sessionID: string, directory?: string) {
-    this.sound(sound)
+  // fork_change start - task job settlement sound
+  private settled(event: Settled) {
+    const { sessionID, startedAt, status } = event.properties
+    const key = `${sessionID}:${startedAt}`
+    if (this.settlements.has(key)) return
+    this.settlements.add(key)
+    if (status === "completed") {
+      this.failed.delete(sessionID)
+      this.emit("subagent_done", "agent")
+      return
+    }
+    if (status !== "error") {
+      this.failed.delete(sessionID)
+      return
+    }
+    if (this.failed.delete(sessionID)) return
+    this.failed.add(sessionID)
+    this.emit("subagent_error", "agent")
+  }
+  // fork_change end
+
+  // fork_change start - tool part updates are frequent, so narrow before any config read
+  private part(event: Part) {
+    const part = event.properties.part
+    if (part.type === "compaction") {
+      const trigger = this.hooks.part({ id: part.id, type: "compaction", auto: part.auto })
+      if (trigger) this.emit(trigger, "agent")
+      return
+    }
+    if (part.type !== "tool" || part.tool !== "bash") return
+    const state = part.state
+    const exit = state.status === "completed" ? state.metadata.exit : undefined
+    const trigger = this.hooks.part({
+      id: part.id,
+      type: "tool",
+      tool: part.tool,
+      status: state.status,
+      command: typeof state.input.command === "string" ? state.input.command : undefined,
+      exit: typeof exit === "number" ? exit : exit === null ? null : undefined,
+      started: state.status === "running" ? state.metadata?.output !== undefined : false,
+    })
+    if (trigger) this.emit(trigger, "agent")
+  }
+
+  private background(event: Background) {
+    const trigger = this.hooks.process({ id: event.properties.info.id, status: event.properties.info.status })
+    if (trigger) this.emit(trigger, "agent")
+  }
+  // fork_change end
+
+  // fork_change start
+  private notify(sound: BaseTrigger, sessionID: string, directory?: string) {
+    // fork_change end
+    this.emit(sound, "agent") // fork_change
     this.announce(sound, sessionID, directory)
   }
 
-  private sound(sound: TuiAttentionSoundName) {
-    const config = vscode.workspace.getConfiguration("kilo-code.new.attention")
-    if (!config.get<boolean>("enabled", false)) return
-    void playSound(sound, resolveSoundID(config.get<string>("sound", "default")))
+  // fork_change start
+  private emit(trigger: SoundTrigger, source: SoundSource) {
+    return (this.opts.cue ?? cue)(trigger, source)
   }
+  // fork_change end
 
-  private announce(sound: TuiAttentionSoundName, sessionID: string, directory?: string) {
+  // fork_change start
+  private announce(sound: BaseTrigger, sessionID: string, directory?: string) {
+    // fork_change end
     // Hold errors back: `session.error` also fires for transient failures that
     // a retry recovers from, and only the closing root turn proves otherwise.
     if (sound === "error") {
@@ -179,7 +327,9 @@ export class AttentionService implements vscode.Disposable {
     this.deliver(sound, sessionID, directory)
   }
 
-  private deliver(sound: TuiAttentionSoundName, sessionID: string, directory?: string) {
+  // fork_change start
+  private deliver(sound: BaseTrigger, sessionID: string, directory?: string) {
+    // fork_change end
     const text = this.text(sound)
     if (!text) return
     const initial = this.channels(sessionID)
@@ -213,7 +363,9 @@ export class AttentionService implements vscode.Disposable {
     return { os, vscode: panel }
   }
 
-  private text(sound: TuiAttentionSoundName) {
+  // fork_change start
+  private text(sound: BaseTrigger) {
+    // fork_change end
     const key =
       sound === "done"
         ? "kilocode:attention.done"
@@ -227,7 +379,9 @@ export class AttentionService implements vscode.Disposable {
     return key ? t(key) : undefined
   }
 
-  private message(sound: TuiAttentionSoundName, notice: AttentionNotice, sessionID: string, directory?: string) {
+  // fork_change start
+  private message(sound: BaseTrigger, notice: AttentionNotice, sessionID: string, directory?: string) {
+    // fork_change end
     const show = t("kilocode:attention.show")
     // Same fields as the native toast; a workbench notification is plaintext,
     // so they are joined inline instead of on their own rows.
@@ -248,6 +402,8 @@ export class AttentionService implements vscode.Disposable {
     this.active.clear()
     this.goals.clear()
     this.errored.clear()
+    this.failed.clear() // fork_change
+    this.settlements.clear() // fork_change
     this.pending.clear()
     this.questions.clear()
     this.permissions.clear()

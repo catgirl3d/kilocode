@@ -14,6 +14,7 @@ import { Provider } from "@/provider/provider" // kilocode_change
 import { SessionDrain } from "@/kilocode/session/drain" // kilocode_change
 import { EventV2Bridge } from "@/event-v2-bridge" // kilocode_change
 import { KiloTask } from "../kilocode/tool/task" // kilocode_change
+import * as KiloTaskSettlement from "../kilocode/tool/task-settlement" // kilocode_change - [fork] publish Task job settlement once
 import { KiloTaskBackgroundProcess } from "../kilocode/tool/task-background-process" // kilocode_change
 import { KiloCostPropagation } from "../kilocode/session/cost-propagation" // kilocode_change
 import { KiloSessionProcessor } from "../kilocode/session/processor" // kilocode_change
@@ -419,6 +420,16 @@ export const TaskTool = Tool.define(
                   Effect.tap(() => settle),
                   Effect.flatMap((result) =>
                     Effect.gen(function* () {
+                      if (
+                        result.info &&
+                        (yield* KiloTask.claimSettlement(delivered, jobID, result.info.started_at, "event"))
+                      ) {
+                        yield* KiloTaskSettlement.publish({
+                          sessionID: nextSession.id,
+                          status: result.info.status,
+                          startedAt: result.info.started_at,
+                        })
+                      }
                       if (result.info && !(yield* KiloTask.claimSettlement(delivered, jobID, result.info.started_at)))
                         return
                       if (result.info && ops.snapshot)
@@ -564,7 +575,18 @@ export const TaskTool = Tool.define(
               background.wait({ id: nextSession.id }).pipe(Effect.map((waited) => waited.info)),
               background.waitForPromotion(nextSession.id),
             )
-            // kilocode_change start
+            // kilocode_change start - [fork] publish the final run, not a promoted/running snapshot
+            if (
+              result &&
+              result.metadata?.background !== true &&
+              (yield* KiloTask.claimSettlement(delivered, nextSession.id, result.started_at, "event"))
+            ) {
+              yield* KiloTaskSettlement.publish({
+                sessionID: nextSession.id,
+                status: result.status,
+                startedAt: result.started_at,
+              })
+            }
             if (result?.metadata?.background === true) {
               yield* notify(info.id)
               return backgroundResult()

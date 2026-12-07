@@ -37,6 +37,15 @@ import {
 } from "./kilo-provider/account-generation"
 import { type KiloConnectionService, ServerStartupError } from "./services/cli-backend"
 import { previewSound, testOSNotification } from "./services/attention"
+// fork_change start
+import {
+  pickSoundDirectory,
+  previewSoundFile,
+  readSoundSettings,
+  soundTrigger,
+  testSoundTrigger,
+} from "./kilo-provider/sound-settings"
+// fork_change end
 import type { EditorContext, IndexingStatus } from "./services/cli-backend/types"
 import { FileIgnoreController } from "./services/ignore/FileIgnoreController"
 import { notebookUri } from "./services/notebook/uri"
@@ -72,9 +81,7 @@ import { removeMcp } from "./kilo-provider/remove-config-item"
 import { MarketplaceService } from "./services/marketplace"
 import type { RemoteStatusService } from "./services/RemoteStatusService"
 import { resolveProjectDirectory } from "./project-directory"
-// fork_change start
-import { reconcileSessionStatus, seedSessionStatuses, seedSessionWakeups, clientSessionStatus } from "./session-status"
-// fork_change end
+import { reconcileSessionStatus, seedSessionStatuses, seedSessionWakeups, clientSessionStatus } from "./session-status" // fork_change
 import { normalizeEnhancePromptErrorMessage } from "./enhance-prompt-error"
 import { retry } from "./services/cli-backend/retry"
 import {
@@ -1213,9 +1220,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       localResourceRoots: [this.extensionUri],
     }
 
-    // fork_change start - show the build commit in the sidebar title ("Kilo Code: #abc1234")
-    if (commit) webviewView.title = `#${commit}`
-    // fork_change end
+    if (commit) webviewView.title = `#${commit}` // fork_change - show the build commit in the sidebar title ("Kilo Code: #abc1234")
 
     webviewView.webview.html = this._getHtmlForWebview(webviewView.webview, true)
     this.setupWebviewMessageHandler(webviewView.webview)
@@ -1223,9 +1228,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     this.setSidebarVisible(webviewView.visible)
     this.visibilityDisposable?.dispose()
     this.visibilityDisposable = webviewView.onDidChangeVisibility(() => {
-      // fork_change start - refresh shared session tags when the sidebar becomes visible
-      if (webviewView.visible) refreshSessionTags()
-      // fork_change end
+      if (webviewView.visible) refreshSessionTags() // fork_change - refresh shared session tags when the sidebar becomes visible
       this.setSidebarVisible(webviewView.visible)
       this.focusSession(webviewView.visible ? this.contextSessionID : undefined)
     })
@@ -1260,9 +1263,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     this.setupWebviewMessageHandler(panel.webview)
     this.viewStateDisposable?.dispose()
     this.viewStateDisposable = this.visibleTaskStreams.bindPanel(panel, () => {
-      // fork_change start - refresh shared session tags when an editor panel is visible
-      if (panel.visible) refreshSessionTags()
-      // fork_change end
+      if (panel.visible) refreshSessionTags() // fork_change - refresh shared session tags when an editor panel is visible
       this.setStatsVisible(panel.visible)
       this.setStreamVisibility(panel.active && panel.visible)
       if (this.opts.disableViewedRegistration) return
@@ -2328,10 +2329,17 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   }
 
   /** Notifications settings traffic, kept out of the main switch to bound its complexity. */
-  private handleNotificationSettingsMessage(message: { type: string; sound?: string }): boolean {
+  // fork_change start
+  private handleNotificationSettingsMessage(message: {
+    type: string
+    sound?: string
+    trigger?: string
+    value?: string
+  }): boolean {
+    // fork_change end
     switch (message.type) {
       case "requestNotificationSettings":
-        this.sendNotificationSettings()
+        void this.sendNotificationSettings() // fork_change
         break
       case "testNotification":
         previewSound(message.sound ?? "default")
@@ -2339,6 +2347,22 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       case "testOSNotification":
         void this.handleTestOSNotification()
         break
+      // fork_change start - custom sound map editing
+      case "pickSoundDirectory":
+        void pickSoundDirectory().then(
+          () => void this.sendNotificationSettings(),
+          (error) => console.warn("[Kilo New] could not pick a sound folder", error),
+        )
+        break
+      case "testSoundTrigger": {
+        const trigger = message.trigger ? soundTrigger(message.trigger) : undefined
+        if (trigger) void testSoundTrigger(trigger)
+        break
+      }
+      case "previewSoundFile":
+        if (message.value) void previewSoundFile(message.value)
+        break
+      // fork_change end
       default:
         return false
     }
@@ -2592,7 +2616,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         this.seedSessionStatusMap(),
       ])
       await this.refreshGitStatus(this.getWorkspaceDirectory())
-      this.sendNotificationSettings()
+      void this.sendNotificationSettings() // fork_change
       this.sendTimelineSetting()
       this.postMessage(buildThroughputSettingMessage())
       this.postMessage(buildAutoApprovalReasonSettingMessage())
@@ -3388,10 +3412,8 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           // Read the provider view for the same directory that keys the retained payload, so a
           // panel with an explicit project reads that project.
           const dir = this.settingsDirectory()
-          // fork_change start
           const { response, authMethods, authStates, storedKeys, organizationId, ready, unavailable } =
-            await this.connectionService.fetchProviders(dir, () => fetchProviderData(client, dir))
-          // fork_change end
+            await this.connectionService.fetchProviders(dir, () => fetchProviderData(client, dir)) // fork_change
           if (generation !== this.providersGeneration || client !== this.client) {
             if (!this.providersQueued) return
             generation = this.providersGeneration
@@ -4318,8 +4340,11 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   }
 
   /** Read attention settings from VS Code config and push to webview. */
-  private sendNotificationSettings(): void {
+  // fork_change start
+  private async sendNotificationSettings(): Promise<void> {
+    // fork_change end
     const attention = vscode.workspace.getConfiguration("kilo-code.new.attention")
+    const sound = await readSoundSettings() // fork_change
     this.postMessage({
       type: "notificationSettingsLoaded",
       settings: {
@@ -4327,6 +4352,13 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         attentionNotifications: attention.get<boolean>("notifications", false),
         attentionOSNotifications: attention.get<boolean>("OSNotifications", false),
         attentionSound: attention.get<string>("sound", "default"),
+        // fork_change start - custom sound map
+        attentionSoundDirectory: sound.directory,
+        attentionSoundMap: sound.map,
+        attentionSoundFiles: sound.files,
+        attentionSoundPack: sound.pack,
+        attentionSoundSources: attention.get<string[]>("soundSources", ["agent", "tasks", "terminal"]),
+        // fork_change end
         osNotificationsAvailable: ["win32", "darwin", "linux"].includes(process.platform),
       },
     })
@@ -4672,17 +4704,15 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           this.validConfigProject(project),
         )
       : undefined
-    // fork_change start - [fork] refresh after an expired binding
     if ((hasGlobal && !globalBinding) || (hasProject && !projectBinding)) {
       this.postMessage({
         type: "configUpdateFailed",
         message: "Settings changed or expired. Reload before saving.",
         ...(requestId !== undefined ? { requestId } : {}),
       })
-      void this.fetchAndSendConfig()
+      void this.fetchAndSendConfig() // fork_change - [fork] refresh after an expired binding
       return
     }
-    // fork_change end
 
     // fork_change start
     if (hasProject && this.projectDirectory === null) {
@@ -6573,7 +6603,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     // Re-send all settings to the webview so the UI reflects the reset
     await this.sendIndexingSettings()
     this.sendBrowserSettings()
-    this.sendNotificationSettings()
+    void this.sendNotificationSettings() // fork_change
     this.sendTimelineSetting()
     this.postMessage(buildThroughputSettingMessage())
     this.postMessage(buildAutoApprovalReasonSettingMessage())

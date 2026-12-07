@@ -1,0 +1,5 @@
+---
+"kilo-code": minor
+---
+
+Play custom sounds for task completion, builds, tests, typechecks, deploys, commits, pull request creation, background processes, automatic compaction, and subagent task completion or failure, with a per-event WAV map, an optional intro before each sound, a bundled voice pack for every trigger and intro slot, a play button on every file in the dropdown, and separate switches for agent, task, and terminal sources. Add your own command rules (`kilo-code.new.attention.commandRules`) with the same pattern syntax as permission rules.
