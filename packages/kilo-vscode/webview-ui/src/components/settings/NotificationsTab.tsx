@@ -1,5 +1,6 @@
 import { Component, createSignal, onCleanup, Show } from "solid-js"
 import { Button } from "@kilocode/kilo-ui/button"
+import { IconButton } from "@kilocode/kilo-ui/icon-button" // fork_change
 import { Switch } from "@kilocode/kilo-ui/switch"
 import { Select } from "@kilocode/kilo-ui/select"
 import { Card } from "@kilocode/kilo-ui/card"
@@ -7,6 +8,7 @@ import { useVSCode } from "../../context/vscode"
 import { useLanguage } from "../../context/language"
 import type { ExtensionMessage } from "../../types/messages"
 import SettingsRow from "./SettingsRow"
+import SoundMapSettings from "./SoundMapSettings" // fork_change
 
 interface SoundOption {
   value: string
@@ -90,7 +92,17 @@ const NotificationsTab: Component = () => {
           title={language.t("settings.notifications.sounds")}
           description={language.t("settings.notifications.sound.description")}
         >
-          <div style={{ display: "flex", gap: "8px", "align-items": "center", "flex-wrap": "wrap" }}>
+          {/* fork_change start - play control shared with the sound map */}
+          <div class="sound-row" style={{ display: "flex", gap: "8px", "align-items": "center" }}>
+            <IconButton
+              icon="play"
+              size="small"
+              variant="ghost"
+              aria-label={language.t("settings.notifications.testSound")}
+              data-slot="sound-test"
+              onClick={() => vscode.postMessage({ type: "testNotification", sound: sound() })}
+            />
+            {/* fork_change end */}
             <Select
               options={SOUND_OPTIONS}
               current={SOUND_OPTIONS.find((option) => option.value === sound())}
@@ -105,16 +117,12 @@ const NotificationsTab: Component = () => {
               size="small"
               triggerVariant="settings"
             />
-            <Button
-              variant="ghost"
-              size="small"
-              onClick={() => vscode.postMessage({ type: "testNotification", sound: sound() })}
-            >
-              {language.t("settings.notifications.testSound")}
-            </Button>
           </div>
         </SettingsRow>
       </Show>
+      {/* fork_change start - custom sound map */}
+      <SoundMapSettings />
+      {/* fork_change end */}
       <Show when={available()}>
         <SettingsRow
           title={language.t("settings.notifications.os.title")}

@@ -1,9 +1,11 @@
 import { afterEach, describe, expect } from "bun:test"
 import { SessionV1 } from "@opencode-ai/core/v1/session"
+import { Bus } from "@/bus"
+import { KiloSessionEvent } from "@/kilocode/session/event"
 import { Database } from "@opencode-ai/core/database/database"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
-import { Cause, Deferred, Effect, Exit, Fiber, Layer } from "effect" // kilocode_change - Cause for resume-hint coverage
+import { Cause, Deferred, Effect, Exit, Fiber, Layer, Option, Queue } from "effect" // kilocode_change - Cause for resume-hint coverage
 import { Agent } from "../../src/agent/agent"
 import { BackgroundJob } from "@/background/job"
 import { EventV2Bridge } from "@/event-v2-bridge"
@@ -66,6 +68,15 @@ const layer = (flags: Partial<RuntimeFlags.Info> = {}) =>
 const it = testEffect(layer())
 const background = it // kilocode_change - background subagents are enabled by default
 const disabled = testEffect(layer({ experimentalBackgroundSubagents: false })) // kilocode_change
+
+const settlements = Effect.gen(function* () {
+  const queue = yield* Queue.unbounded<{ sessionID: string; status: string; startedAt: number }>()
+  const off = Bus.subscribe(KiloSessionEvent.TaskSettled, (event) =>
+    Queue.offerUnsafe(queue, event.properties as { sessionID: string; status: string; startedAt: number }),
+  )
+  yield* Effect.addFinalizer(() => Effect.sync(off))
+  return queue
+})
 
 function defer<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void
@@ -269,6 +280,7 @@ describe("tool.task", () => {
       const child = yield* sessions.create({ parentID: chat.id, title: "Existing child" })
       const tool = yield* TaskTool
       const def = yield* tool.init()
+      const executed = yield* settlements
       let seen: SessionPrompt.PromptInput | undefined
       const promptOps = stubOps({ text: "resumed", onPrompt: (input) => (seen = input) })
 
@@ -298,6 +310,8 @@ describe("tool.task", () => {
       expect(result.output).toContain(`<task id="${child.id}" state="completed">`)
       expect(seen?.sessionID).toBe(child.id)
       expect(seen?.variant).toBe("xhigh")
+      const settled = yield* Queue.take(executed).pipe(Effect.timeout("2 seconds"))
+      expect(settled).toMatchObject({ sessionID: child.id, status: "completed" })
     }),
   )
 
@@ -1039,6 +1053,7 @@ describe("tool.task", () => {
       const { chat, assistant } = yield* seed()
       const tool = yield* TaskTool
       const def = yield* tool.init()
+      const executed = yield* settlements
       let seen: SessionPrompt.PromptInput | undefined
       const promptOps = stubOps({ text: "created", onPrompt: (input) => (seen = input) })
 
@@ -1067,6 +1082,8 @@ describe("tool.task", () => {
       expect(result.metadata.sessionId).not.toBe("ses_missing")
       expect(result.output).toContain(`<task id="${result.metadata.sessionId}" state="completed">`)
       expect(seen?.sessionID).toBe(result.metadata.sessionId)
+      const settled = yield* Queue.take(executed).pipe(Effect.timeout("2 seconds"))
+      expect(settled).toMatchObject({ sessionID: result.metadata.sessionId, status: "completed" })
     }),
   )
 
@@ -1578,6 +1595,7 @@ describe("tool.task", () => {
       const { chat, assistant } = yield* seed()
       const tool = yield* TaskTool
       const def = yield* tool.init()
+      const executed = yield* settlements
       const ready = yield* Deferred.make<void>()
       const done = yield* Deferred.make<void>()
       const injected = yield* Deferred.make<SessionPrompt.PromptInput>()
@@ -1635,6 +1653,69 @@ describe("tool.task", () => {
       expect((yield* jobs.wait({ id: result.metadata.sessionId })).info?.output).toBe("background done")
       expect((yield* Deferred.await(injected)).parts[0]?.type).toBe("text")
       expect(runs).toBe(1)
+      const settled = yield* Queue.take(executed).pipe(Effect.timeout("2 seconds"))
+      expect(settled).toMatchObject({ sessionID: result.metadata.sessionId, status: "completed" })
+    }),
+  )
+
+  it.instance("publishes one settlement when a foreground task is extended", () =>
+    Effect.gen(function* () {
+      const jobs = yield* BackgroundJob.Service
+      const { chat, assistant } = yield* seed()
+      const tool = yield* TaskTool
+      const def = yield* tool.init()
+      const executed = yield* settlements
+      const ready = yield* Deferred.make<void>()
+      const done = yield* Deferred.make<void>()
+      const injected = yield* Deferred.make<SessionPrompt.PromptInput>()
+      const promptOps: TaskPromptOps = {
+        cancel: () => Effect.void,
+        resolvePromptParts: (template) => Effect.succeed([{ type: "text" as const, text: template }]),
+        prompt: (input) => {
+          if (input.sessionID === chat.id) {
+            return Deferred.succeed(injected, input).pipe(Effect.as(reply(input, "injected")))
+          }
+          return Effect.gen(function* () {
+            yield* Deferred.succeed(ready, undefined)
+            yield* Deferred.await(done)
+            return reply(input, "extended done")
+          })
+        },
+      }
+      const context = {
+        sessionID: chat.id,
+        messageID: assistant.id,
+        agent: "build",
+        abort: new AbortController().signal,
+        extra: { promptOps },
+        messages: [],
+        metadata: () => Effect.void,
+        ask: () => Effect.void,
+      }
+
+      const fiber = yield* def
+        .execute({ description: "inspect bug", prompt: "first", subagent_type: "general" }, context)
+        .pipe(Effect.forkChild)
+      yield* Deferred.await(ready)
+      const job = (yield* jobs.list())[0]
+      if (!job) throw new Error("task job not found")
+
+      const extended = yield* def.execute(
+        { description: "extend", prompt: "second", subagent_type: "general", task_id: job.id },
+        context,
+      )
+      expect(extended.metadata.sessionId).toBe(job.id)
+      expect(extended.output).toContain("Background task updated")
+
+      yield* Deferred.succeed(done, undefined)
+      const result = yield* Fiber.join(fiber)
+      expect(result.output).toContain('state="completed"')
+      expect((yield* jobs.wait({ id: job.id, timeout: 5_000 })).info?.status).toBe("completed")
+
+      const event = yield* Queue.take(executed).pipe(Effect.timeout("2 seconds"))
+      expect(event).toMatchObject({ sessionID: job.id, status: "completed" })
+      expect((yield* Deferred.await(injected)).sessionID).toBe(chat.id)
+      expect(Option.isNone(yield* Queue.take(executed).pipe(Effect.timeoutOption("100 millis")))).toBe(true)
     }),
   )
 
@@ -1888,6 +1969,7 @@ describe("tool.task", () => {
       const { chat, assistant } = yield* seed()
       const tool = yield* TaskTool
       const def = yield* tool.init()
+      const executed = yield* settlements
       const first = defer<void>()
       const second = defer<void>()
       let childPrompts = 0
@@ -1946,6 +2028,8 @@ describe("tool.task", () => {
       // Both the initial run and the extended run propagate their 0.2 delta; a missing bracket on the
       // extend path would leave the parent at 0.2.
       expect(parent.info.role === "assistant" ? parent.info.cost : 0).toBeCloseTo(0.4, 6)
+      const settled = yield* Queue.take(executed).pipe(Effect.timeout("2 seconds"))
+      expect(settled).toMatchObject({ sessionID: started.metadata.sessionId, status: "completed" })
     }),
   )
   // kilocode_change end
@@ -1956,6 +2040,7 @@ describe("tool.task", () => {
       const { chat, assistant } = yield* seed()
       const tool = yield* TaskTool
       const def = yield* tool.init()
+      const executed = yield* settlements
 
       const result = yield* def.execute(
         {
@@ -1980,6 +2065,8 @@ describe("tool.task", () => {
       expect(waited.timedOut).toBe(false)
       expect(waited.info?.status).toBe("completed")
       expect(waited.info?.output).toBe("background done")
+      const settled = yield* Queue.take(executed).pipe(Effect.timeout("2 seconds"))
+      expect(settled).toMatchObject({ sessionID: result.metadata.sessionId, status: "completed" })
     }),
   )
 
