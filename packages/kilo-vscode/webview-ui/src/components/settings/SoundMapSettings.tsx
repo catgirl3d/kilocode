@@ -10,6 +10,7 @@ import type { ExtensionMessage } from "../../types/messages"
 import { useLanguage } from "../../context/language"
 import { useVSCode } from "../../context/vscode"
 import SettingsRow from "./SettingsRow"
+import CommandRulesList from "./CommandRulesList"
 
 const TRIGGER_LABELS: Record<SoundTrigger, string> = {
   done: "settings.notifications.sounds.trigger.done",
@@ -95,6 +96,7 @@ const SoundMapSettings: Component = () => {
   const [files, setFiles] = createSignal<string[]>([])
   const [pack, setPack] = createSignal<Record<string, string[]>>({})
   const [sources, setSources] = createSignal<SoundSource[]>(ORDER)
+  const [rules, setRules] = createSignal<Record<string, string>>({})
 
   const unsubscribe = vscode.onMessage((message: ExtensionMessage) => {
     if (message.type !== "notificationSettingsLoaded") return
@@ -103,6 +105,7 @@ const SoundMapSettings: Component = () => {
     setFiles(message.settings.attentionSoundFiles)
     setPack(message.settings.attentionSoundPack)
     setSources(ORDER.filter((source) => message.settings.attentionSoundSources.includes(source)))
+    setRules(message.settings.attentionCommandRules ?? {})
   })
 
   onCleanup(unsubscribe)
@@ -157,6 +160,15 @@ const SoundMapSettings: Component = () => {
     const next = ORDER.filter((value) => selected.includes(value))
     setSources(next)
     vscode.postMessage({ type: "updateSetting", key: "attention.soundSources", value: next })
+  }
+
+  const save = (next: Record<string, string>) => {
+    setRules(next)
+    vscode.postMessage({
+      type: "updateSetting",
+      key: "attention.commandRules",
+      value: Object.keys(next).length ? next : null,
+    })
   }
 
   return (
@@ -218,6 +230,23 @@ const SoundMapSettings: Component = () => {
           </For>
         </div>
       </SettingsRow>
+      <div
+        style={{
+          "font-size": "var(--kilo-font-size-12)",
+          "font-weight": "600",
+          "text-transform": "uppercase",
+          color: "var(--vscode-descriptionForeground)",
+          margin: "16px 0 8px",
+        }}
+      >
+        {language.t("settings.notifications.sounds.rules.title")}
+      </div>
+      <CommandRulesList
+        rules={rules()}
+        description={language.t("settings.notifications.sounds.rules.description")}
+        placeholder={language.t("settings.notifications.sounds.rules.placeholder")}
+        onChange={save}
+      />
       <For each={GROUPS}>
         {(group) => (
           <>

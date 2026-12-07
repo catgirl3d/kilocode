@@ -1078,6 +1078,7 @@ export interface NotificationSettingsLoadedMessage {
     attentionSoundFiles: string[]
     attentionSoundPack: Record<string, string[]>
     attentionSoundSources: string[]
+    attentionCommandRules: Record<string, string>
     // fork_change end
     osNotificationsAvailable: boolean
   }

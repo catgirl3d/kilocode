@@ -667,17 +667,25 @@
 }
 
 /* The play test button shares the row with the select, so the input column grows to fit both. */
-[data-slot="settings-row-input"]:has(> .sound-row) {
+[data-slot="settings-row-input"]:has(> .sound-row, > .command-rule-row) {
   width: 190px;
   max-width: min(190px, 100%);
 }
 
-.sound-row [data-slot="select-select-trigger"] {
+.sound-row [data-slot="select-select-trigger"],
+.command-rule-row [data-slot="select-select-trigger"] {
   min-width: 0;
 }
 
-.sound-row > [data-component="select"] {
+.sound-row > [data-component="select"],
+.command-rule-row > [data-component="select"] {
   flex: 1 1 0;
+}
+
+/* Command rule patterns read as code and may be one long token. */
+[data-slot="command-rule"] [data-slot="settings-row-label-title"] {
+  font-family: var(--vscode-editor-font-family, monospace);
+  overflow-wrap: anywhere;
 }
 
 /* Shown before the play button when the mapped file is not in the folder. The column grows by the

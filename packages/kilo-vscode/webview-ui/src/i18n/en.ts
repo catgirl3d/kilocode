@@ -1114,6 +1114,10 @@ export const dict = {
   "settings.notifications.sounds.sources": "Command sounds from",
   "settings.notifications.sounds.sources.description":
     "Sources for build, test, typecheck, deploy, commit, and pull request sounds.",
+  "settings.notifications.sounds.rules.title": "Command rules",
+  "settings.notifications.sounds.rules.description":
+    "Your own rules for which commands play build, test, typecheck, deploy, commit, and pull request sounds. Patterns use the permission rule syntax, and later rules win over earlier ones and the built-in table. setup marks a preparation step such as cd, none keeps a command silent. Workspace rules in .vscode/settings.json apply after these.",
+  "settings.notifications.sounds.rules.placeholder": "just test *",
   "settings.notifications.sounds.source.agent": "Agent",
   "settings.notifications.sounds.source.tasks": "Tasks",
   "settings.notifications.sounds.source.terminal": "Terminal",

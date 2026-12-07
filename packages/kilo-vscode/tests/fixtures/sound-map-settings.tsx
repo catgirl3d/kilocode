@@ -29,6 +29,7 @@ Object.assign(globalThis, {
   ResizeObserver: window.ResizeObserver,
   CustomEvent: window.CustomEvent,
   Event: window.Event,
+  InputEvent: window.InputEvent,
   KeyboardEvent: window.KeyboardEvent,
   MouseEvent: window.MouseEvent,
   PointerEvent: window.PointerEvent,
@@ -100,6 +101,7 @@ post({
       intro: ["voice_pack/intro/I01_double_beep_high.wav"],
     },
     attentionSoundSources: ["agent", "tasks", "terminal"],
+    attentionCommandRules: { "just test *": "test" },
     osNotificationsAvailable: true,
   },
 })
@@ -109,7 +111,7 @@ const warnings = [...root.querySelectorAll('[data-slot="sound-missing"]')]
 assert.equal(warnings.length, 1, "only the missing file shows a warning")
 assert.equal(warnings[0]?.getAttribute("title"), "file missing", "the warning names the problem")
 
-const triggers = [...root.querySelectorAll<HTMLElement>('[data-slot="select-select-trigger"]')]
+const triggers = [...root.querySelectorAll<HTMLElement>('.sound-row [data-slot="select-select-trigger"]')]
 const labels = triggers.map((node) =>
   node.querySelector('[data-slot="select-select-trigger-value"]')?.textContent?.trim(),
 )
@@ -141,6 +143,58 @@ assert(
   "intro test sends its trigger",
 )
 
+const ruleRows = [...root.querySelectorAll<HTMLElement>('[data-slot="command-rule"]')]
+assert.equal(ruleRows.length, 1, "renders one user command rule")
+assert(ruleRows[0]?.textContent?.includes("just test *"), "the user command rule shows its pattern")
+const ruleAction = ruleRows[0]?.querySelector('[data-slot="select-select-trigger-value"]')?.textContent?.trim()
+assert.equal(ruleAction, "test", "the user command rule shows its action")
+
+const ruleUpdate = () =>
+  outbound
+    .filter(
+      (message): message is { type: "updateSetting"; key: string; value: unknown } =>
+        typeof message === "object" &&
+        message !== null &&
+        "type" in message &&
+        (message as { type?: string }).type === "updateSetting" &&
+        (message as { key?: string }).key === "attention.commandRules" &&
+        "value" in message,
+    )
+    .at(-1)?.value
+
+const ruleInput = root.querySelector<HTMLInputElement>('input[placeholder="just test *"]')
+assert.ok(ruleInput, "renders the command rule pattern input")
+ruleInput.value = "npm run lint *"
+ruleInput.dispatchEvent(new InputEvent("input", { bubbles: true, data: "npm run lint *", inputType: "insertText" }))
+await settle()
+
+const addRule = root.querySelector<HTMLButtonElement>('[data-slot="command-rule-add"]')
+assert.ok(addRule, "renders the command rule add button")
+addRule.click()
+await settle()
+assert.deepEqual(
+  ruleUpdate(),
+  { "just test *": "test", "npm run lint *": "build" },
+  "adding a command rule stores the default action",
+)
+
+const userRow = [...root.querySelectorAll<HTMLElement>('[data-slot="command-rule"]')].find((node) =>
+  node.textContent?.includes("just test *"),
+)
+const removeUser = userRow?.querySelector<HTMLButtonElement>('[data-slot="command-rule-remove"]')
+assert.ok(removeUser, "the user rule has a remove button")
+removeUser.click()
+await settle()
+assert.deepEqual(ruleUpdate(), { "npm run lint *": "build" }, "removing a command rule keeps the rest")
+
+const lastRow = [...root.querySelectorAll<HTMLElement>('[data-slot="command-rule"]')][0]
+const removeLast = lastRow?.querySelector<HTMLButtonElement>('[data-slot="command-rule-remove"]')
+assert.ok(removeLast, "the remaining rule has a remove button")
+removeLast.click()
+await settle()
+assert.equal(ruleUpdate(), null, "removing the last command rule clears the setting")
+assert.equal(root.querySelectorAll('[data-slot="command-rule"]').length, 0, "the last command rule row is gone")
+
 const clear = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
   (button) => button.textContent?.trim() === "Clear",
 )
@@ -148,7 +202,7 @@ assert(clear, "renders the clear button")
 clear.click()
 await settle()
 
-const afterClearTriggers = [...root.querySelectorAll<HTMLElement>('[data-slot="select-select-trigger"]')]
+const afterClearTriggers = [...root.querySelectorAll<HTMLElement>('.sound-row [data-slot="select-select-trigger"]')]
 const afterClearLabels = afterClearTriggers.map((node) =>
   node.querySelector('[data-slot="select-select-trigger-value"]')?.textContent?.trim(),
 )

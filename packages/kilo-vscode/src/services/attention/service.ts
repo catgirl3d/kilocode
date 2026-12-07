@@ -104,6 +104,12 @@ export function commandRules(): CommandRule[] {
   const inspect = config.inspect<unknown>("commandRules")
   return [...defaults, ...entries(inspect?.globalValue), ...entries(inspect?.workspaceValue)]
 }
+
+/** The user layer only, as the settings editor stores it. */
+export function userRules(): Record<string, RuleAction> {
+  const inspect = vscode.workspace.getConfiguration("kilo-code.new.attention").inspect<unknown>("commandRules")
+  return Object.fromEntries(entries(inspect?.globalValue).map((rule) => [rule.pattern, rule.action]))
+}
 // fork_change end
 
 export class AttentionService implements vscode.Disposable {

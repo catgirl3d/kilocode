@@ -45,6 +45,7 @@ import {
   soundTrigger,
   testSoundTrigger,
 } from "./kilo-provider/sound-settings"
+import { userRules } from "./services/attention/service"
 // fork_change end
 import type { EditorContext, IndexingStatus } from "./services/cli-backend/types"
 import { FileIgnoreController } from "./services/ignore/FileIgnoreController"
@@ -4358,6 +4359,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         attentionSoundFiles: sound.files,
         attentionSoundPack: sound.pack,
         attentionSoundSources: attention.get<string[]>("soundSources", ["agent", "tasks", "terminal"]),
+        attentionCommandRules: userRules(),
         // fork_change end
         osNotificationsAvailable: ["win32", "darwin", "linux"].includes(process.platform),
       },
