@@ -639,18 +639,30 @@ export namespace KiloTask {
   // fork_change start - [fork] claim each background settlement once per instance
   export const makeSettlementState = InstanceState.make(() => Effect.succeed(new Set<string>()))
 
+  export type SettlementClaim = "delivery" | "event"
+
+  const SETTLEMENT_LIMIT = 2_048
+
   export const claimSettlement = (
     delivered: InstanceState.InstanceState<Set<string>>,
     jobID: string,
     startedAt: number,
+    kind: SettlementClaim = "delivery",
   ) =>
     InstanceState.useEffect(delivered, (set) =>
       Effect.sync(() => {
         // A resumed task reuses the child session id, so the run start time keeps
         // each settlement claimable once while still deduplicating its waiters.
-        const key = `${jobID}:${startedAt}`
+        // Delivery and the side-channel event are independent claims: the foreground
+        // waiter may publish the event without consuming the injector's delivery slot.
+        const key = `${kind}:${jobID}:${startedAt}`
         if (set.has(key)) return false
         set.add(key)
+        while (set.size > SETTLEMENT_LIMIT) {
+          const oldest = set.values().next().value
+          if (oldest === undefined) break
+          set.delete(oldest)
+        }
         return true
       }),
     )
