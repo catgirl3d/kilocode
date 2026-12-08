@@ -6,6 +6,7 @@ import fs from "node:fs" // kilocode_change
 import { SessionV1 } from "@opencode-ai/core/v1/session"
 import os from "os"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt" // kilocode_change
+import { KiloPromptCacheV1 } from "@/kilocode/session/prompt-cache-v1" // kilocode_change - [fork] prompt-cache layout
 import { KiloAttachment } from "@/kilocode/session/attachment" // kilocode_change
 import { unavailable } from "@/kilocode/provider/catalog-recovery" // kilocode_change
 import { BoardContext } from "@/kilocode/board/context" // kilocode_change
@@ -2026,11 +2027,13 @@ export const layer = Layer.effect(
           // kilocode_change start - persistently prune stale tool outputs when payload is already large
           const [skills, env, mem, instructions, mcpInstructions] = yield* Effect.all([
             sys.skills(agent),
-            sys.environment(model, lastUser.editorContext), // kilocode_change
+            // [fork] stable env shell across synthetic prompts
+            sys.environment(model, KiloPromptCacheV1.envContext({ sessionID, msgs, editor: lastUser.editorContext })),
             KiloSessionPrompt.memoryInject({ ctx, sessionID, record: step === 1, cache: memoryCache }), // kilocode_change
             instruction.system().pipe(Effect.orDie),
             sys.mcp(agent, session.permission, stepNetworkRestricted),
           ])
+          KiloPromptCacheV1.injectMemory({ msgs, blocks: mem }) // [fork] memory in first user message
           let modelMsgs = yield* MessageV2.toModelMessagesEffect(msgs, model).pipe(
             Effect.provideService(Database.Service, database),
           )
@@ -2052,7 +2055,6 @@ export const layer = Layer.effect(
           // kilocode_change end
           const system = [
             ...env,
-            ...mem, // kilocode_change
             ...(tools.board_read && notify ? [BoardContext.instructions] : []), // kilocode_change
             ...instructions,
             ...(mcpInstructions ? [mcpInstructions] : []),
