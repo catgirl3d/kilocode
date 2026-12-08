@@ -257,3 +257,15 @@ Regenerate the SDK and OpenAPI spec so `/doc` and typed clients stay in sync:
 ```
 
 See `AGENTS.md` for the full rationale.
+
+## 11. Prompt cache bench
+
+Run this before and after changing anything that shapes the model request: system prompt pieces, tool definitions, memory or editor-context injection, synthetic prompts. The offline mode is hermetic: it starts its own capture endpoint and local backend with a temporary home, seeds a synthetic project and memory, and writes sanitized request bodies plus an analysis under `.kilo-dev/prompt-cache-bench/<label>/`. It exits `1` when a request in the same session does not start with the previous request, or when a new session after a memory change does not keep the system text and tools.
+
+| Command | Purpose |
+|---|---|
+| `bun run script/kilocode/prompt-cache-bench.ts run --label base` | Offline prefix check: three turns (A), a new session after a memory change (B), a background task with its completion notice (C). |
+| `bun run script/kilocode/prompt-cache-bench.ts compare --base base --head head` | Compare two runs: per-pair prefix reuse, system text and tools hashes. |
+| `bun run script/kilocode/prompt-cache-bench.ts run --label real --real <provider>/<model>` | Optional provider-reported cache usage per step. Uses your normal account and costs about eight requests of ~50k tokens. |
+
+The CLI test `packages/opencode/test/kilocode/session/prompt-prefix-invariant.test.ts` guards the same rule for more flows (questions, wakeups, stored follow-ups, subagents, compaction) in every test run.
