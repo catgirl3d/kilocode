@@ -15,6 +15,7 @@ import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { showToast } from "@kilocode/kilo-ui/toast"
 import { DropdownMenu } from "@kilocode/kilo-ui/dropdown-menu"
 import { TaskHeader } from "./TaskHeader"
+import { OverflowItems, type OverflowItem } from "./PromptOverflow" // fork_change
 import { MessageList } from "./MessageList"
 import { PromptInput } from "./PromptInput"
 import type { ManagerContext } from "../../utils/shortcut-hint"
@@ -119,7 +120,6 @@ export const ChatView: Component<ChatViewProps> = (props) => {
   const [transferring, setTransferring] = createSignal(false)
   const [transferDetail, setTransferDetail] = createSignal("")
   const [repoBranch, setRepoBranch] = createSignal<string>()
-  let worktreeRef: HTMLDivElement | undefined
   let scroll: (() => void) | undefined
   const setScroll = (handler: (() => void) | undefined) => {
     scroll = handler
@@ -221,20 +221,10 @@ export const ChatView: Component<ChatViewProps> = (props) => {
     session.respondToPermission(permissionID, response, approvedAlways, deniedAlways, removedAlways, feedback)
   }
 
-  const startSession = () => window.dispatchEvent(new CustomEvent("newTaskRequest"))
-
-  const fork = () => {
-    const sid = id()
-    if (!sid) return
-    props.onForkSession?.(sid)
-  }
-
   const startWorktree = () => vscode.postMessage({ type: "agentManager.createWorktree" })
 
   const startWorktreeFromBranch = () =>
     vscode.postMessage({ type: "agentManager.createWorktree", baseBranch: repoBranch()! })
-
-  const openAgentManager = () => vscode.postMessage({ type: "openAgentManager" })
 
   const openChanges = () => vscode.postMessage({ type: "openChanges" })
 
@@ -246,10 +236,6 @@ export const ChatView: Component<ChatViewProps> = (props) => {
     setTransferDetail(language.t("sidebar.session.progress.capturing"))
     vscode.postMessage({ type: "continueInWorktree", sessionId: sid })
   }
-
-  const worktreeTooltip = language.t("sidebar.session.newWorktree.tooltip")
-
-  const advancedTooltip = language.t("sidebar.session.configureWorktree.tooltip")
 
   const moveTooltip = () => {
     const stats = session.worktreeStats()
@@ -279,135 +265,113 @@ export const ChatView: Component<ChatViewProps> = (props) => {
     vscode.postMessage({ type: "agentManager.requestRepoInfo" })
   })
 
-  const canStartSession = (hasChat: boolean) => hasChat
-
-  // Deliberately status-independent so the row keeps one stable layout across
-  // turns. The dock hides it and makes it non-interactive while a turn runs.
-  const canFork = (hasChat: boolean) => hasChat && !isSidebar() && !!props.onForkSession
-
   const canStartWorktree = () => isSidebar() && server.gitInstalled()
 
   const canMoveToWorktree = (hasChat: boolean) => hasChat && canContinueInWorktree() && server.gitInstalled()
 
-  const hasActions = (hasChat: boolean) =>
-    canStartSession(hasChat) || canFork(hasChat) || canStartWorktree() || canMoveToWorktree(hasChat)
+  // fork_change start - one dock menu holds every worktree action
+  const worktreeItems = createMemo<OverflowItem[]>(() => [
+    ...(canStartWorktree()
+      ? [
+          {
+            key: "newWorktree",
+            icon: "plus",
+            label: language.t("sidebar.session.newWorktree"),
+            description: language.t("sidebar.session.newWorktree.tooltip"),
+            run: startWorktree,
+          } satisfies OverflowItem,
+          {
+            key: "newWorktreeFrom",
+            icon: "branch",
+            label: `${language.t("sidebar.session.newWorktree.from")} ${repoBranch() ?? language.t("sidebar.session.currentBranch")}`,
+            disabled: !repoBranch(),
+            run: startWorktreeFromBranch,
+          } satisfies OverflowItem,
+          {
+            key: "configureWorktree",
+            icon: "settings-gear",
+            label: language.t("agentManager.dialog.configureWorktree"),
+            description: language.t("sidebar.session.configureWorktree.tooltip"),
+            run: showAdvancedWorktree,
+          } satisfies OverflowItem,
+        ]
+      : []),
+    ...(canMoveToWorktree(hasMessages())
+      ? [
+          {
+            key: "moveWorktree",
+            icon: "arrow-right",
+            label: language.t("sidebar.session.moveToWorktree"),
+            description: moveTooltip(),
+            disabled: transferring(),
+            busy: transferring(),
+            run: moveToWorktree,
+          } satisfies OverflowItem,
+        ]
+      : []),
+  ])
+
+  // A chat keeps the row even when it holds nothing, so the dock does not collapse when a turn ends.
+  const hasActions = (hasChat: boolean) => hasChat || canStartWorktree() || transferring()
+  // fork_change end
 
   const renderActions = (hasChat: boolean, control: () => JSX.Element, agents: JSX.Element, todos: JSX.Element) => (
     <Show when={hasActions(hasChat) || !!goal()}>
       <div class="new-task-button-wrapper" classList={{ "new-task-button-wrapper--empty": !hasChat }}>
         <div class="session-actions-row">
           {agents}
-          <Show when={canStartSession(hasChat)}>
-            <Tooltip value={language.t("sidebar.session.newSession.tooltip")} placement="top">
-              <Button
-                variant="secondary"
-                size="small"
-                class="session-new-button"
-                onClick={startSession}
-                aria-label={language.t("sidebar.session.newSession")}
-              >
-                {language.t("sidebar.session.newSession")}
-              </Button>
-            </Tooltip>
+          {/* fork_change start - one dock menu holds every worktree action */}
+          <Show when={worktreeItems().length > 0}>
+            <DropdownMenu gutter={4} placement="top-start">
+              <Tooltip value={language.t("session.tab.worktree")} placement="top">
+                <DropdownMenu.Trigger
+                  as={Button}
+                  variant="ghost"
+                  size="small"
+                  class="session-worktree-menu"
+                  aria-label={language.t("session.tab.worktree")}
+                >
+                  <Icon name="branch" size="small" />
+                  <Icon name="chevron-down" size="small" />
+                </DropdownMenu.Trigger>
+              </Tooltip>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content class="prompt-more-menu">
+                  <OverflowItems items={worktreeItems()} />
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu>
           </Show>
-          <Show when={canFork(hasChat)}>
-            <Tooltip value={language.t("agentManager.tab.forkSession")} placement="top">
+          {/* fork_change end */}
+          {/* fork_change start - keep transfer progress in the action row */}
+          <Show when={transferring()}>
+            <div class="session-move-progress" role="status">
+              <Spinner class="chat-spinner-small" />
+              <span class="session-move-label">{transferDetail()}</span>
+            </div>
+          </Show>
+          {/* fork_change end */}
+          <Show when={canMoveToWorktree(hasChat)}>
+            <Tooltip value={changesTooltip()} placement="top" class="session-move-changes-trigger">
               <Button
                 variant="ghost"
                 size="small"
-                onClick={fork}
-                aria-label={language.t("agentManager.tab.forkSession")}
+                class="session-move-changes"
+                classList={{
+                  "session-move-changes--empty": !session.worktreeStats()?.files,
+                  "session-move-changes--has-changes": !!session.worktreeStats()?.files,
+                }}
+                onClick={openChanges}
+                aria-label={language.t("command.session.show.changes")}
               >
-                <Icon name="fork" size="small" />
-                {language.t("agentManager.tab.forkSession")}
+                <Icon name="layers" size="small" />
+                <Show when={session.worktreeStats()?.files}>
+                  <span class="session-diff-add">+{session.worktreeStats()!.additions}</span>
+                  <span class="session-diff-del">-{session.worktreeStats()!.deletions}</span>
+                  <span class="session-move-dot" aria-hidden="true" />
+                </Show>
               </Button>
             </Tooltip>
-          </Show>
-          <Show when={canStartWorktree()}>
-            <div class="session-worktree-split" ref={worktreeRef}>
-              <Tooltip value={worktreeTooltip} placement="top">
-                <Button
-                  variant="secondary"
-                  size="small"
-                  class="session-worktree-main"
-                  onClick={startWorktree}
-                  aria-label={language.t("sidebar.session.newWorktree")}
-                >
-                  {language.t("sidebar.session.newWorktree")}
-                </Button>
-              </Tooltip>
-              <DropdownMenu gutter={4} placement="top-start" getAnchorRect={() => worktreeRef?.getBoundingClientRect()}>
-                <Tooltip value={advancedTooltip} placement="top">
-                  <DropdownMenu.Trigger
-                    class="session-worktree-split-arrow"
-                    aria-label={language.t("agentManager.worktree.advancedOptions")}
-                  >
-                    <Icon name="chevron-down" size="small" />
-                  </DropdownMenu.Trigger>
-                </Tooltip>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content class="session-worktree-split-menu">
-                    <DropdownMenu.Item disabled={!repoBranch()} onSelect={startWorktreeFromBranch}>
-                      <span class="session-worktree-menu-gap" aria-hidden="true" />
-                      <DropdownMenu.ItemLabel class="session-worktree-menu-label">
-                        <span>{language.t("sidebar.session.newWorktree.from")}</span>
-                        <span class="session-worktree-menu-branch">
-                          <Icon name="branch" size="small" />
-                          <strong>{repoBranch() ?? language.t("sidebar.session.currentBranch")}</strong>
-                        </span>
-                      </DropdownMenu.ItemLabel>
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item onSelect={showAdvancedWorktree}>
-                      <Icon name="settings-gear" size="small" />
-                      <DropdownMenu.ItemLabel>
-                        {language.t("agentManager.dialog.configureWorktree")}
-                      </DropdownMenu.ItemLabel>
-                    </DropdownMenu.Item>
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu>
-            </div>
-          </Show>
-          <Show when={canMoveToWorktree(hasChat)}>
-            <>
-              <Tooltip value={moveTooltip()} placement="top">
-                <Button
-                  variant="ghost"
-                  size="small"
-                  class="session-move-action"
-                  aria-disabled={transferring()}
-                  onClick={moveToWorktree}
-                  aria-label={language.t("sidebar.session.moveToWorktree")}
-                >
-                  <Show when={transferring()} fallback={<Icon name="branch" size="small" />}>
-                    <Spinner class="chat-spinner-small" />
-                  </Show>
-                  <span class="session-move-label">
-                    {transferring() ? transferDetail() : language.t("sidebar.session.moveToWorktree")}
-                  </span>
-                </Button>
-              </Tooltip>
-              <Tooltip value={changesTooltip()} placement="top" class="session-move-changes-trigger">
-                <Button
-                  variant="ghost"
-                  size="small"
-                  class="session-move-changes"
-                  classList={{
-                    "session-move-changes--empty": !session.worktreeStats()?.files,
-                    "session-move-changes--has-changes": !!session.worktreeStats()?.files,
-                  }}
-                  onClick={openChanges}
-                  aria-label={language.t("command.session.show.changes")}
-                >
-                  <Icon name="layers" size="small" />
-                  <Show when={session.worktreeStats()?.files}>
-                    <span class="session-diff-add">+{session.worktreeStats()!.additions}</span>
-                    <span class="session-diff-del">-{session.worktreeStats()!.deletions}</span>
-                    <span class="session-move-dot" aria-hidden="true" />
-                  </Show>
-                </Button>
-              </Tooltip>
-            </>
           </Show>
           {todos}
           {control()}
