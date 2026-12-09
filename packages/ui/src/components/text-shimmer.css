@@ -62,14 +62,22 @@
    by the spread on each side, and its ::after bright copy is padded by the same
    amount, so both percentages refer to the same width and the copy stays on the
    glyphs. Labels stay structured after their first activation, so the window
-   exists only while active and an idle label adds no clip, mask or transform. */
+   exists only while active and an idle label adds no clip, mask or transform.
+
+   Both copies must also land on the same pixels. A layer with an animated
+   transform is placed on whole device pixels, while the dim text keeps its
+   fractional x. Wherever a label sat between pixels (the centered dock moves it
+   whenever its width changes), the bright copy landed a pixel off the glyphs and
+   the label looked bold and jittery. So the window sticks out by whole pixels,
+   and an active char is a layer of its own: both copies snap from one origin. */
 [data-component="text-shimmer"] [data-slot="text-shimmer-window"] {
   display: none;
+  --text-shimmer-inset: round(var(--text-shimmer-spread), 1px);
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(-1 * var(--text-shimmer-spread));
-  right: calc(-1 * var(--text-shimmer-spread));
+  left: calc(-1 * var(--text-shimmer-inset));
+  right: calc(-1 * var(--text-shimmer-inset));
   overflow: hidden;
   pointer-events: none;
   user-select: none;
@@ -91,7 +99,7 @@
 [data-component="text-shimmer"] [data-slot="text-shimmer-window"]::after {
   content: attr(data-text);
   display: block;
-  padding-inline: var(--text-shimmer-spread);
+  padding-inline: var(--text-shimmer-inset);
   white-space: pre;
   color: var(--text-shimmer-peak-color);
   font: inherit;
@@ -107,6 +115,10 @@
 [data-component="text-shimmer"][data-active="true"] [data-slot="text-shimmer-char-shimmer"] {
   position: relative;
   overflow-x: clip;
+}
+
+[data-component="text-shimmer"][data-active="true"] [data-slot="text-shimmer-char"] {
+  will-change: transform;
 }
 
 [data-component="text-shimmer"][data-active="true"] [data-slot="text-shimmer-window"] {
@@ -162,6 +174,10 @@
 
   [data-component="text-shimmer"][data-active="true"] [data-slot="text-shimmer-window"] {
     display: none;
+  }
+
+  [data-component="text-shimmer"][data-active="true"] [data-slot="text-shimmer-char"] {
+    will-change: auto;
   }
   /* kilocode_change end */
 
