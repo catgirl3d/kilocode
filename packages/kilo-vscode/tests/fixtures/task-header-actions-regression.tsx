@@ -71,17 +71,20 @@ const { TranscriptSearchProvider } = await import("../../webview-ui/src/context/
 const { DialogProvider } = await import("@kilocode/kilo-ui/context/dialog")
 const { I18nProvider } = await import("@kilocode/kilo-ui/context")
 const { Toast } = await import("@kilocode/kilo-ui/toast")
+const { createSignal } = await import("solid-js")
 const { TaskHeader } = await import("../../webview-ui/src/components/chat/TaskHeader")
 const { post } = await import("../../webview-ui/src/utils/webview-message")
 
-// No chat.compactHeaderActions setting: TaskHeader defaults it to true, so the actions fold into the "..." menu.
+const [compact, setCompact] = createSignal(true)
+
+// Start compact so the existing menu contract remains covered before testing the expanded header.
 const config = {
   config: () => ({}),
   globalConfig: () => ({}),
   globalDraft: () => ({}),
   projectConfig: () => ({}),
   collections: () => ({}),
-  settings: () => ({}),
+  settings: () => ({ "chat.compactHeaderActions": compact() }),
   shortcuts: () => ({ bindings: {}, selection: false }),
   features: () => ({ indexing: false, sandboxControls: false, backgroundSubagents: false }),
   loading: () => false,
@@ -136,6 +139,9 @@ const dispose = render(
                             <Probe />
                             <div data-testid="header">
                               <TaskHeader onFork={() => {}} />
+                            </div>
+                            <div data-testid="readonly-header">
+                              <TaskHeader readonly onFork={() => {}} />
                             </div>
                             <Toast.Region />
                           </I18nProvider>
@@ -811,6 +817,30 @@ try {
   press(menu.button, "pointerdown")
   await settle()
   assert.equal(menu.button.getAttribute("aria-expanded"), "false", "the More actions menu closes")
+
+  setCompact(false)
+  await settle()
+  const inlineFork = root.querySelector<HTMLButtonElement>(
+    '[data-testid="header"] button[aria-label="agentManager.tab.forkSession"]',
+  )
+  assert(inlineFork, "non-compact header exposes inline Fork")
+  assert.equal(inlineFork.disabled, false, "idle non-compact Fork is enabled")
+  await emit({ type: "sessionStatus", sessionID: id, status: "busy" })
+  const busyInlineFork = root.querySelector<HTMLButtonElement>(
+    '[data-testid="header"] button[aria-label="agentManager.tab.forkSession"]',
+  )
+  assert(busyInlineFork, "non-compact header keeps inline Fork while busy")
+  assert.equal(busyInlineFork.disabled, true, "busy non-compact Fork is disabled")
+  await emit({ type: "sessionStatus", sessionID: id, status: "idle" })
+  const readonlyHeader = root.querySelector('[data-testid="readonly-header"]')
+  assert(readonlyHeader, "the readonly header fixture renders")
+  assert.equal(
+    readonlyHeader.querySelector('button[aria-label="agentManager.tab.forkSession"]'),
+    null,
+    "readonly non-compact header has no Fork button",
+  )
+  setCompact(true)
+  await settle()
 
   // 2. Cancel path: nothing reaches the host and the session stays current.
   const first = await ask()

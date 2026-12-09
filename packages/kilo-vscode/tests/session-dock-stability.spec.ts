@@ -67,6 +67,34 @@ test("session dock keeps the transcript still across the working swap", async ({
   expect(back.transcriptBottom).toBe(idle.transcriptBottom)
 })
 
+// An Agent Manager worktree session has no dock action of its own, so the row
+// stays reserved while empty; a collapsed dock would move the transcript on
+// every turn boundary.
+test("a chat without dock actions keeps the transcript still across the working swap", async ({ page }) => {
+  await openStory(page)
+  await page.getByTestId("toggle-move").click()
+  await expect(page.getByRole("button", { name: "Worktree", exact: true })).toHaveCount(0)
+
+  const idle = await geometry(page)
+  expect(idle.dock).toBeGreaterThan(0)
+
+  await page.getByTestId("toggle-busy").click()
+  await expect(page.locator(".working-indicator")).toBeVisible()
+  const working = await geometry(page)
+
+  expect(working.dock).toBe(idle.dock)
+  expect(working.viewport).toBe(idle.viewport)
+  expect(working.transcriptBottom).toBe(idle.transcriptBottom)
+
+  await page.getByTestId("toggle-busy").click()
+  await expect(page.locator(".new-task-button-wrapper")).toBeVisible()
+  const back = await geometry(page)
+
+  expect(back.dock).toBe(idle.dock)
+  expect(back.viewport).toBe(idle.viewport)
+  expect(back.transcriptBottom).toBe(idle.transcriptBottom)
+})
+
 test("only one of the two states is visible in the dock", async ({ page }) => {
   await openStory(page)
 
@@ -236,9 +264,11 @@ for (const width of [340, 532, 720, 1400]) {
     await expect(goal.locator("svg").first()).toHaveAttribute("viewBox", "0 0 20 20")
     await expect(goal.locator("svg").first().locator("circle")).toHaveCount(3)
     await expect(status).toBeHidden()
-    for (const name of ["New Session", "Fork Session", "Move to Worktree"]) {
-      await expect(actions.getByRole("button", { name, exact: true })).toBeVisible()
+    for (const name of ["New Session", "Fork Session", "New Worktree", "Move to Worktree"]) {
+      await expect(actions.getByRole("button", { name, exact: true })).toHaveCount(0)
     }
+    const changes = actions.locator(".session-move-changes")
+    await expect(changes).toBeVisible()
     const style = (el: Element) => {
       const css = getComputedStyle(el)
       return {
@@ -248,9 +278,7 @@ for (const width of [340, 532, 720, 1400]) {
         background: css.backgroundColor,
       }
     }
-    expect(await goal.evaluate(style)).toEqual(
-      await actions.getByRole("button", { name: "Fork Session", exact: true }).evaluate(style),
-    )
+    expect(await goal.evaluate(style)).toEqual(await changes.evaluate(style))
     const anchor = await goal.boundingBox()
     const dock = await page.locator(".session-dock").boundingBox()
     if (!anchor || !dock) throw new Error("Goal or session dock missing")
@@ -548,6 +576,12 @@ test("a wrapped narrow-sidebar actions row is not clipped", async ({ page }) => 
   // Narrow enough for the container query to wrap the actions row onto a
   // second line, which a hard-coded dock height cut off behind the composer.
   await page.setViewportSize({ width: 340, height: 640 })
+  await page.getByTestId("toggle-wide").click()
+  await page.getByTestId("toggle-goal").click()
+  const todo = page.locator('.session-actions-row [data-component="todo-chip"]')
+  await expect(todo).toBeVisible()
+  const todoLabel = await todo.getAttribute("aria-label")
+  expect(todoLabel?.length ?? 0).toBeGreaterThan(100)
 
   const wrapped = await page.evaluate(() => {
     const dock = document.querySelector('[data-component="session-dock"]')
@@ -561,6 +595,7 @@ test("a wrapped narrow-sidebar actions row is not clipped", async ({ page }) => 
   })
 
   expect(wrapped.row).toBeGreaterThan(0)
+  expect(wrapped.row).toBeGreaterThan(36)
   expect(wrapped.dock).toBeGreaterThanOrEqual(wrapped.row)
   expect(wrapped.overflowBelow).toBeLessThanOrEqual(0)
 
