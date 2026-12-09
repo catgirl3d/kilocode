@@ -31,6 +31,29 @@ interface Props {
 
 const RANK: Record<Tone, number> = { success: 1, warning: 2, error: 3 }
 
+// fork_change start - rows shared with the dock's worktree menu
+/** The rows of an overflow menu, shared by the "..." button and the dock's worktree menu. */
+export const OverflowItems: Component<{ items: OverflowItem[] }> = (props) => (
+  <For each={props.items}>
+    {(item) => (
+      <DropdownMenu.Item disabled={item.disabled || item.busy} onSelect={item.run} data-tone={item.tone}>
+        <span class="prompt-more-icon">
+          <Show when={item.busy} fallback={<Icon name={item.icon} size="small" />}>
+            <Spinner />
+          </Show>
+        </span>
+        <span class="prompt-more-text">
+          <DropdownMenu.ItemLabel>{item.label}</DropdownMenu.ItemLabel>
+          <Show when={item.description}>
+            <DropdownMenu.ItemDescription>{item.description}</DropdownMenu.ItemDescription>
+          </Show>
+        </span>
+      </DropdownMenu.Item>
+    )}
+  </For>
+)
+// fork_change end
+
 /** The "..." button that holds the prompt actions folded out of the toolbar. */
 export const PromptOverflow: Component<Props> = (props) => {
   const language = useLanguage()
@@ -65,23 +88,9 @@ export const PromptOverflow: Component<Props> = (props) => {
       </Tooltip>
       <DropdownMenu.Portal>
         <DropdownMenu.Content class="prompt-more-menu">
-          <For each={props.items}>
-            {(item) => (
-              <DropdownMenu.Item disabled={item.disabled || item.busy} onSelect={item.run} data-tone={item.tone}>
-                <span class="prompt-more-icon">
-                  <Show when={item.busy} fallback={<Icon name={item.icon} size="small" />}>
-                    <Spinner />
-                  </Show>
-                </span>
-                <span class="prompt-more-text">
-                  <DropdownMenu.ItemLabel>{item.label}</DropdownMenu.ItemLabel>
-                  <Show when={item.description}>
-                    <DropdownMenu.ItemDescription>{item.description}</DropdownMenu.ItemDescription>
-                  </Show>
-                </span>
-              </DropdownMenu.Item>
-            )}
-          </For>
+          {/* fork_change start */}
+          <OverflowItems items={props.items} />
+          {/* fork_change end */}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu>
