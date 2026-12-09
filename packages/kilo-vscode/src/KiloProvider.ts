@@ -7193,7 +7193,14 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       if (this.removedSessionIds.has(sid)) return
       this.statusRevisions.set(sid, (this.statusRevisions.get(sid) ?? 0) + 1) // fork_change
       const status = event.properties.status
-      if (status.type === "busy") this.invalidateDollars(true)
+      // fork_change start - re-ask only when a session this view shows starts running, not on every step of any session
+      if (
+        status.type === "busy" &&
+        this.sessionStatusMap.get(sid) !== "busy" &&
+        (this.trackedSessionIds.has(sid) || this.modelUsageSessionIds.has(sid))
+      )
+        this.invalidateDollars(true)
+      // fork_change end
       this.mark(sid, directory)
       this.aborts.observe(sid, status.type, directory)
       this.publish(sid, status)
