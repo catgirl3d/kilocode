@@ -75,10 +75,10 @@ describe("session dock layout", () => {
 
   it("keeps the reserved actions row independent of the turn lifecycle", () => {
     const view = read("webview-ui/src/components/chat/ChatView.tsx")
-    const fork = view.match(/const canFork = \(hasChat: boolean\) =>([^\n]*)/)
-    expect(fork).not.toBeNull()
+    const move = view.match(/const canMoveToWorktree = \(hasChat: boolean\) =>([^\n]*)/)
+    expect(move).not.toBeNull()
     // A button that came and went with the turn would resize the hidden row.
-    expect(fork![1]).not.toContain('session.status() === "idle"')
+    expect(move![1]).not.toContain("session.status()")
     expect(view).toContain("session.messages().length > 0 || session.submitting()")
   })
 
