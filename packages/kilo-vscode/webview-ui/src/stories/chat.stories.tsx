@@ -11,8 +11,6 @@ import type { Meta, StoryObj } from "storybook-solidjs-vite"
 import type { AssistantMessage } from "@kilocode/sdk/v2"
 import { batch, createEffect, createSignal, onCleanup, onMount } from "solid-js"
 import { StoryProviders, defaultMockData, mockSessionValue } from "./StoryProviders"
-import { Button } from "@kilocode/kilo-ui/button"
-import { Icon } from "@kilocode/kilo-ui/icon"
 import { ChatView } from "../components/chat/ChatView"
 import { SessionDock } from "../components/chat/SessionDock"
 import { ErrorDisplay } from "../components/chat/ErrorDisplay"
@@ -161,9 +159,9 @@ export const ChatViewIdle: Story = {
   ),
 }
 
-/** ChatView with messages — shows the full-width "New task" button above the prompt */
+/** ChatView with messages — keeps the session dock action row without a New Session button. */
 export const ChatViewWithMessages: Story = {
-  name: "ChatView — with messages (shows New Task button)",
+  name: "ChatView — with messages (shows dock actions)",
   render: () => {
     const session = {
       ...mockSessionValue({ id: SESSION_ID, status: "idle" }),
@@ -178,6 +176,48 @@ export const ChatViewWithMessages: Story = {
             <ChatView />
           </div>
         </SessionContext.Provider>
+      </StoryProviders>
+    )
+  },
+}
+
+export const ChatViewWorktreeMenuNarrow: Story = {
+  name: "ChatView — dock worktree menu in a narrow sidebar",
+  render: () => {
+    const session = {
+      ...mockSessionValue({ id: SESSION_ID, status: "idle" }),
+      messages: () => [{ id: "msg-001" }] as any[],
+    }
+    return (
+      <StoryProviders sessionID={SESSION_ID} status="idle" noPadding>
+        <ServerContext.Provider value={mockServer as any}>
+          <SessionContext.Provider value={session as any}>
+            <div style={{ width: "340px", height: "100vh", display: "flex", "flex-direction": "column" }}>
+              <ChatView continueInWorktree />
+            </div>
+          </SessionContext.Provider>
+        </ServerContext.Provider>
+      </StoryProviders>
+    )
+  },
+}
+
+export const ChatViewWorktreeMenuEmpty: Story = {
+  name: "ChatView — dock worktree menu on an empty chat",
+  render: () => {
+    const session = {
+      ...mockSessionValue({ id: SESSION_ID, status: "idle" }),
+      messages: () => [] as any[],
+    }
+    return (
+      <StoryProviders sessionID={SESSION_ID} status="idle" noPadding>
+        <ServerContext.Provider value={mockServer as any}>
+          <SessionContext.Provider value={session as any}>
+            <div style={{ width: "340px", height: "100vh", display: "flex", "flex-direction": "column" }}>
+              <ChatView continueInWorktree />
+            </div>
+          </SessionContext.Provider>
+        </ServerContext.Provider>
       </StoryProviders>
     )
   },
@@ -218,6 +258,10 @@ export const ChatViewSessionDockStability: Story = {
     const [busy, setBusy] = createSignal(false)
     const [retry, setRetry] = createSignal(false)
     const [goal, setGoal] = createSignal(false)
+    const [wide, setWide] = createSignal(false)
+    const [move, setMove] = createSignal(true)
+    const wideTodo =
+      "Keep this long in-progress todo visible while measuring a wrapped session dock row at a narrow sidebar width"
     // Statuses of deliberately different widths: the label swap is what used to
     // shove the centered spinner sideways.
     const labels = ["Thinking…", "Searching the codebase", "Making edits"]
@@ -240,6 +284,7 @@ export const ChatViewSessionDockStability: Story = {
       submitting: () => busy(),
       isSubmitting: () => busy(),
       messages: () => [{ id: "msg-001" }] as any[],
+      todos: () => (wide() ? [{ content: wideTodo, status: "in_progress" }] : []),
       worktreeStats: () => ({ files: 2, additions: 164, deletions: 111 }),
     }
     return (
@@ -247,7 +292,15 @@ export const ChatViewSessionDockStability: Story = {
         <ServerContext.Provider value={mockServer as any}>
           <SessionContext.Provider value={session as any}>
             <WorktreeModeProvider>
-              <div style={{ height: "400px", display: "flex", "flex-direction": "column" }}>
+              <div
+                classList={{ "session-dock-stability-wide": wide() }}
+                style={{ height: "400px", display: "flex", "flex-direction": "column" }}
+              >
+                <style>{`
+                  .session-dock-stability-wide .session-actions-row > [data-component="todo-chip"] {
+                    min-width: 260px;
+                  }
+                `}</style>
                 <button data-testid="toggle-busy" onClick={() => setBusy(!busy())}>
                   toggle busy
                 </button>
@@ -263,10 +316,16 @@ export const ChatViewSessionDockStability: Story = {
                 <button data-testid="next-status" onClick={() => setStep(step() + 1)}>
                   next status
                 </button>
+                <button data-testid="toggle-wide" onClick={() => setWide(!wide())}>
+                  toggle wide todo
+                </button>
                 <button data-testid="toggle-goal" onClick={() => setGoal(!goal())}>
                   toggle goal
                 </button>
-                <ChatView onForkSession={() => undefined} continueInWorktree />
+                <button data-testid="toggle-move" onClick={() => setMove(!move())}>
+                  toggle move to worktree
+                </button>
+                <ChatView onForkSession={() => undefined} continueInWorktree={move()} />
               </div>
             </WorktreeModeProvider>
           </SessionContext.Provider>
@@ -327,13 +386,6 @@ function dockRow(opts: { busy: boolean; goal: boolean; done: number; width: numb
                 <div class="new-task-button-wrapper">
                   <div class="session-actions-row">
                     {agents}
-                    <Button variant="secondary" size="small" class="session-new-button">
-                      New Session
-                    </Button>
-                    <Button variant="ghost" size="small">
-                      <Icon name="fork" size="small" />
-                      Fork Session
-                    </Button>
                     {todos}
                     {goal()}
                   </div>
@@ -1924,12 +1976,7 @@ function SwarmScene(props: { board?: SessionBoard; open?: boolean }) {
             hasActions={() => true}
             actions={(_, agents) => (
               <div class="new-task-button-wrapper">
-                <div class="session-actions-row">
-                  {agents}
-                  <Button variant="secondary" size="small" class="session-new-button">
-                    New Session
-                  </Button>
-                </div>
+                <div class="session-actions-row">{agents}</div>
               </div>
             )}
           />
