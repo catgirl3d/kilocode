@@ -115,6 +115,10 @@ export const TaskHeader: Component<TaskHeaderProps> = (props) => {
   }
   const copyId = () => copy(sid())
   const canFork = createMemo(() => session.status() === "idle" && !!sid())
+  const fork = () => {
+    const id = sid()
+    if (id) props.onFork?.(id)
+  }
   // The dialog keeps the session it was opened for, even if the current session changes meanwhile.
   // Nothing restores focus when the dialog unmounts, so it returns to the prompt once the focus trap lifts.
   const remove = () => {
@@ -185,10 +189,7 @@ export const TaskHeader: Component<TaskHeaderProps> = (props) => {
             icon: "fork",
             label: language.t("agentManager.tab.forkSession"),
             disabled: !canFork(),
-            run: () => {
-              const id = sid()
-              if (id) props.onFork?.(id)
-            },
+            run: fork,
           } satisfies OverflowItem,
         ]
       : []),
@@ -734,6 +735,18 @@ export const TaskHeader: Component<TaskHeaderProps> = (props) => {
                   aria-label={language.t("command.session.reasoningClear")}
                 />
               </Tooltip>
+              <Show when={props.onFork}>
+                <Tooltip value={language.t("agentManager.tab.forkSession")} placement="bottom">
+                  <IconButton
+                    icon="fork"
+                    size="small"
+                    variant="ghost"
+                    disabled={!canFork()}
+                    onClick={fork}
+                    aria-label={language.t("agentManager.tab.forkSession")}
+                  />
+                </Tooltip>
+              </Show>
             </Show>
             {searchView()}
             <Show when={props.readonly && props.onConvert}>
