@@ -151,6 +151,17 @@ Treat reports, errors, and proposed fixes as evidence, not specifications.
 For non-trivial bugs, trace the affected execution path to a confirmed source of truth and verify the cause against relevant history, contracts, or boundaries before editing.
 Fix the confirmed cause in the narrowest owning layer; do not broaden the investigation or change adjacent behavior without evidence.
 
+### Fix causes, not symptoms (mandatory)
+
+A failing test, check, or CI guard is evidence. Making it pass without fixing its cause is FORBIDDEN!
+
+- Never weaken a check to get green: no disabled, skipped, or deleted tests, assertions, rules, or guards; no new exemptions, allowlist entries, suppressions, or narrowed scans; no looser tolerances, thresholds, or timeouts; no expectations rewritten to match current behavior. 
+- Never justify a failure in a comment ("intentional", "known", "until X") unless the user confirmed it.
+- Find what broke the check and why (the check's own report, CI logs, `git log`/`git blame`), then fix the cause in the owning layer.
+- If the only fix changes visible design or deliberate behavior (for example, resizing a control that fails WCAG `target-size`), stop and present the options to the user. Do not pick one yourself.
+- If the check itself is wrong (verified false positive, obsolete contract), show the evidence and get the user's approval before changing it. If you cannot fix a failure, report it as failing.
+- If the user decides the flagged behavior is intended, scope the exception to exactly the flagged elements and rule, and record the decision next to it. Never disable a rule for a whole story, file, or suite.
+
 ## Markdown Tables
 
 Do not pad markdown table cells for column alignment. Use the compact form with single-space-padded content cells and a minimal separator row:
