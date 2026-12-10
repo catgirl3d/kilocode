@@ -1,5 +1,5 @@
 import { showsDollars } from "@opencode-ai/core/kilocode/session-visibility"
-import { batch, createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js"
+import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js" // fork_change
 import type {
   CloudSessionDataLoadedMessage,
   ExtensionMessage,
@@ -19,6 +19,10 @@ import {
 } from "./session-utils"
 
 const LEASE = 30_000
+// fork_change start - renew a visible decision before it lapses, so the price never drops out between leases
+const EARLY = 5_000
+const FLOOR = 1_000
+// fork_change end
 
 type Grant = { scope: string; route?: string; expiresAt: number }
 
@@ -38,9 +42,14 @@ export function createSessionDollars(input: {
   const [reload, reloadPreview] = createSignal(0)
   const [blocked, block] = createSignal(false)
   const [identity, identify] = createSignal<string>()
-  const [grant, setGrant] = createSignal<Grant & { key: object }>()
+  const [grant, setGrant] = createSignal<Grant & { view: SessionDollarTarget }>() // fork_change
   const [preview, setPreview] = createSignal<{ target: SessionDollarTarget; scope: string }>()
-  let request: { key: object; id: string; renew: (delay: number) => void } | undefined
+  // fork_change start
+  let request:
+    | { view: SessionDollarTarget; id: string; retry: () => void; lease: (expiresAt: number) => void }
+    | undefined
+  let refetch: (() => void) | undefined
+  // fork_change end
   let cloud: { target: SessionDollarTarget; id: string } | undefined
   // A new object scopes decisions to this activation, even when switching away and back to the same id.
   const target = createMemo((): SessionDollarTarget | undefined => {
@@ -56,31 +65,43 @@ export function createSessionDollars(input: {
     reload()
     if (raw && `cloud:${raw}` === id) return { source: "cloud", sessionID: raw }
   })
-  const key = createMemo(() => {
-    const view = target()
-    if (!view || blocked()) return
-    if (view.source === "local") local()
-    input.active()
-    return { view }
+  // fork_change start - local and focus ticks are not part of the view, so they cannot clear a shown price
+  const view = createMemo(() => {
+    const value = target()
+    if (!value || blocked()) return
+    return value
   })
+  // fork_change end
 
   function load(message: SessionDollarsLoadedMessage) {
-    const selected = key()
+    const selected = view() // fork_change
     const pending = request
-    if (!selected || !pending || pending.key !== selected || pending.id !== message.requestID) return
-    if (message.source !== selected.view.source || message.sessionID !== selected.view.sessionID) return
+    // fork_change start
+    if (!selected || !pending || pending.view !== selected || pending.id !== message.requestID) return
+    if (message.source !== selected.source || message.sessionID !== selected.sessionID) return
+    // fork_change end
     const value = message.data
     const now = Date.now()
     request = undefined
-    if (!message.scope) return
+    // fork_change start - nothing clears before a request now, so a missing or hidden answer drops the shown decision here
+    if (!message.scope) {
+      setGrant(undefined)
+      return
+    }
+    // fork_change end
     if (value?.status !== "visible" || !showsDollars(value, now) || !Number.isFinite(value.expiresAt ?? now)) {
-      pending.renew(LEASE)
+      // fork_change start
+      setGrant(undefined)
+      pending.retry()
+      // fork_change end
       return
     }
     const expiresAt = Math.min(now + LEASE, value.expiresAt ?? Infinity)
-    const route = selected.view.source === "local" ? message.route : undefined
-    setGrant({ key: selected, scope: message.scope, route, expiresAt })
-    pending.renew(expiresAt - now)
+    // fork_change start
+    const route = selected.source === "local" ? message.route : undefined
+    setGrant({ view: selected, scope: message.scope, route, expiresAt })
+    pending.lease(expiresAt)
+    // fork_change end
   }
 
   onCleanup(
@@ -114,32 +135,62 @@ export function createSessionDollars(input: {
     onCleanup(() => (cloud = undefined))
   })
 
+  // fork_change start - one fetch loop per view: leases renew early, and only expiry or a view change clears the price
   createEffect(() => {
-    const selected = key()
+    const selected = view()
     if (!selected) return
-    let timer: ReturnType<typeof setTimeout>
+    let refresh: ReturnType<typeof setTimeout> | undefined
+    let expiry: ReturnType<typeof setTimeout> | undefined
     let live = true
-    const renew = (delay: number) => {
-      if (!live) return
-      clearTimeout(timer)
-      timer = setTimeout(fetch, delay)
-    }
     const fetch = () => {
       if (!live) return
-      setGrant(undefined)
+      clearTimeout(refresh)
       const id = crypto.randomUUID()
-      request = { key: selected, id, renew }
-      input.post({ type: "requestSessionDollars", ...selected.view, requestID: id })
+      request = { view: selected, id, retry, lease }
+      input.post({ type: "requestSessionDollars", ...selected, requestID: id })
+    }
+    function retry() {
+      if (!live) return
+      clearTimeout(refresh)
+      refresh = setTimeout(fetch, LEASE)
+    }
+    function lease(expiresAt: number) {
+      if (!live) return
+      const delay = expiresAt - Date.now()
+      clearTimeout(refresh)
+      clearTimeout(expiry)
+      expiry = setTimeout(() => {
+        setGrant(undefined)
+        fetch()
+      }, delay)
+      if (delay - EARLY >= FLOOR) refresh = setTimeout(fetch, delay - EARLY)
+    }
+    refetch = () => {
+      if (selected.source === "local") input.refreshUsage()
+      fetch()
     }
     onCleanup(() => {
       live = false
-      clearTimeout(timer)
+      clearTimeout(refresh)
+      clearTimeout(expiry)
       request = undefined
+      refetch = undefined
       setGrant(undefined)
     })
-    if (selected.view.source === "local") untrack(input.refreshUsage)
+    if (selected.source === "local") untrack(input.refreshUsage)
     fetch()
   })
+  createEffect(
+    on(
+      local,
+      () => {
+        if (view()?.source === "local") refetch?.()
+      },
+      { defer: true },
+    ),
+  )
+  createEffect(on(input.active, () => refetch?.(), { defer: true }))
+  // fork_change end
 
   function previewCurrent(id: string, requestID: string) {
     return !blocked() && cloud?.id === requestID && cloud.target === target() && cloud.target.sessionID === id
@@ -153,13 +204,15 @@ export function createSessionDollars(input: {
     return true
   }
 
-  function current(): Grant | undefined {
-    const selected = key()
+  // fork_change start
+  function current() {
+    const selected = view()
+    // fork_change end
     const value = grant()
-    if (!selected || !value || value.key !== selected || Date.now() >= value.expiresAt) return
-    if (selected.view.source === "local") return value.route ? value : undefined
+    if (!selected || !value || value.view !== selected || Date.now() >= value.expiresAt) return // fork_change
+    if (selected.source === "local") return value.route ? value : undefined // fork_change
     const loaded = preview()
-    if (loaded?.target === selected.view && loaded.scope === value.scope) return value
+    if (loaded?.target === selected && loaded.scope === value.scope) return value // fork_change
   }
 
   return { current, previewCurrent, acceptPreview, reloadPreview: () => reloadPreview((n) => n + 1) }

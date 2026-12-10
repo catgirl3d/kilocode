@@ -113,6 +113,7 @@ import { continuation } from "./session-continuation"
 import { clearIfOn, createCloudPrune } from "./session-cloud-prune"
 import { isSameSessionTree } from "./model-usage"
 import { createSessionDollars, dollarBreakdown, visibleFamily } from "./session-dollars"
+import { createDollarPair } from "./session-dollar-pair" // fork_change
 import { createDraftAgentSeed, resolvePromptAgent, resolveScopeAgent } from "./session-agent"
 import { createModelSelector } from "./session-model-selector"
 import { createModelPreferences } from "./session-model-preferences"
@@ -3040,15 +3041,15 @@ export const SessionProvider: ParentComponent = (props) => {
   )
 
   const usage = () => store.modelUsage[currentSessionID() ?? ""]
-  const showsUsageCosts = () => {
-    const scope = dollars.current()?.scope
-    return !!scope && scope === usage()?.dollarScope
-  }
+  // fork_change start - dollars show only as a matched grant and usage pair, held while a refresh catches up
+  const pair = createDollarPair({ grant: dollars.current, usage })
+  const showsUsageCosts = () => !!pair()
+  // fork_change end
   const costBreakdown = dollarBreakdown({
-    grant: dollars.current,
+    grant: () => pair()?.grant ?? dollars.current(), // fork_change
     session: currentSessionID,
     family: (id) => visibleFamily(id, (sid) => visibleToolParts(sid, visible(sid))),
-    members: () => (showsUsageCosts() ? usage()?.data?.sessionIDs : undefined),
+    members: () => pair()?.data.sessionIDs, // fork_change
     messages: visible,
     tools: visibleToolParts,
     sessions: store.sessions,
@@ -3089,7 +3090,7 @@ export const SessionProvider: ParentComponent = (props) => {
 
   const modelUsage = createMemo<SessionModelUsage | undefined>(() => {
     const id = currentSessionID()
-    return id ? store.modelUsage[id]?.data : undefined
+    return id ? (pair()?.data ?? store.modelUsage[id]?.data) : undefined // fork_change
   })
 
   const contextUsage = createMemo<ContextUsage | undefined>(() => {
