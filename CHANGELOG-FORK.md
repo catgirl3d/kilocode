@@ -83,6 +83,7 @@
 
 ### Fixes & Enhancements
 
+- Keep the session price in the chat header of the sidebar and Agent Manager steady: it no longer disappears for a moment on every agent step of any session, every 30 seconds, or on focus changes, while organization policies that hide dollars still take effect immediately.
 - Keep the model's prompt cache warm when a background task reports back and when a new session starts: the shell line of the environment block no longer disappears for task notifications, and saved project memory now rides in the first message instead of the system prompt, so instructions, skills and tool definitions stay cached between sessions.
 - Show an error and keep the draft in the VS Code prompt box when the chat cannot hand a message or command to the extension, instead of leaving the message bubble and "Thinking" stuck with nothing sent.
 - Show provider quotas such as ChatGPT (Codex), MiniMax, and OpenCode Go again in Plans & usage and the chat quota ring. Upstream refuses the whole usage route under the new Kilo sign-in; the fork serves it again because the Kilo token stays fenced in the credential store, so Kilo subscription quotas remain hidden until upstream serves them through the new sign-in.
