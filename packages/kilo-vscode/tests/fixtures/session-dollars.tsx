@@ -20,6 +20,7 @@ Object.assign(globalThis, {
 const { batch, createSignal, Show } = await import("solid-js")
 const { render } = await import("solid-js/web")
 const { createSessionDollars, dollarBreakdown } = await import("../../webview-ui/src/context/session-dollars")
+const { createDollarPair } = await import("../../webview-ui/src/context/session-dollar-pair")
 const { createCostAlertHandler } = await import("../../webview-ui/src/context/cost-alert")
 const { SessionContext } = await import("../../webview-ui/src/context/session")
 const { LanguageContext } = await import("../../webview-ui/src/context/language")
@@ -41,6 +42,8 @@ const [cloud, setCloud] = createSignal<string | null>(null)
 const [connected, connect] = createSignal(true)
 const [project, setProject] = createSignal<string | undefined>("project-a")
 const [directory] = createSignal("/worktree")
+const [active, setActive] = createSignal(true)
+const [usageScope, setUsageScope] = createSignal("local-scope")
 const posted: WebviewMessage[] = []
 const send = (message: WebviewMessage) => posted.push(message)
 const tokens = { input: 21, output: 8, reasoning: 3, cache: { read: 4, write: 2 } }
@@ -78,7 +81,7 @@ function Fixture() {
     connected,
     project,
     directory,
-    active: () => true,
+    active,
     refreshUsage: () => undefined,
     post: send,
     listen: (handle) => {
@@ -89,6 +92,10 @@ function Fixture() {
       }
       return () => undefined
     },
+  })
+  const pair = createDollarPair({
+    grant: dollars.current,
+    usage: () => (session() === "ses-a" ? { data: usage, dollarScope: usageScope() } : undefined),
   })
   alerts = createCostAlertHandler(send, t, (alert) => dollars.current()?.route === alert.route)
   const btw = createSessionBtw({ post: send, usage: () => undefined })
@@ -102,13 +109,13 @@ function Fixture() {
     visibleMessages: () => rows(session() ?? ""),
     getParts: () => [],
     contextUsage: () => undefined,
-    modelUsage: () => (session() === "ses-a" ? usage : undefined),
-    showsUsageCosts: () => dollars.current()?.scope === "local-scope",
+    modelUsage: () => pair()?.data ?? (session() === "ses-a" ? usage : undefined),
+    showsUsageCosts: () => !!pair(),
     costBreakdown: dollarBreakdown({
-      grant: dollars.current,
+      grant: () => pair()?.grant ?? dollars.current(),
       session,
       family: (id) => new Set([id]),
-      members: () => usage.sessionIDs,
+      members: () => pair()?.data.sessionIDs,
       messages: rows,
       tools: () => [],
       sessions: {},
@@ -273,18 +280,62 @@ select("ses-a")
 assert.ok(!includes("$"), "Cloud visibility survived a switch to local history")
 show()
 assert.ok(includes("$41.37") && !includes("$58.21"), "Cloud and local history reused one another's cost")
+const asked = last().requestID
+receive({ type: "sessionDollarsInvalidated", local: true })
+assert.notEqual(last().requestID, asked, "a local refresh did not ask again")
+assert.ok(includes("$41.37"), "a local refresh hid the price before its answer")
+show()
+assert.ok(includes("$41.37"), "the refreshed answer did not show the price")
+
+setActive(false)
+assert.ok(includes("$41.37"), "losing focus hid the price")
+setActive(true)
+assert.ok(includes("$41.37"), "regaining focus hid the price")
+show()
+
+receive({ type: "sessionDollarsInvalidated", local: true })
+show(last(), { status: "visible" }, "local-scope-2")
+assert.ok(details()?.includes("$41.37"), "a grant ahead of its usage dropped the model cost")
+setUsageScope("local-scope-2")
+assert.ok(details()?.includes("$41.37"), "the matching usage did not show the new pair")
+setUsageScope("local-scope-3")
+assert.ok(details()?.includes("$41.37"), "usage ahead of its grant dropped the model cost")
+receive({ type: "sessionDollarsInvalidated", local: true })
+show(last(), { status: "restricted" })
+assert.ok(!includes("$"), "a restricted answer left a latched price")
+setUsageScope("local-scope")
+receive({ type: "sessionDollarsInvalidated", local: true })
+show()
+assert.ok(includes("$41.37"), "a visible answer after restriction did not show the price")
 
 const now = Date.now
 const timeout = globalThis.setTimeout
 let clock = now()
 let expire: (() => void) | undefined
+let early: (() => void) | undefined
+const latches: (() => void)[] = []
 Date.now = () => clock
 globalThis.setTimeout = ((run: () => void, delay?: number) => {
+  if (delay === 25_000) {
+    early = run
+    return timeout(() => undefined, 0)
+  }
+  if (delay === 4321) {
+    latches.push(run)
+    return timeout(() => undefined, 0)
+  }
   if (delay !== 1234) return timeout(run, delay)
   expire = run
   return timeout(() => undefined, 0)
 }) as typeof setTimeout
 try {
+  receive({ type: "sessionDollarsInvalidated", local: true })
+  show()
+  assert.ok(early, "a full lease scheduled no early refresh")
+  const leased = last().requestID
+  early()
+  assert.notEqual(last().requestID, leased, "the early refresh did not ask again")
+  assert.ok(includes("$41.37"), "the early refresh hid the price")
   receive({ type: "sessionDollarsInvalidated", local: true })
   show(last(), { status: "visible", expiresAt: clock + 1234 })
   assert.ok(includes("$41.37"), "a fresh leased decision did not display dollars")
@@ -292,6 +343,19 @@ try {
   clock += 1234
   expire()
   assert.ok(!includes("$") && includes("In 21"), "expiration left dollar values or removed tokens")
+
+  receive({ type: "sessionDollarsInvalidated", local: true })
+  show(last(), { status: "visible", expiresAt: clock + 4321 })
+  assert.ok(details()?.includes("$41.37"), "a short lease did not show the model cost")
+  receive({ type: "sessionDollarsInvalidated", local: true })
+  const pending = latches.length
+  show(last(), { status: "visible" }, "local-scope-2")
+  assert.ok(details()?.includes("$41.37"), "a newer grant dropped the latched model cost")
+  const latch = latches.at(pending)
+  assert.ok(latch, "a latched pair scheduled no expiry")
+  clock += 4321
+  latch()
+  assert.ok(!details()?.includes("$"), "a latched pair outlived its grant")
 } finally {
   Date.now = now
   globalThis.setTimeout = timeout
