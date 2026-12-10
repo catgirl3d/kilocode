@@ -261,7 +261,8 @@ This repository is a personal fork of Kilo Code (`upstream/main`).
   - Do not grow fork logic inside upstream files, including upstream Kilo files such as `packages/kilo-memory/src/capture/redact.ts`. Add a call into a fork module instead.
   - In the PR description, not in code comments, name the v2 extension point the feature will use. That is a plugin hook from `packages/plugin/src/effect/` on `upstream/v2`, such as `session.hook("context")`, `session.hook("retry")` or a tool `execute.before` hook; a Kilo RPC; or "needs a seam" if no hook fits.
 - **Generated SDK artifacts**:
-  - Never commit order-only or reordering-only churn in `packages/sdk/openapi.json` or `packages/sdk/js/src/**/gen/`. After `./script/generate.ts`, inspect the generated diff; if it only reorders members or types, restore those files instead of committing them.
+  - Never commit order-only churn in `packages/sdk/openapi.json` or `packages/sdk/js/src/**/gen/` as part of a feature commit. After `./script/generate.ts`, inspect the generated diff; if it only reorders members or types, restore those files instead of committing them.
+  - Exception: generation is deterministic, so a reorder that moves schemas shared with upstream back to their `upstream/main` order means the committed files are stale, not that generation is noisy. Fold such a reorder into the latest `fix(rebase): adapt fork tail to upstream v<version> drift` commit; never restore it, and never commit it in a feature commit or a separate tail commit.
   - Real generated changes belong to the feature commit that owns the source change, never to a separate generated-SDK tail commit.
 - **Change Annotation Rules by Location**:
   - **Exempt Files & Folders (NEVER Add Markers)**:
