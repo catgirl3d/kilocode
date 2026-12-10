@@ -372,3 +372,33 @@ describe("webview stats visibility", () => {
     }
   })
 })
+
+describe("busy dollar invalidation", () => {
+  it("asks again once per busy run of a related session", async () => {
+    const connection = create()
+    const editor = attach(connection, false)
+    const receive = await editor.receive
+    await receive({ type: "webviewReady" })
+    const internal = editor.provider as unknown as {
+      trackedSessionIds: Set<string>
+      handleEvent(event: unknown, directory?: string): void
+    }
+    internal.trackedSessionIds.add("s1")
+    const count = () =>
+      editor.sent.filter((msg) => {
+        const item = msg as { type?: string; local?: boolean }
+        return item.type === "sessionDollarsInvalidated" && item.local === true
+      }).length
+    const status = (sessionID: string, type: "busy" | "idle") =>
+      internal.handleEvent({ type: "session.status", properties: { sessionID, status: { type } } })
+    const start = count()
+    status("s1", "busy")
+    status("s1", "busy")
+    expect(count() - start).toBe(1)
+    status("other", "busy")
+    expect(count() - start).toBe(1)
+    status("s1", "idle")
+    status("s1", "busy")
+    expect(count() - start).toBe(2)
+  })
+})
