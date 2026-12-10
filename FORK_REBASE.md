@@ -492,6 +492,7 @@ Every such operation ends with these checks before anything is pushed:
   and still fail the fork's fixture tsconfig.
 - Run `bun run script/check-opencode-annotations.ts --worktree` from the root when touching shared OpenCode files.
 - If rebased changes affect server endpoints in `packages/opencode/src/server/`, run `./script/generate.ts` from the repository root and verify the generated SDK changes.
+- After every upstream rebase, compare the schema order in the committed `packages/sdk/openapi.json` with a fresh `bun dev generate` from `packages/opencode/`. If schemas shared with upstream moved, run `./script/generate.ts` and fold the reorder into the drift commit, as `AGENTS.md` describes for generated SDK artifacts.
 - Check every fork feature affected by the rebase (referenced in `CHANGELOG-FORK.md`).
 - For CI, inspect `trigger -> conditions -> needs -> runner -> required status`.
 
