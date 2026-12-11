@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { PartUpdate } from "../../src/shared/stream-messages"
 import { ToolInputStream } from "../../src/kilo-provider/tool-input-stream"
+import { slimPart } from "../../src/kilo-provider/slim-metadata"
 
 type Part = {
   id: string
@@ -121,6 +122,83 @@ describe("ToolInputStream", () => {
     stream.delta({ callID: "call_1", delta: '{"filePath":"src/a.ts"' })
     await wait()
     expect((pushed[0]!.part as Part).state.input).toEqual({ filePath: "src/a.ts" })
+    stream.dispose()
+  })
+
+  test("leaves the context lines of a streamed edit out of the count", async () => {
+    const { pushed, stream } = setup()
+    const input = { filePath: "a.ts", oldString: "a\nb\nc", newString: "a\nX\nc" }
+    stream.track(part("edit", "pending"))
+    stream.delta({ callID: "call_1", delta: JSON.stringify(input) })
+    await wait()
+    expect((pushed[0]!.part as Part).state.metadata).toEqual({ streamChanges: { additions: 1, deletions: 1 } })
+    expect(stream.track(slimPart(part("edit", "running", input))).state.metadata).toEqual({
+      streamChanges: { additions: 1, deletions: 1 },
+    })
+    stream.dispose()
+  })
+
+  test("does not count a context line that only gained a newline", async () => {
+    const { pushed, stream } = setup()
+    stream.track(part("edit", "pending"))
+    stream.delta({ callID: "call_1", delta: JSON.stringify({ oldString: "a\nb", newString: "a\nb\nc" }) })
+    await wait()
+    expect((pushed[0]!.part as Part).state.metadata).toEqual({ streamChanges: { additions: 1, deletions: 0 } })
+    stream.dispose()
+  })
+
+  test("counts only removed lines when an edit deletes the whole block", async () => {
+    const { pushed, stream } = setup()
+    stream.track(part("edit", "pending"))
+    stream.delta({ callID: "call_1", delta: JSON.stringify({ oldString: "a\nb", newString: "" }) })
+    await wait()
+    expect((pushed[0]!.part as Part).state.metadata).toEqual({ streamChanges: { additions: 0, deletions: 2 } })
+    stream.dispose()
+  })
+
+  test("matches context lines that differ only in their line endings", async () => {
+    const { pushed, stream } = setup()
+    stream.track(part("edit", "pending"))
+    stream.delta({ callID: "call_1", delta: JSON.stringify({ oldString: "a\r\nb\r\nc", newString: "a\nX\nc" }) })
+    await wait()
+    expect((pushed[0]!.part as Part).state.metadata).toEqual({ streamChanges: { additions: 1, deletions: 1 } })
+    stream.dispose()
+  })
+
+  test("counts the whole input once the edit runs, including what streamed after the last update", async () => {
+    const { stream } = setup()
+    stream.track(part("edit", "pending"))
+    stream.delta({ callID: "call_1", delta: '{"filePath":"a.ts","newString":"a\\nX\\nc","oldString":"a' })
+    await wait()
+    stream.delta({ callID: "call_1", delta: '\\nb\\nc"}' })
+    const input = { filePath: "a.ts", oldString: "a\nb\nc", newString: "a\nX\nc" }
+    expect(stream.track(slimPart(part("edit", "running", input))).state.metadata).toEqual({
+      streamChanges: { additions: 1, deletions: 1 },
+    })
+    stream.dispose()
+  })
+
+  // Two texts of `size` different lines that end in the same line.
+  const rewrite = (size: number) => {
+    const block = (tag: string) => [...Array.from({ length: size }, (_, i) => tag + i), "same"].join("\n")
+    return { oldString: block("old"), newString: block("new") }
+  }
+
+  test("compares a large edit that stays within the diff limit", async () => {
+    const { pushed, stream } = setup()
+    stream.track(part("edit", "pending"))
+    stream.delta({ callID: "call_1", delta: JSON.stringify(rewrite(150)) })
+    await wait()
+    expect((pushed[0]!.part as Part).state.metadata).toEqual({ streamChanges: { additions: 150, deletions: 150 } })
+    stream.dispose()
+  })
+
+  test("keeps the line count when the texts differ by more than the diff limit", async () => {
+    const { pushed, stream } = setup()
+    stream.track(part("edit", "pending"))
+    stream.delta({ callID: "call_1", delta: JSON.stringify(rewrite(300)) })
+    await wait()
+    expect((pushed[0]!.part as Part).state.metadata).toEqual({ streamChanges: { additions: 301, deletions: 301 } })
     stream.dispose()
   })
 })
