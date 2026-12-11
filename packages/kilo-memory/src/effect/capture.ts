@@ -471,7 +471,7 @@ export namespace MemoryCapture {
     const detail = typedCall
       ? notice({
           count,
-          ops,
+          ops: project?.written ?? [], // fork_change - [fork] name what was written, not what was proposed
           skipped: applied,
           tokens: generated.tokens,
         })

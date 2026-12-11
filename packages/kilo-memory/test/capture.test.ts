@@ -95,8 +95,8 @@ describe("memory capture parsing", () => {
       },
       {
         action: "add",
-        file: "corrections.md",
-        section: "Corrections",
+        file: "project.md",
+        section: "Constraints",
         key: "root_tests",
         text: "Do not run bun test from the repo root.",
       },

@@ -159,7 +159,7 @@ export function useSlashCommand(
     { name: "memory inspect", description: "Reveal the project memory folder", hints: [] },
     { name: "memory rebuild", description: "Rebuild the memory index", hints: [] },
     { name: "memory remember", description: "Save a project memory note", hints: [] },
-    { name: "memory correct", description: "Save a correction to project memory", hints: [] },
+    { name: "memory correct", description: "Save a project constraint", hints: [] }, // fork_change
     { name: "memory forget", description: "Remove matching project memory", hints: [] },
     { name: "memory auto on", description: "Enable automatic memory saves", hints: [] },
     { name: "memory auto off", description: "Disable automatic memory saves", hints: [] },

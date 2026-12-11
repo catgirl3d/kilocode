@@ -10,6 +10,7 @@ import { MemoryOperations } from "../src/capture/operations"
 import { MemoryPaths } from "../src/storage/paths"
 import { MemoryRecall } from "../src/recall/recall"
 import { MemoryBudget } from "../src/recall/budget"
+import { MemoryCorrection } from "../src/correction"
 import { MemorySchema } from "../src/schema"
 import { KiloMemory } from "../src/effect/index"
 
@@ -45,6 +46,14 @@ function recordBytes(text: string, type: string) {
     const next = lines.at(idx + 1) ?? ""
     return sum + Buffer.byteLength(line) + 1 + (next.startsWith("text: ") ? Buffer.byteLength(next) + 1 : 0)
   }, 0)
+}
+
+function legacyBytes(text: string) {
+  return (
+    recordBytes(text, "legacy_correction_rule") +
+    recordBytes(text, "correction") +
+    recordBytes(text, "legacy_correction_pointer")
+  )
 }
 
 describe("memory core package", () => {
@@ -609,9 +618,10 @@ describe("memory core package", () => {
       expect(project.split("\n")).toContain(
         `- long_fact :: ${"project detail ".repeat(26)}REMEMBER_TAIL :: after delimiter`,
       )
-      expect(corrections.split("\n")).toContain(
+      expect(project.split("\n")).toContain(
         `- long_correction :: ${"review guidance ".repeat(15)}CORRECT_TAIL :: after delimiter`,
       )
+      expect(corrections).not.toContain("long_correction")
       expect(hit?.text.slice("long_fact :: ".length)).toHaveLength(347)
       expect(hit?.text).not.toContain("REMEMBER_TAIL")
       expect(index).toContain(`text: long_fact :: ${"project detail ".repeat(15)}project...`)
@@ -1319,8 +1329,177 @@ describe("memory core package", () => {
       const index = await MemoryIndexer.rebuild({ root: t.root, state })
 
       expect(index.truncated).toBe(true)
+      expect(legacyBytes(index.text)).toBeLessThanOrEqual(Math.floor(640 * 0.25))
       expect(index.text).toContain("architecture_choice")
       expect(index.text).toContain("project_only")
+    })
+  })
+
+  test("legacy corrections render in full before the core", async () => {
+    await use(async (t) => {
+      await Memory.enable({ root: t.root })
+      const decisions = Array.from({ length: 30 }, (_, idx) => ({
+        key: `decision_${idx}`,
+        text: `Decision ${idx} keeps ${"long architectural rationale ".repeat(35)}DECISION_TAIL_${idx}`,
+      }))
+      const constraints = Array.from({ length: 30 }, (_, idx) => ({
+        key: `constraint_${idx}`,
+        text: `Constraint ${idx} keeps ${"durable boundary detail ".repeat(40)}CONSTRAINT_TAIL_${idx}`,
+      }))
+      const project = [
+        "# Project Memory",
+        "",
+        "## Decisions",
+        ...decisions.map((item) => `- ${item.key} :: ${item.text}`),
+        "",
+        "## Constraints",
+        ...constraints.map((item) => `- ${item.key} :: ${item.text}`),
+        "",
+      ].join("\n")
+      expect(Buffer.byteLength(project)).toBeGreaterThan(49152)
+      await MemoryFiles.writeSource(t.root, "project.md", project)
+      const correction = `Always read the legacy rule first. ${"legacy correction detail ".repeat(30)}LEGACY_TAIL`
+      await MemoryFiles.writeSource(
+        t.root,
+        "corrections.md",
+        ["# Corrective Memory", "", "## Corrections", `- legacy_rule :: ${correction}`, ""].join("\n"),
+      )
+      await Memory.recordSession({
+        root: t.root,
+        sessionID: "ses_legacy_first",
+        topic: "Legacy First",
+        summary: "Digest that must render after the legacy corrections.",
+        time: Date.UTC(2026, 0, 1, 0, 0),
+      })
+
+      const index = await MemoryIndexer.rebuild({ root: t.root })
+      const legacy = index.text.indexOf("type=correction")
+      const digest = index.text.indexOf("type=latest_session_digest")
+      const decision = index.text.indexOf("type=project_decision")
+
+      expect(index.text).toContain(`text: legacy_rule :: ${correction}`)
+      expect(index.text.split("\n").find((line) => line.includes("type=correction"))).not.toContain("content=partial")
+      expect(legacy).toBeGreaterThan(-1)
+      expect(digest).toBeGreaterThan(legacy)
+      expect(decision).toBeGreaterThan(legacy)
+    })
+  })
+
+  test("legacy correction fit keeps whole records in order and never skips ahead", () => {
+    const records = ["a".repeat(9), "b".repeat(40), "c".repeat(5)]
+
+    expect(MemoryCorrection.fit(records, 10)).toEqual({ kept: ["a".repeat(9)], omitted: 2 })
+    expect(MemoryCorrection.fit(records, 9)).toEqual({ kept: [], omitted: 3 })
+    expect(MemoryCorrection.fit(records, 100)).toEqual({ kept: records, omitted: 0 })
+  })
+
+  test("legacy corrections keep their pointer inside the same budget", () => {
+    const records = ["a".repeat(9), "b".repeat(9), "c".repeat(9)]
+    const pointer = (omitted: number) => `p${omitted}`
+
+    expect(MemoryCorrection.legacy(records, 30, pointer)).toEqual(records)
+    expect(MemoryCorrection.legacy(records, 25, pointer)).toEqual(["a".repeat(9), "b".repeat(9), "p1"])
+    expect(MemoryCorrection.legacy(records, 13, pointer)).toEqual(["a".repeat(9), "p2"])
+    expect(MemoryCorrection.legacy(records, 2, pointer)).toEqual([])
+    for (const budget of [25, 13, 3, 2]) {
+      const kept = MemoryCorrection.legacy(records, budget, pointer)
+      expect(kept.reduce((sum, row) => sum + row.length + 1, 0)).toBeLessThanOrEqual(budget)
+    }
+  })
+
+  test("legacy corrections lead with their precedence rule only when a correction fits beside it", () => {
+    const records = ["a".repeat(9), "b".repeat(9)]
+    const pointer = (omitted: number) => `p${omitted}`
+    const rule = "r".repeat(4)
+
+    expect(MemoryCorrection.legacy(records, 30, pointer, rule)).toEqual([rule, ...records])
+    expect(MemoryCorrection.legacy(records, 18, pointer, rule)).toEqual([rule, "a".repeat(9), "p1"])
+    expect(MemoryCorrection.legacy(records, 12, pointer, rule)).toEqual(["p2"])
+    expect(MemoryCorrection.legacy([], 30, pointer, rule)).toEqual([])
+    for (const budget of [30, 18, 12, 3]) {
+      const kept = MemoryCorrection.legacy(records, budget, pointer, rule)
+      expect(kept.reduce((sum, row) => sum + row.length + 1, 0)).toBeLessThanOrEqual(budget)
+    }
+  })
+
+  test("the startup index states that legacy corrections override conflicting records only when it shows them", async () => {
+    await use(async (t) => {
+      await Memory.enable({ root: t.root })
+      await Memory.remember({
+        root: t.root,
+        file: "project.md",
+        section: "Constraints",
+        key: "merge_rule",
+        text: "Merge.",
+      })
+
+      const plain = await MemoryIndexer.rebuild({ root: t.root })
+      expect(plain.text).not.toContain("type=legacy_correction_rule")
+
+      await MemoryFiles.writeSource(
+        t.root,
+        "corrections.md",
+        ["# Corrective Memory", "", "## Corrections", "- rebase_rule :: Rebase only.", ""].join("\n"),
+      )
+      const index = await MemoryIndexer.rebuild({ root: t.root })
+      const rule = index.text.indexOf("type=legacy_correction_rule")
+
+      expect(rule).toBeGreaterThan(-1)
+      expect(rule).toBeLessThan(index.text.indexOf("type=correction"))
+      expect(index.text).toContain("text: Legacy CORRECTION records override any conflicting memory record.")
+      expect(index.text).not.toContain("updated after")
+    })
+  })
+
+  test("legacy corrections stop at a quarter of the budget and point to the rest", async () => {
+    await use(async (t) => {
+      await Memory.enable({ root: t.root })
+      await MemoryFiles.writeSource(
+        t.root,
+        "corrections.md",
+        [
+          "# Corrective Memory",
+          "",
+          "## Corrections",
+          ...Array.from(
+            { length: 70 },
+            (_, idx) =>
+              `- correction_${idx} :: Reviewer correction ${idx} keeps ${"long guidance ".repeat(36)}CORRECTION_TAIL_${idx}`,
+          ),
+          "",
+        ].join("\n"),
+      )
+      await MemoryFiles.writeSource(
+        t.root,
+        "project.md",
+        [
+          "# Project Memory",
+          "",
+          "## Decisions",
+          "- architecture_choice :: Keep memory v0 file-based before adding databases.",
+          "",
+          "## Constraints",
+          "- project_only :: Memory v0 must stay project-only.",
+          "",
+        ].join("\n"),
+      )
+
+      const index = await MemoryIndexer.rebuild({ root: t.root })
+      const state = await MemoryFiles.readState(t.root)
+      const kept = (index.text.match(/type=correction\b/g) ?? []).length
+      const pointer = index.text.split("\n").find((line) => line.startsWith("record id=corrections.legacy "))
+
+      expect(kept).toBeGreaterThan(0)
+      expect(kept).toBeLessThan(70)
+      expect(legacyBytes(index.text)).toBeLessThanOrEqual(Math.floor(state.limits.maxProjectIndexBytes * 0.25))
+      for (const idx of Array.from({ length: 70 }, (_, item) => item)) {
+        expect(index.text.includes(`CORRECTION_TAIL_${idx}`)).toBe(idx < kept)
+      }
+      expect(pointer).toContain("type=legacy_correction_pointer")
+      expect(index.text).toContain(`${70 - kept} older legacy corrections omitted`)
+      expect(index.text).toContain("architecture_choice")
+      expect(index.text).toContain("project_only")
+      expect(index.bytes).toBeLessThanOrEqual(state.limits.maxProjectIndexBytes)
     })
   })
 
@@ -1386,7 +1565,8 @@ describe("memory core package", () => {
         expect(index.text).toContain(`text: ${item.key} :: ${item.text}`)
       }
       expect(index.text).toContain("fact_present :: Fact previews must survive")
-      expect((index.text.match(/type=correction\b/g) ?? []).length).toBeLessThanOrEqual(2)
+      expect(legacyBytes(index.text)).toBeLessThanOrEqual(Math.floor(49152 * 0.25))
+      expect(index.text).toContain("older legacy corrections omitted")
       for (const line of index.text.split("\n").filter((row) => /type=project_(decision|constraint)\b/.test(row))) {
         expect(line).not.toContain("content=partial")
       }
@@ -1521,6 +1701,18 @@ describe("memory core package", () => {
       const read = await MemoryRecall.read({ root: t.root, recordID: "project.md:Facts:long_preview_fact" })
       expect(read.status).toBe("found")
       if (read.status === "found") expect(read.text).toBe(long)
+    })
+  })
+
+  test("index freshness rejects an index built under the previous policy", async () => {
+    await use(async (t) => {
+      await Memory.enable({ root: t.root })
+      await Memory.remember({ root: t.root, key: "fresh_fact", text: "Freshness checks need index content." })
+      const state = await MemoryFiles.readState(t.root)
+      const rebuilt = await MemoryIndexer.rebuild({ root: t.root, state })
+
+      expect(rebuilt.text).toContain("policy=3")
+      expect(MemoryIndexer.fresh(rebuilt.text.replace("policy=3", "policy=2"), state.limits)).toBe(false)
     })
   })
 
@@ -2330,7 +2522,7 @@ describe("memory core package", () => {
     })
   })
 
-  test("correcting a project twin removes that fact and replaces the correction twin", async () => {
+  test("correcting a project twin rewrites that fact in place and leaves the correction twin", async () => {
     await use(async (t) => {
       await Memory.enable({ root: t.root })
       await Memory.apply({
@@ -2363,13 +2555,13 @@ describe("memory core package", () => {
       const corrections = await MemoryFiles.readSource(t.root, "corrections.md")
 
       expect(project).not.toContain("Project version.")
-      expect(corrections).toContain("- shared :: Replacement version.")
-      expect(corrections).not.toContain("Old correction version.")
+      expect(project).toContain("- shared :: Replacement version.")
+      expect(corrections).toContain("- shared :: Old correction version.")
       expect(corrections).toContain("- other :: Unrelated correction.")
     })
   })
 
-  test("correcting a correction twin replaces only that correction and preserves the project fact", async () => {
+  test("correcting a correction twin moves only that correction to the constraints and preserves the project fact", async () => {
     await use(async (t) => {
       await Memory.enable({ root: t.root })
       await Memory.apply({
@@ -2402,7 +2594,7 @@ describe("memory core package", () => {
       const corrections = await MemoryFiles.readSource(t.root, "corrections.md")
 
       expect(project).toContain("- shared :: Project version.")
-      expect(corrections).toContain("- shared :: Replacement version.")
+      expect(project).toContain("- shared :: Replacement version.")
       expect(corrections).not.toContain("Old correction version.")
       expect(corrections).toContain("- other :: Unrelated correction.")
     })
