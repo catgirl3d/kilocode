@@ -83,6 +83,7 @@
 
 ### Fixes & Enhancements
 
+- Keep the line counts on an edit card closer to the final diff while the edit is still being written: unchanged lines the model repeats around a change drop out of both numbers as the second text arrives, instead of staying counted as added and removed until the diff replaces them. While only one of the two texts has arrived, or while they differ by more than 400 lines, the count is still the rough one.
 - Keep the session price in the chat header of the sidebar and Agent Manager steady: it no longer disappears for a moment on every agent step of any session, every 30 seconds, or on focus changes, while organization policies that hide dollars still take effect immediately.
 - Keep the model's prompt cache warm when a background task reports back and when a new session starts: the shell line of the environment block no longer disappears for task notifications, and saved project memory now rides in the first message instead of the system prompt, so instructions, skills and tool definitions stay cached between sessions.
 - Show an error and keep the draft in the VS Code prompt box when the chat cannot hand a message or command to the extension, instead of leaving the message bubble and "Thinking" stuck with nothing sent.
