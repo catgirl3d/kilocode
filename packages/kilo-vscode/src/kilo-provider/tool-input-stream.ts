@@ -1,5 +1,6 @@
 import type { PartUpdate } from "../shared/stream-messages"
 import { partial } from "./partial-json"
+import { compare } from "./stream-diff" // fork_change
 
 type Tool = {
   id: string
@@ -80,6 +81,10 @@ function counts(name: string, input: Record<string, unknown>): StreamChanges | u
     const before = input.oldString
     const after = input.newString
     if (typeof before !== "string" && typeof after !== "string") return undefined
+    // fork_change start - count changed lines, not the context the model repeats
+    const diff = compare(before, after)
+    if (diff) return diff
+    // fork_change end
     return {
       additions: lines(typeof after === "string" ? after : ""),
       deletions: lines(typeof before === "string" ? before : ""),
@@ -142,7 +147,11 @@ export class ToolInputStream {
       return part
     }
     call.part = part
-    return show(part, call.shown, true)
+    // fork_change start - deltas after the last flush never reach `shown`. A running edit still carries both strings;
+    // slimPart drops write content and patch text, so those two keep the last count.
+    const changes = counts(part.tool, part.state.input ?? {}) ?? call.shown.changes
+    return show(part, { ...call.shown, changes }, true)
+    // fork_change end
   }
 
   /** Add one input fragment for a call that has not started to run. */
