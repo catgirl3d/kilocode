@@ -129,6 +129,26 @@
     "mode": "on"
   },
   {
+    "name": "dedupe on operation",
+    "input": "/memory dedupe on",
+    "result": "operation",
+    "operation": "dedupe",
+    "mode": "on"
+  },
+  {
+    "name": "dedupe off operation",
+    "input": "/memory dedupe off",
+    "result": "operation",
+    "operation": "dedupe",
+    "mode": "off"
+  },
+  {
+    "name": "dedupe mode usage",
+    "input": "/memory dedupe",
+    "result": "usage",
+    "reason": "Missing dedupe mode"
+  },
+  {
     "name": "remember operation keeps text",
     "input": "/memory remember use bun test from packages/opencode",
     "result": "operation",

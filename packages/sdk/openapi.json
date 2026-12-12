@@ -26967,6 +26967,9 @@
                         "verbose": {
                           "type": "boolean"
                         },
+                        "dedupe": {
+                          "type": "boolean"
+                        },
                         "capture": {
                           "type": "object",
                           "properties": {
@@ -27089,6 +27092,7 @@
                         "autoInject",
                         "autoConsolidate",
                         "verbose",
+                        "dedupe",
                         "capture",
                         "limits",
                         "stats"
@@ -27226,6 +27230,9 @@
                         "verbose": {
                           "type": "boolean"
                         },
+                        "dedupe": {
+                          "type": "boolean"
+                        },
                         "capture": {
                           "type": "object",
                           "properties": {
@@ -27348,6 +27355,7 @@
                         "autoInject",
                         "autoConsolidate",
                         "verbose",
+                        "dedupe",
                         "capture",
                         "limits",
                         "stats"
@@ -27484,6 +27492,9 @@
                         "verbose": {
                           "type": "boolean"
                         },
+                        "dedupe": {
+                          "type": "boolean"
+                        },
                         "capture": {
                           "type": "object",
                           "properties": {
@@ -27606,6 +27617,7 @@
                         "autoInject",
                         "autoConsolidate",
                         "verbose",
+                        "dedupe",
                         "capture",
                         "limits",
                         "stats"
@@ -27733,6 +27745,9 @@
                         "verbose": {
                           "type": "boolean"
                         },
+                        "dedupe": {
+                          "type": "boolean"
+                        },
                         "capture": {
                           "type": "object",
                           "properties": {
@@ -27855,6 +27870,7 @@
                         "autoInject",
                         "autoConsolidate",
                         "verbose",
+                        "dedupe",
                         "capture",
                         "limits",
                         "stats"
@@ -27963,6 +27979,9 @@
                         "verbose": {
                           "type": "boolean"
                         },
+                        "dedupe": {
+                          "type": "boolean"
+                        },
                         "capture": {
                           "type": "object",
                           "properties": {
@@ -28085,6 +28104,7 @@
                         "autoInject",
                         "autoConsolidate",
                         "verbose",
+                        "dedupe",
                         "capture",
                         "limits",
                         "stats"
@@ -28139,6 +28159,9 @@
                     "type": "boolean"
                   },
                   "verbose": {
+                    "type": "boolean"
+                  },
+                  "dedupe": {
                     "type": "boolean"
                   }
                 },
@@ -28211,6 +28234,9 @@
                         "verbose": {
                           "type": "boolean"
                         },
+                        "dedupe": {
+                          "type": "boolean"
+                        },
                         "capture": {
                           "type": "object",
                           "properties": {
@@ -28333,6 +28359,7 @@
                         "autoInject",
                         "autoConsolidate",
                         "verbose",
+                        "dedupe",
                         "capture",
                         "limits",
                         "stats"

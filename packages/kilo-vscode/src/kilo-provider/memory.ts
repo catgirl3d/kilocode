@@ -485,6 +485,7 @@ export class KiloProviderMemory {
     if (op === "purge") return this.purge(api, directory, message)
     if (op === "auto") return this.auto(api, directory, message)
     if (op === "verbose") return this.verbose(api, directory, message) // fork_change
+    if (op === "dedupe") return this.dedupe(api, directory, message) // fork_change
     if (op === "remember") return this.remember(api, directory, message)
     if (op === "correct") return this.correct(api, directory, message)
     return this.forget(api, directory, message)
@@ -556,6 +557,13 @@ export class KiloProviderMemory {
       return (await api.configure({ directory, verbose: message.mode === "on" }, { throwOnError: true })).data
     }
     throw new Error("Verbose mode is required")
+  }
+
+  private async dedupe(api: MemoryApi, directory: string, message: KiloProviderMemoryMessage) {
+    if (message.mode === "on" || message.mode === "off") {
+      return (await api.configure({ directory, dedupe: message.mode === "on" }, { throwOnError: true })).data
+    }
+    throw new Error("Dedupe mode is required")
   }
   // fork_change end
 }
