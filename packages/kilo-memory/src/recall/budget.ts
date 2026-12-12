@@ -17,7 +17,7 @@ export namespace MemoryBudget {
   }
 
   // fork_change start - Index composition policy version; bump when selection rules change so stale indexes rebuild.
-  const POLICY = 2
+  const POLICY = 3
   // fork_change end
 
   export function fingerprint(limits: MemorySchema.Limits) {
