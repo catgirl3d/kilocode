@@ -28,6 +28,7 @@ export interface MemoryContextValue {
   auto: (mode: "on" | "off") => void
   // fork_change start
   verbose: (mode: "on" | "off") => void
+  dedupe: (mode: "on" | "off") => void
   rebuild: () => void
   remember: () => void
   forget: () => void
@@ -154,7 +155,7 @@ export const MemoryProvider: ParentComponent = (props) => {
   }
 
   // fork_change start
-  const operation = (op: "enable" | "disable" | "rebuild" | "verbose", mode?: "on" | "off") => {
+  const operation = (op: "enable" | "disable" | "rebuild" | "verbose" | "dedupe", mode?: "on" | "off") => {
     // fork_change end
     if (!server.isConnected()) return
     setPending(key(id()))
@@ -321,6 +322,7 @@ export const MemoryProvider: ParentComponent = (props) => {
     auto,
     // fork_change start
     verbose: (mode) => operation("verbose", mode),
+    dedupe: (mode) => operation("dedupe", mode),
     rebuild: () => operation("rebuild"),
     remember: () => prompt("remember"),
     forget: () => prompt("forget"),

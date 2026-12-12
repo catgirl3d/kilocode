@@ -83,6 +83,7 @@
 
 ### Fixes & Enhancements
 
+- Add an optional memory setting that checks for the same fact before an automatic save and updates the existing record instead of adding a duplicate.
 - Rewrite a memory record in place when it is saved with the key or id of an existing record, so agents no longer see a stale rule next to its hidden correction. Remove the separate correct action from the agent tool, show legacy corrections first in the startup memory with a note that they override conflicting records, and report automatic saves that cannot tell which record to update as skipped instead of guessing.
 - Keep the line counts on an edit card closer to the final diff while the edit is still being written: unchanged lines the model repeats around a change drop out of both numbers as the second text arrives, instead of staying counted as added and removed until the diff replaces them. While only one of the two texts has arrived, or while they differ by more than 400 lines, the count is still the rough one.
 - Keep the session price in the chat header of the sidebar and Agent Manager steady: it no longer disappears for a moment on every agent step of any session, every 30 seconds, or on focus changes, while organization policies that hide dollars still take effect immediately.

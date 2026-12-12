@@ -1525,6 +1525,11 @@ export const dict = {
   "settings.context.memory.autoSave.title": "Auto-save project memory",
   "settings.context.memory.autoSave.description":
     "Automatically save durable project facts from completed turns when memory is enabled.",
+  // fork_change start - memory dedupe setting
+  "settings.context.memory.dedupe.title": "Check for duplicates before saving",
+  "settings.context.memory.dedupe.description":
+    "Before an automatic save, search project memory for the same fact and update it instead of adding a duplicate. Uses extra memory-model tokens.",
+  // fork_change end
   "settings.context.memory.storage.title": "Storage",
   "settings.context.memory.status.notLoaded": "Not loaded",
   "settings.context.memory.status.disabled": "Disabled",

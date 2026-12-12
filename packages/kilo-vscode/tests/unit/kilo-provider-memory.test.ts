@@ -314,4 +314,43 @@ describe("KiloProviderMemory", () => {
       input.mockRestore()
     }
   })
+
+  it("routes dedupe configuration for both modes", async () => {
+    const calls: unknown[] = []
+    const state = status("/repo")
+    const item = subject({
+      memory: {
+        configure: async (value: unknown) => {
+          calls.push(["configure", value])
+          return { data: { root: state.root, state: state.state } }
+        },
+        status: async () => ({ data: state }),
+      },
+    } as unknown as KiloClient)
+
+    await item.memory.run({ operation: "dedupe", mode: "on", sessionID: "ses_memory" })
+    await item.memory.run({ operation: "dedupe", mode: "off", sessionID: "ses_memory" })
+
+    expect(calls).toEqual([
+      ["configure", { directory: "/repo", dedupe: true }],
+      ["configure", { directory: "/repo", dedupe: false }],
+    ])
+    expect(item.posts).toContainEqual(
+      expect.objectContaining({ type: "memoryOperationResult", operation: "dedupe", ok: true }),
+    )
+    expect(item.posts.filter((post) => (post as { type?: string }).type === "memoryOperationResult")).toEqual([
+      expect.objectContaining({
+        type: "memoryOperationResult",
+        operation: "dedupe",
+        sessionID: "ses_memory",
+        ok: true,
+      }),
+      expect.objectContaining({
+        type: "memoryOperationResult",
+        operation: "dedupe",
+        sessionID: "ses_memory",
+        ok: true,
+      }),
+    ])
+  })
 })

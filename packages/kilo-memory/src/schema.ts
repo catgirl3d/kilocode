@@ -58,6 +58,7 @@ export namespace MemorySchema {
     autoInject: boolean
     autoConsolidate: boolean
     verbose: boolean
+    dedupe: boolean // fork_change
     capture: Capture
     limits: Limits
     stats: Stats
@@ -161,6 +162,7 @@ export namespace MemorySchema {
       autoInject: true,
       autoConsolidate: true,
       verbose: false,
+      dedupe: false, // fork_change
       capture: { ...capture },
       limits: { ...limits },
       stats: { ...stats },
@@ -179,6 +181,7 @@ export namespace MemorySchema {
       autoInject: input.autoInject,
       autoConsolidate: input.autoConsolidate,
       verbose: input.verbose,
+      dedupe: input.dedupe, // fork_change
       capture: input.capture,
       stats: input.stats,
     }
@@ -200,6 +203,7 @@ export namespace MemorySchema {
       autoInject: true,
       autoConsolidate: bool(input.autoConsolidate, base.autoConsolidate),
       verbose: bool(input.verbose, base.verbose),
+      dedupe: bool(input.dedupe, base.dedupe), // fork_change
       capture: {
         mode: "selective",
         turnClose: bool(cap.turnClose, base.capture.turnClose),

@@ -30,6 +30,7 @@ import {
 import { MemoryDigest } from "../capture/digest"
 import { MemoryOperations } from "../capture/operations"
 import { MemoryRedact } from "../capture/redact"
+import { MemoryTwins } from "../capture/twins" // fork_change
 import { MemorySchema } from "../schema"
 import { MemoryShared } from "../recall/shared"
 import { MemoryEvents } from "./events"
@@ -413,12 +414,39 @@ export namespace MemoryCapture {
           }
           const verified = verifySkips({ skipped: parsed.skipped, items })
           const deduped = duplicateOps({ ops: parseOps(parsed), skipped: verified.skipped, items })
+          // fork_change start - [fork] search memory before writing; merge into an existing record
+          const twins = state.dedupe
+            ? yield* Effect.promise(() =>
+                MemoryTwins.resolve({
+                  root,
+                  state,
+                  ops: deduped.ops,
+                  items,
+                  signal,
+                  run: async (call) => {
+                    const out = await input.model.run({
+                      handle: model!,
+                      sessionID: input.sessionID,
+                      system: call.system,
+                      prompt: call.prompt,
+                      timeoutMs: state.capture.timeoutMs,
+                      signal,
+                    })
+                    return { text: out.text, tokens: usage(out.usage) }
+                  },
+                }),
+              )
+            : undefined
+          const final = twins
+            ? duplicateOps({ ops: twins.ops, skipped: [...deduped.skipped, ...twins.skipped], items })
+            : deduped
+          // fork_change end
           return {
-            ops: deduped.ops,
-            tokens: usage(result.result.usage),
+            ops: final.ops, // fork_change
+            tokens: usage(result.result.usage) + (twins?.tokens ?? 0), // fork_change
             fallback: false,
             reason: undefined as string | undefined,
-            skipped: deduped.skipped,
+            skipped: final.skipped, // fork_change
             existingKeys: inventoryKeys,
           }
         })
