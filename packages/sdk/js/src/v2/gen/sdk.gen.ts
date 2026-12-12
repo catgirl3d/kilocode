@@ -11474,6 +11474,7 @@ export class Memory extends HeyApiClient {
       workspace?: string
       autoConsolidate?: boolean
       verbose?: boolean
+      dedupe?: boolean
     },
     options?: Options<never, ThrowOnError>,
   ) {
@@ -11486,6 +11487,7 @@ export class Memory extends HeyApiClient {
             { in: "query", key: "workspace" },
             { in: "body", key: "autoConsolidate" },
             { in: "body", key: "verbose" },
+            { in: "body", key: "dedupe" },
           ],
         },
       ],

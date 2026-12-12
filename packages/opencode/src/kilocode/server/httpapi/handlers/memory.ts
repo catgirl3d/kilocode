@@ -56,7 +56,13 @@ export const memoryHandlers = HttpApiBuilder.group(InstanceHttpApi, "memory", (h
         yield* api(
           svc.configure({
             ctx,
-            settings: { autoConsolidate: req.payload.autoConsolidate, verbose: req.payload.verbose },
+            // fork_change start
+            settings: {
+              autoConsolidate: req.payload.autoConsolidate,
+              verbose: req.payload.verbose,
+              dedupe: req.payload.dedupe,
+            },
+            // fork_change end
           }),
         ),
       )
