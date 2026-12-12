@@ -1,4 +1,5 @@
 import { MemoryBudget } from "./budget"
+import { MemoryCorrection } from "../correction" // fork_change
 import { MemoryDigest } from "../capture/digest"
 import { MemoryFiles } from "../storage/store"
 import { MemoryIndexFormat } from "./index-format"
@@ -27,11 +28,6 @@ export namespace MemoryIndexer {
       return input.maxSessionLineChars
     },
   }
-  // fork_change start - [fork] Pass-2 routing keeps only the newest correction previews.
-  const routing = {
-    corrections: 2,
-  }
-  // fork_change end
   const guard = {
     covered: 32,
   }
@@ -212,6 +208,27 @@ export namespace MemoryIndexer {
     const current = stored ?? latest
     // fork_change end
     const ranked = newest(projectItems) // fork_change
+    // fork_change start - [fork] Legacy corrections lead the core in full; with their pointer they stay within a share of the budget.
+    const sorted = newest(correctionItems)
+    const head = MemoryCorrection.legacy(
+      MemoryIndexFormat.lines("CORRECTION", sorted, { full: true }),
+      Math.floor(max * MemoryCorrection.share),
+      (omitted) =>
+        MemoryIndexFormat.record({
+          kind: "LEGACY_CORRECTION_POINTER",
+          id: "corrections.legacy",
+          source: "corrections.md",
+          updated: sorted.at(sorted.length - omitted)?.updatedAt ?? "unknown",
+          text: `${omitted} older legacy corrections omitted; kilo_memory_recall mode=catalog lists them, mode=read shows one in full`,
+        }),
+      MemoryIndexFormat.record({
+        kind: "LEGACY_CORRECTION_RULE",
+        id: "corrections.rule",
+        source: "corrections.md",
+        text: MemoryCorrection.precedence,
+      }),
+    )
+    // fork_change end
     const all = [...correctionItems, ...projectItems, ...environmentItems]
     const durable = [...projectItems, ...environmentItems]
     const candidates = distinct(recent.slice(1).filter((item) => !MemoryDigest.empty(item)))
@@ -247,6 +264,7 @@ export namespace MemoryIndexer {
       max,
       // fork_change start - [fork] Two-pass selection: protected core, then routing previews in a fixed order.
       core: [
+        { full: head, preview: () => entries(head) },
         {
           full: current ? [session(current, { limits, latest: true, full: true })] : [],
           preview: () => (current ? entries([session(current, { limits, latest: true })]) : []),
@@ -265,11 +283,6 @@ export namespace MemoryIndexer {
         { entries: entries(MemoryIndexFormat.hints(all)) },
         {
           entries: entries(MemoryIndexFormat.project(ranked, { exclude: ["PROJECT_DECISION", "PROJECT_CONSTRAINT"] })),
-        },
-        {
-          entries: entries(
-            MemoryIndexFormat.lines("CORRECTION", newest(correctionItems).slice(0, routing.corrections)),
-          ),
         },
         { entries: entries(sessions) },
         { entries: entries(pointer) },

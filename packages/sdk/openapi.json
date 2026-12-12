@@ -26505,7 +26505,7 @@
                         "properties": {
                           "reason": {
                             "type": "string",
-                            "enum": ["self_referential", "out_of_scope", "secret"]
+                            "enum": ["self_referential", "out_of_scope", "secret", "conflict"]
                           },
                           "text": {
                             "type": "string"
@@ -26661,7 +26661,7 @@
                         "properties": {
                           "reason": {
                             "type": "string",
-                            "enum": ["self_referential", "out_of_scope", "secret"]
+                            "enum": ["self_referential", "out_of_scope", "secret", "conflict"]
                           },
                           "text": {
                             "type": "string"
@@ -26726,7 +26726,7 @@
             }
           }
         },
-        "description": "Persist explicit corrective memory under corrections.md.",
+        "description": "Rewrite the record matching the key in place, or save a new project constraint.",
         "summary": "Remember correction",
         "requestBody": {
           "content": {
@@ -26808,7 +26808,7 @@
                         "properties": {
                           "reason": {
                             "type": "string",
-                            "enum": ["self_referential", "out_of_scope", "secret"]
+                            "enum": ["self_referential", "out_of_scope", "secret", "conflict"]
                           },
                           "text": {
                             "type": "string"

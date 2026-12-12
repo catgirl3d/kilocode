@@ -19961,7 +19961,7 @@ export type MemoryRememberResponses = {
     added: number
     removed: number
     skipped: Array<{
-      reason: "self_referential" | "out_of_scope" | "secret"
+      reason: "self_referential" | "out_of_scope" | "secret" | "conflict"
       text?: string
     }>
     index: {
@@ -20011,7 +20011,7 @@ export type MemoryCorrectResponses = {
     added: number
     removed: number
     skipped: Array<{
-      reason: "self_referential" | "out_of_scope" | "secret"
+      reason: "self_referential" | "out_of_scope" | "secret" | "conflict"
       text?: string
     }>
     index: {
@@ -20060,7 +20060,7 @@ export type MemoryForgetResponses = {
     added: number
     removed: number
     skipped: Array<{
-      reason: "self_referential" | "out_of_scope" | "secret"
+      reason: "self_referential" | "out_of_scope" | "secret" | "conflict"
       text?: string
     }>
     index: {

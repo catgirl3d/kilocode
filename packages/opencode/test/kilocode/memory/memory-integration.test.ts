@@ -393,6 +393,7 @@ describe("KiloMemory integration", () => {
       expect(after.decisions).toBe("")
       expect(after.sources.project).toContain("stable_fact")
       expect(after.sources.project).not.toContain("disabled_fact")
+      expect(after.sources.project).not.toContain("Do not correct while disabled")
       expect(after.sources.corrections).not.toContain("Do not correct while disabled")
     })
   })
