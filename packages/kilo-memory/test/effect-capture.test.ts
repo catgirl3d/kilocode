@@ -12,6 +12,7 @@ import type { MemoryPorts } from "../src/effect/ports"
 import { MemoryService } from "../src/effect/service"
 import { MemoryTimers } from "../src/effect/timers"
 import { MemorySchema } from "../src/schema"
+import { MemoryMarkdown } from "../src/storage/markdown"
 import { MemoryPaths } from "../src/storage/paths"
 import { MemoryFiles } from "../src/storage/store"
 
@@ -438,6 +439,108 @@ describe("MemoryCapture (fake ports)", () => {
       expect(shown.sources.project).toContain("Deploy to production now.")
       expect(shown.sources.project).not.toContain("Deploy to staging.")
     } finally {
+      await t.done()
+    }
+  })
+
+  test("turn-close append_correction and upsert rewrite their existing constraints in place", async () => {
+    const t = await tmp()
+    try {
+      await KiloMemory.enable({ root: t.root })
+      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
+      await KiloMemory.apply({
+        root: t.root,
+        ops: [
+          {
+            action: "add",
+            file: "project.md",
+            section: "Constraints",
+            key: "worktree.update_from_saved_base",
+            text: "Update worktrees from the saved base with merge.",
+          },
+          { action: "add", file: "project.md", section: "Constraints", key: "deploy_rule", text: "Deploy anywhere." },
+        ],
+      })
+
+      const result = await run({
+        root: t.root,
+        session: session(view()),
+        model: model({
+          digest: '{"topic":"repo","summary":"Explored repo setup. Next: verify."}',
+          typed: JSON.stringify({
+            operations: [
+              {
+                op: "append_correction",
+                key: "worktree.update_from_saved_base",
+                value: "Update worktrees from the saved base with rebase only.",
+              },
+              { op: "upsert_project_fact", key: "deploy_rule", value: "Deploy only from main." },
+            ],
+            skipped: [],
+          }),
+        }),
+      })
+
+      expect(result).toMatchObject({ skipped: false, operationCount: 2 })
+      const shown = await KiloMemory.show({ root: t.root })
+      const records = MemoryMarkdown.parse(shown.sources.project)
+      expect(records).toHaveLength(2)
+      expect(records).toContainEqual({
+        section: "Constraints",
+        key: "worktree.update_from_saved_base",
+        text: "Update worktrees from the saved base with rebase only.",
+      })
+      expect(records).toContainEqual({ section: "Constraints", key: "deploy_rule", text: "Deploy only from main." })
+      expect(MemoryMarkdown.parse(shown.sources.corrections)).toHaveLength(0)
+    } finally {
+      await t.done()
+    }
+  })
+
+  test("turn-close notice names the file a routed rewrite changed and leaves out dropped writes", async () => {
+    const t = await tmp()
+    const events: MemoryEvents.Status[] = []
+    try {
+      await KiloMemory.enable({ root: t.root })
+      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
+      await KiloMemory.apply({
+        root: t.root,
+        ops: [
+          { action: "add", file: "environment.md", section: "Commands", key: "test_command", text: "bun test" },
+          { action: "add", file: "project.md", section: "Facts", key: "twin", text: "Fact twin." },
+          { action: "add", file: "project.md", section: "Constraints", key: "twin", text: "Constraint twin." },
+        ],
+      })
+      MemoryEvents.setSink((input) => {
+        events.push(input.payload)
+      })
+
+      const result = await run({
+        root: t.root,
+        session: session(view()),
+        model: model({
+          digest: '{"topic":"repo","summary":"Explored repo setup. Next: verify."}',
+          typed: JSON.stringify({
+            operations: [
+              { op: "upsert_project_fact", key: "test_command", value: "bun test from packages/opencode" },
+              { op: "upsert_project_fact", key: "twin", value: "Ambiguous rewrite." },
+            ],
+            skipped: [],
+          }),
+        }),
+      })
+
+      expect(result).toMatchObject({ skipped: false, operationCount: 1 })
+      const shown = await KiloMemory.show({ root: t.root })
+      expect(shown.sources.environment).toContain("- test_command :: bun test from packages/opencode")
+      const details = events.flatMap((item) => (item.detail?.type === "saved" ? [item.detail] : []))
+      expect(details.length).toBeGreaterThan(0)
+      for (const detail of details) {
+        expect(detail.sources).toEqual(["environment.md:test_command"])
+        expect(detail.message).not.toContain("twin")
+      }
+    } finally {
+      MemoryEvents.setSink(() => {})
       await t.done()
     }
   })
