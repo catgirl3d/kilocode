@@ -1,3 +1,4 @@
+import { MemoryCorrection } from "./correction" // fork_change
 import { MemoryFiles } from "./storage/store"
 import { MemoryIndexer } from "./recall/indexer"
 import { MemoryNotice } from "./memory-notice"
@@ -191,7 +192,7 @@ export namespace Memory {
     result: MemoryOperations.Result
     // fork_change end
   }): Promise<Apply> {
-    const accepted = input.ops.filter((item) => item.action !== "add" || !MemoryOperations.secret(item)) // fork_change
+    const written = input.result.written // fork_change - [fork] report what was written, not what was proposed
     // Auto-capture skips a secret-like op and applies the rest. An explicit save whose only effect
     // was rejecting secret content must fail loudly rather than silently drop it; a mixed explicit
     // batch that still applied something keeps the skip as a record.
@@ -216,7 +217,7 @@ export namespace Memory {
             detail: {
               type: "saved" as const,
               message: MemoryNotice.message({
-                ops: accepted,
+                ops: written, // fork_change
                 // fork_change start - Use shared result fields when building saved notifications.
                 added: input.result.added,
                 removed: input.result.removed,
@@ -228,8 +229,8 @@ export namespace Memory {
               added: input.result.added,
               removed: input.result.removed,
               // fork_change end
-              sources: MemoryShared.refs(accepted),
-              files: MemoryShared.files(accepted),
+              sources: MemoryShared.refs(written), // fork_change
+              files: MemoryShared.files(written), // fork_change
             },
           }
         : {}),
@@ -246,7 +247,7 @@ export namespace Memory {
   }): Promise<Apply> {
     const trigger = input.trigger ?? "explicit"
     const ops = trigger === "explicit" ? input.ops : input.ops.filter((item) => item.action !== "remove")
-    const result = await MemoryOperations.apply({ root: input.root, ops })
+    const result = await MemoryOperations.apply({ root: input.root, ops, auto: trigger !== "explicit" })
     return complete({ root: input.root, ops, trigger, result })
   }
   // fork_change end
@@ -254,6 +255,18 @@ export namespace Memory {
   export async function forget(input: { root: string; query: string; sessionID?: string }) {
     return apply({ ...input, ops: [{ action: "remove", query: input.query }] })
   }
+
+  // fork_change start - [fork] A key or id of an existing record rewrites it in place; otherwise the add lands at its own file and section.
+  async function write(input: { root: string; add: MemoryOperations.Add; strict: boolean }) {
+    const result = await MemoryOperations.write({
+      root: input.root,
+      query: input.add.key,
+      add: input.add,
+      strict: input.strict,
+    })
+    return complete({ root: input.root, ops: [input.add], trigger: "explicit", result })
+  }
+  // fork_change end
 
   export async function remember(input: {
     root: string
@@ -263,39 +276,35 @@ export namespace Memory {
     section?: string
     sessionID?: string
   }) {
-    return apply({
-      ...input,
-      ops: [
-        {
-          action: "add",
-          file: input.file,
-          section: input.section,
-          key: input.key ?? key(input.text),
-          text: input.text,
-        },
-      ],
+    // fork_change start - [fork] Route through the shared in-place write.
+    return write({
+      root: input.root,
+      strict: input.key !== undefined,
+      add: {
+        action: "add",
+        file: input.file,
+        section: input.section,
+        key: input.key ?? key(input.text),
+        text: input.text,
+      },
     })
+    // fork_change end
   }
 
   export async function correct(input: { root: string; text: string; key?: string; sessionID?: string }) {
-    // fork_change start - Replace the uniquely matched record when saving a correction.
-    const query = input.key ?? key(input.text)
-    const add: MemoryOperations.Add = {
-      action: "add",
-      file: "corrections.md",
-      section: "Corrections",
-      key: query,
-      text: input.text,
-    }
-    const ops = [add]
-    const result = await MemoryOperations.correct({ root: input.root, query, add })
-    return complete({
+    // fork_change start - Rewrite the uniquely matched record when saving a correction; without a match it becomes a project constraint.
+    return write({
       root: input.root,
-      ops,
-      trigger: "explicit",
-      // fork_change end
-      result,
+      strict: input.key !== undefined,
+      add: {
+        action: "add",
+        file: MemoryCorrection.home.file,
+        section: MemoryCorrection.home.section,
+        key: input.key ?? key(input.text),
+        text: input.text,
+      },
     })
+    // fork_change end
   }
 
   export async function purge(input: { root: string }) {

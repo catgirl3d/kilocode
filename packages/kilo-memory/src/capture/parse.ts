@@ -20,6 +20,7 @@ const skip = z
     "self_referential",
     "quota_guard",
     "rate_limit_guard",
+    "conflict", // fork_change - [fork] set by the applier, never asked of the model
   ])
   .catch("unsupported")
 
@@ -188,7 +189,7 @@ function env(input: string | undefined) {
 export function parseOps(input: z.infer<typeof typedSchema>): MemoryOperations.Op[] {
   return input.operations.flatMap((op): MemoryOperations.Op[] => {
     if (op.op === "remove_memory") return [{ action: "remove", query: op.query.trim() }]
-    if (op.op === "append_correction") return add(op, "corrections.md", "Corrections")
+    if (op.op === "append_correction") return add(op, "project.md", "Constraints") // fork_change - [fork] corrections rewrite their target or become constraints
     if (op.op === "upsert_project_decision") return add(op, "project.md", "Decisions")
     if (op.op === "upsert_project_constraint") return add(op, "project.md", "Constraints")
     if (op.op === "upsert_project_fact") return add(op, "project.md", "Facts")

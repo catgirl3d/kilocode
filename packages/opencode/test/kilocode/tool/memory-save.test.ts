@@ -28,7 +28,7 @@ const ctx: Tool.Context = {
 }
 
 type SaveParams = {
-  action: "remember" | "correct" | "forget" | "skip"
+  action: "remember" | "forget" | "skip"
   text?: string
   query?: string
   key?: string
@@ -109,6 +109,12 @@ describe("kilo_memory_save", () => {
     expect(() => decode({ action: "remember", key: "k".repeat(257), text: "ok" })).toThrow()
   })
 
+  test("rejects the removed correct action", () => {
+    const decode = Schema.decodeUnknownSync(MemoryTool.SaveParameters)
+
+    expect(() => decode({ action: "correct", key: "kilo_cli_tui", text: "ok" })).toThrow()
+  })
+
   test("defaults mutating memory tool permission to ask", () => {
     const kilo = KiloAgent.prepare({}, { experimentalSharedAgentBoard: false })
 
@@ -116,7 +122,7 @@ describe("kilo_memory_save", () => {
     expect(Permission.evaluate("kilo_memory_save", "remember", kilo.defaultsPatch).action).toBe("ask")
   })
 
-  test("remembers, corrects, and forgets explicit project memory", async () => {
+  test("remembers, rewrites in place, and forgets explicit project memory", async () => {
     await using dir = await tmpdir({ git: true })
     await withConfig(path.join(dir.path, "global", ".kilo"), async () => {
       const memory = { directory: dir.path, worktree: dir.path }
@@ -136,7 +142,7 @@ describe("kilo_memory_save", () => {
       const corrected = await execute(
         dir.path,
         {
-          action: "correct",
+          action: "remember",
           key: "kilo_cli_tui",
           text: "Kilo CLI should be treated as a terminal UI.",
         },
@@ -145,9 +151,10 @@ describe("kilo_memory_save", () => {
       const shown = await KiloMemory.show({ ctx: memory })
 
       expect(saved.title).toBe("Kilo memory saved: 1 op")
-      expect(corrected.title).toBe("Kilo memory correction saved: 1 op")
-      expect(shown.sources.project).not.toContain("kilo_cli_tui")
-      expect(shown.sources.corrections).toContain("- kilo_cli_tui :: Kilo CLI should be treated as a terminal UI.")
+      expect(corrected.title).toBe("Kilo memory saved: 1 op")
+      expect(shown.sources.project).not.toContain("Kilo CLI is a TUI.")
+      expect(shown.sources.project).toContain("- kilo_cli_tui :: Kilo CLI should be treated as a terminal UI.")
+      expect(shown.sources.corrections).not.toContain("kilo_cli_tui")
 
       const forgotten = await execute(dir.path, { action: "forget", query: "kilo_cli_tui" }, gate)
       const next = await KiloMemory.show({ ctx: memory })
@@ -156,7 +163,7 @@ describe("kilo_memory_save", () => {
       expect(next.sources.project).not.toContain("kilo_cli_tui")
       expect(next.sources.corrections).not.toContain("kilo_cli_tui")
       expect(asks.map((req) => req.permission)).toEqual(["kilo_memory_save", "kilo_memory_save", "kilo_memory_save"])
-      expect(asks.map((req) => req.patterns)).toEqual([["remember"], ["correct"], ["forget"]])
+      expect(asks.map((req) => req.patterns)).toEqual([["remember"], ["remember"], ["forget"]])
       expect(asks.map((req) => req.always)).toEqual([[], [], []])
       expect(asks.map((req) => req.metadata.disableAlways)).toEqual([true, true, true])
       expect(asks[0].metadata).toMatchObject({
@@ -165,7 +172,7 @@ describe("kilo_memory_save", () => {
         text: "Kilo CLI is a TUI.",
       })
       expect(asks[1].metadata).toMatchObject({
-        action: "correct",
+        action: "remember",
         key: "kilo_cli_tui",
         text: "Kilo CLI should be treated as a terminal UI.",
       })
@@ -173,6 +180,28 @@ describe("kilo_memory_save", () => {
         action: "forget",
         query: "kilo_cli_tui",
       })
+    })
+  })
+
+  test("names the file a remember actually rewrote in its metadata", async () => {
+    await using dir = await tmpdir({ git: true })
+    await withConfig(path.join(dir.path, "global", ".kilo"), async () => {
+      const memory = { directory: dir.path, worktree: dir.path }
+      await KiloMemory.enable({ ctx: memory })
+      await KiloMemory.apply({
+        ctx: memory,
+        ops: [{ action: "add", file: "environment.md", section: "Commands", key: "cli_tests", text: "bun test" }],
+      })
+
+      const saved = await execute(
+        dir.path,
+        { action: "remember", key: "cli_tests", text: "bun test from packages/opencode" },
+        approved([]),
+      )
+      const shown = await KiloMemory.show({ ctx: memory })
+
+      expect(shown.sources.environment).toContain("- cli_tests :: bun test from packages/opencode")
+      expect(saved.metadata.sources).toEqual(["environment.md"])
     })
   })
 
@@ -263,7 +292,7 @@ describe("kilo_memory_save", () => {
           execute(
             dir.path,
             {
-              action: "correct",
+              action: "remember",
               key: "stable_fact",
               text: "Injected correction should not save.",
             },
@@ -287,11 +316,12 @@ describe("kilo_memory_save", () => {
       const shown = await KiloMemory.show({ ctx: memory })
 
       expect(asks.map((req) => req.permission)).toEqual(["kilo_memory_save", "kilo_memory_save", "kilo_memory_save"])
-      expect(asks.map((req) => req.metadata.action)).toEqual(["remember", "correct", "forget"])
+      expect(asks.map((req) => req.metadata.action)).toEqual(["remember", "remember", "forget"])
       expect(shown.sources.project).toContain("- stable_fact :: Keep this fact.")
-      expect(shown.sources.corrections).toContain("- stable_correction :: Keep this correction.")
+      expect(shown.sources.project).toContain("- stable_correction :: Keep this correction.")
       expect(shown.sources.project).not.toContain("poison")
       expect(shown.sources.project).not.toContain("Injected memory should not save")
+      expect(shown.sources.project).not.toContain("Injected correction should not save")
       expect(shown.sources.corrections).not.toContain("Injected correction should not save")
     })
   })
