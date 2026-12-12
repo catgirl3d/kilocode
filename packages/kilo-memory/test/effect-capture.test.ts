@@ -4,6 +4,8 @@ import os from "os"
 import path from "path"
 import { Effect } from "effect"
 import { digestPrompt, typedPrompt } from "../src/capture/capture"
+import { MemoryOperations } from "../src/capture/operations"
+import { MemoryTwins } from "../src/capture/twins"
 import { MemoryCapture } from "../src/effect/capture"
 import { MemoryEvents } from "../src/effect/events"
 import { KiloMemory } from "../src/effect/index"
@@ -438,6 +440,295 @@ describe("MemoryCapture (fake ports)", () => {
       const shown = await KiloMemory.show({ root: t.root })
       expect(shown.sources.project).toContain("Deploy to production now.")
       expect(shown.sources.project).not.toContain("Deploy to staging.")
+    } finally {
+      await t.done()
+    }
+  })
+
+  test("dedupe rewrites a lexical twin before automatic memory is saved", async () => {
+    const t = await tmp()
+    const calls: string[] = []
+    let decision = 0
+    try {
+      await KiloMemory.enable({ root: t.root })
+      await KiloMemory.apply({
+        root: t.root,
+        ops: [
+          {
+            action: "add",
+            file: "project.md",
+            section: "Facts",
+            key: "nebula_deploy",
+            text: "Deploy the nebula service through the staging gateway.",
+          },
+        ],
+      })
+      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true, dedupe: true } })
+      const cost = (system: string) => ({
+        totalTokens:
+          system === digestPrompt ? 2 : system === typedPrompt ? 4 : system === MemoryTwins.pickPrompt ? 6 : 8,
+      })
+      const model: MemoryPorts.ModelPort = {
+        resolve: () => Effect.succeed({ handle: {} }),
+        run: async ({ system }) => {
+          calls.push(system)
+          if (system === digestPrompt) {
+            return { text: '{"topic":"repo","summary":"Explored repo setup."}', usage: cost(system) }
+          }
+          if (system === typedPrompt) {
+            return {
+              text: JSON.stringify({
+                operations: [
+                  {
+                    op: "upsert_project_fact",
+                    key: "nebula_deploy_rule_one",
+                    value: "Nebula endpoint is published using the staging gateway.",
+                  },
+                  {
+                    op: "upsert_project_fact",
+                    key: "nebula_deploy_rule_two",
+                    value: "Nebula endpoint is published using the staging gateway after review.",
+                  },
+                ],
+                skipped: [],
+              }),
+              usage: cost(system),
+            }
+          }
+          if (system === MemoryTwins.pickPrompt) return { text: '{"matches":{}}', usage: cost(system) }
+          if (system === MemoryTwins.decidePrompt) {
+            const value =
+              decision++ === 0
+                ? "Deploy the nebula service through the staging gateway after validation."
+                : "Deploy the nebula service through the staging gateway after validation and review."
+            return {
+              text: JSON.stringify({
+                records: { nebula_deploy: "same" },
+                action: "rewrite",
+                key: "nebula_deploy",
+                value,
+              }),
+              usage: cost(system),
+            }
+          }
+          return { text: "{}", usage: cost(system) }
+        },
+      }
+
+      const result = await run({ root: t.root, session: session(view()), model })
+      const shown = await KiloMemory.show({ root: t.root })
+
+      expect(result).toMatchObject({ skipped: false, operationCount: 1 })
+      expect(result).toHaveProperty("tokens", 28)
+      expect(shown.sources.project).toContain(
+        "- nebula_deploy :: Deploy the nebula service through the staging gateway after validation and review.",
+      )
+      expect(shown.sources.project).not.toContain("nebula_deploy_rule_one")
+      expect(shown.sources.project).not.toContain("nebula_deploy_rule_two")
+      expect(MemoryMarkdown.parse(shown.sources.project)).toHaveLength(1)
+      expect(calls).toHaveLength(5)
+      expect(calls.filter((system) => system === digestPrompt)).toHaveLength(1)
+      expect(calls.filter((system) => system === typedPrompt)).toHaveLength(1)
+      expect(calls.filter((system) => system === MemoryTwins.pickPrompt)).toHaveLength(1)
+      expect(calls.filter((system) => system === MemoryTwins.decidePrompt)).toHaveLength(2)
+    } finally {
+      await t.done()
+    }
+  })
+
+  test("dedupe skip reaches the capture status without changing the existing line", async () => {
+    const t = await tmp()
+    const events: MemoryEvents.Status[] = []
+    const calls: string[] = []
+    try {
+      await KiloMemory.enable({ root: t.root })
+      await KiloMemory.apply({
+        root: t.root,
+        ops: [
+          {
+            action: "add",
+            file: "project.md",
+            section: "Facts",
+            key: "nebula_deploy",
+            text: "Deploy the nebula service through the staging gateway.",
+          },
+        ],
+      })
+      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true, dedupe: true } })
+      const before = await MemoryFiles.readSource(t.root, "project.md")
+      MemoryEvents.setSink((input) => {
+        events.push(input.payload)
+      })
+      const model: MemoryPorts.ModelPort = {
+        resolve: () => Effect.succeed({ handle: {} }),
+        run: async ({ system }) => {
+          calls.push(system)
+          if (system === digestPrompt)
+            return { text: '{"topic":"repo","summary":"Explored repo setup."}', usage: USAGE }
+          if (system === typedPrompt) {
+            return {
+              text: JSON.stringify({
+                operations: [
+                  {
+                    op: "upsert_project_fact",
+                    key: "nebula_deploy_rule",
+                    value: "Nebula endpoint is published using the staging gateway.",
+                  },
+                ],
+                skipped: [],
+              }),
+              usage: USAGE,
+            }
+          }
+          if (system === MemoryTwins.pickPrompt) return { text: '{"matches":{}}', usage: USAGE }
+          if (system === MemoryTwins.decidePrompt) {
+            return {
+              text: JSON.stringify({ records: { nebula_deploy: "same" }, action: "skip", key: "nebula_deploy" }),
+              usage: USAGE,
+            }
+          }
+          return { text: "{}", usage: USAGE }
+        },
+      }
+
+      const result = await run({ root: t.root, session: session(view()), model })
+      const after = await MemoryFiles.readSource(t.root, "project.md")
+      const detail = events.find((item) => item.detail?.type === "skipped")?.detail
+
+      expect(result).toMatchObject({ skipped: false, operationCount: 0 })
+      expect(after).toBe(before)
+      expect(detail).toMatchObject({ type: "skipped", skippedCount: 1 })
+      expect(calls.filter((system) => system === MemoryTwins.decidePrompt)).toHaveLength(1)
+    } finally {
+      MemoryEvents.setSink(() => {})
+      await t.done()
+    }
+  })
+
+  test("second duplicate filtering rejects a merged rewrite without changing the line", async () => {
+    const t = await tmp()
+    const events: MemoryEvents.Status[] = []
+    const calls: string[] = []
+    const merged = "Config preference scope/write behavior was investigated."
+    expect(MemoryOperations.reject({ text: merged })).toMatchObject({ reason: "self_referential" })
+    try {
+      await KiloMemory.enable({ root: t.root })
+      await KiloMemory.apply({
+        root: t.root,
+        ops: [
+          {
+            action: "add",
+            file: "project.md",
+            section: "Facts",
+            key: "nebula_deploy",
+            text: "Deploy the nebula service through the staging gateway.",
+          },
+        ],
+      })
+      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true, dedupe: true } })
+      const before = await MemoryFiles.readSource(t.root, "project.md")
+      MemoryEvents.setSink((input) => {
+        events.push(input.payload)
+      })
+      const model: MemoryPorts.ModelPort = {
+        resolve: () => Effect.succeed({ handle: {} }),
+        run: async ({ system }) => {
+          calls.push(system)
+          if (system === digestPrompt)
+            return { text: '{"topic":"repo","summary":"Explored repo setup."}', usage: USAGE }
+          if (system === typedPrompt) {
+            return {
+              text: JSON.stringify({
+                operations: [
+                  {
+                    op: "upsert_project_fact",
+                    key: "nebula_deploy_rule",
+                    value: "Nebula endpoint is published using the staging gateway.",
+                  },
+                ],
+                skipped: [],
+              }),
+              usage: USAGE,
+            }
+          }
+          if (system === MemoryTwins.pickPrompt) return { text: '{"matches":{}}', usage: USAGE }
+          if (system === MemoryTwins.decidePrompt) {
+            return {
+              text: JSON.stringify({
+                records: { nebula_deploy: "same" },
+                action: "rewrite",
+                key: "nebula_deploy",
+                value: merged,
+              }),
+              usage: USAGE,
+            }
+          }
+          return { text: "{}", usage: USAGE }
+        },
+      }
+
+      const result = await run({ root: t.root, session: session(view()), model })
+      const after = await MemoryFiles.readSource(t.root, "project.md")
+      const detail = events.find((item) => item.detail?.type === "skipped")?.detail
+
+      expect(result).toMatchObject({ skipped: false, operationCount: 0 })
+      expect(after).toBe(before)
+      expect(detail).toMatchObject({ type: "skipped", skippedCount: 1 })
+      expect(calls.filter((system) => system === MemoryTwins.decidePrompt)).toHaveLength(1)
+    } finally {
+      MemoryEvents.setSink(() => {})
+      await t.done()
+    }
+  })
+
+  test("dedupe disabled does not call the dedupe model steps", async () => {
+    const t = await tmp()
+    const calls: string[] = []
+    try {
+      await KiloMemory.enable({ root: t.root })
+      await KiloMemory.apply({
+        root: t.root,
+        ops: [
+          {
+            action: "add",
+            file: "project.md",
+            section: "Facts",
+            key: "nebula_deploy",
+            text: "Deploy the nebula service through the staging gateway.",
+          },
+        ],
+      })
+      const model: MemoryPorts.ModelPort = {
+        resolve: () => Effect.succeed({ handle: {} }),
+        run: async ({ system }) => {
+          calls.push(system)
+          if (system === digestPrompt) return { text: "{}", usage: USAGE }
+          if (system === typedPrompt) {
+            return {
+              text: JSON.stringify({
+                operations: [
+                  {
+                    op: "upsert_project_fact",
+                    key: "nebula_deploy_rule",
+                    value: "Nebula endpoint is published using the staging gateway.",
+                  },
+                ],
+                skipped: [],
+              }),
+              usage: USAGE,
+            }
+          }
+          return { text: "{}", usage: USAGE }
+        },
+      }
+
+      const result = await run({ root: t.root, session: session(view()), model })
+      const shown = await KiloMemory.show({ root: t.root })
+
+      expect(calls).not.toContain(MemoryTwins.pickPrompt)
+      expect(calls).not.toContain(MemoryTwins.decidePrompt)
+      expect(result).toMatchObject({ skipped: false, operationCount: 1 })
+      expect(shown.sources.project).toContain("nebula_deploy_rule")
     } finally {
       await t.done()
     }
