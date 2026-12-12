@@ -113,7 +113,7 @@ export namespace Memory {
 
   export async function configure(input: {
     root: string
-    settings: Partial<Pick<MemorySchema.State, "autoConsolidate" | "verbose">>
+    settings: Partial<Pick<MemorySchema.State, "autoConsolidate" | "verbose" | "dedupe">> // fork_change
   }) {
     return MemoryFiles.queue(input.root, async () => {
       const state = await MemoryFiles.readState(input.root)
@@ -121,6 +121,7 @@ export namespace Memory {
         ...state,
         ...(input.settings.autoConsolidate === undefined ? {} : { autoConsolidate: input.settings.autoConsolidate }),
         ...(input.settings.verbose === undefined ? {} : { verbose: input.settings.verbose }),
+        ...(input.settings.dedupe === undefined ? {} : { dedupe: input.settings.dedupe }), // fork_change
       }
       await MemoryFiles.writeState(input.root, next)
       return { root: input.root, state: next }
