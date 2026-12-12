@@ -62,7 +62,7 @@ export namespace MemoryContract {
   })
 
   export const Skip = Schema.Struct({
-    reason: Schema.Literals(["self_referential", "out_of_scope", "secret"]),
+    reason: Schema.Literals(["self_referential", "out_of_scope", "secret", "conflict"]), // fork_change - [fork] auto writes with an unresolved target
     text: Schema.optional(Schema.String),
   })
 
@@ -191,7 +191,7 @@ export namespace MemoryContract {
     }
   }
 
-  export type ApiOperation = MemoryOperations.Result
+  export type ApiOperation = Omit<MemoryOperations.Result, "written"> // fork_change - [fork] written records stay internal
 
   export function state(input: MemorySchema.State): ApiState {
     return {

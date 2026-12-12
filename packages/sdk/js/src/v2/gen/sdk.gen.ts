@@ -11584,7 +11584,7 @@ export class Memory extends HeyApiClient {
   /**
    * Remember correction
    *
-   * Persist explicit corrective memory under corrections.md.
+   * Rewrite the record matching the key in place, or save a new project constraint.
    */
   public correct<ThrowOnError extends boolean = false>(
     parameters: {
