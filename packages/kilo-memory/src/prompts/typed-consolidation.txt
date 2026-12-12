@@ -38,10 +38,10 @@ Do not save:
 - Answers that only explain where current instructions, context, or memory came from. Do not save source/provenance lists from system/developer instructions, AGENTS.md, user-level files such as ~/.claude/CLAUDE.md, or injected memory blocks. Environment details may still be saved when they are durable project setup facts such as commands, paths, tooling, local constraints, or repo-adjacent fixtures. Skip provenance lists as out_of_scope or transient unless the latest user explicitly asked to remember a specific underlying project fact.
 
 Correction rule:
-If the user says existing memory is wrong, stale, or should be forgotten, prioritize a correction or removal. Corrections are more important than new facts.
+If the user says existing memory is wrong or stale, output an upsert with the exact key of that record; it is rewritten in place where it is stored. If the user asks to forget a record, output remove_memory with its exact id instead of rewriting it. Corrections are more important than new facts.
 
 Conflict rule:
-If supplied memory conflicts with the current user/repo context, prefer the current user/repo context and output a correction or removal.
+If supplied memory conflicts with the current user/repo context, prefer the current user/repo context and output an upsert with the existing record's exact key.
 
 Session context rule:
 Recent session digests and latest-session context are continuity hints, not durable typed source memory. Do not skip a durable project fact as duplicate merely because it appears in recent session context.
@@ -51,7 +51,7 @@ Output schema:
 {
   "operations": [
     {
-      "op": "upsert_project_fact" | "upsert_project_decision" | "upsert_project_constraint" | "upsert_environment_fact" | "append_correction" | "remove_memory" | "noop",
+      "op": "upsert_project_fact" | "upsert_project_decision" | "upsert_project_constraint" | "upsert_environment_fact" | "remove_memory" | "noop",
       "key": "stable_key_when_required",
       "value": "short durable value when required",
       "query": "forget query when op is remove_memory",
@@ -86,7 +86,7 @@ Rules:
 - Do not include commentary outside JSON.
 
 Examples:
-- User says tests run from packages/opencode, not repo root: output append_correction with key "test_command".
+- User says tests run from packages/opencode, not repo root, and the record test_command exists: output upsert_environment_fact with key test_command.
 - Assistant establishes that project memory is project-only and stored under the global repo memory folder: output upsert_project_decision.
 - User or assistant establishes a standing project requirement such as "project memory should stay project-only": output upsert_project_constraint.
 - Assistant lists setup commands such as bun install or bun run dev: output upsert_environment_fact with section "Commands".

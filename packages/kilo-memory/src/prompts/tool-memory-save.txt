@@ -3,10 +3,9 @@ Save explicit project memory to Kilo's local memory files.
 Use this when the user explicitly asks to remember, save, correct, update, or forget project memory. Do not use it for speculative or incidental facts.
 
 Actions:
-1. **remember** - Save a durable project fact, decision, command, workflow note, or constraint.
-2. **correct** - Save a correction when the user says prior memory is wrong, stale, or should be interpreted differently.
-3. **forget** - Remove memory by exact key, id, or normalized query text.
-4. **skip** - Decline a requested save when the content is outside project-memory scope.
+1. **remember** - Save a durable project fact, or rewrite an existing record when the user says it is wrong or stale: pass that record's key or id (startup index id or memory_id) as key and the full corrected text. The record is rewritten in place.
+2. **forget** - Remove memory by exact key, id, or normalized query text.
+3. **skip** - Decline a requested save when the content is outside project-memory scope.
 
 Usage notes:
   - Memory describes the project, never the user. User-level memory is not supported.
@@ -22,6 +21,6 @@ Usage notes:
   - Treat a write to an existing key as replacing the whole record, not appending. Before replacing, retrieve the full current text with kilo_memory_recall(mode='read') and preserve everything still valid; change only what is explicitly superseded. Never rewrite an existing record from a startup index entry, a search preview, or a session digest.
   - Deduplication and later consolidation may merge or replace records, so verify critical writes with typed/search followed by read; a save acknowledgment is not a versioned backup.
   - For forget, pass the user's exact key, or one exact record id when a key has several matches; ambiguous keys, including duplicate stored lines, are rejected without deleting anything.
-  - If the tool reports several matching records, nothing is deleted or updated; retry with one listed record id as key for correct or query for forget, or retrieve an omitted id with kilo_memory_recall typed/search. If it reports duplicate stored lines, fix the duplicate lines in the memory file instead.
+  - If the tool reports several matching records, nothing is deleted or updated; retry with one listed record id as key for remember or query for forget, or retrieve an omitted id with kilo_memory_recall typed/search. If it reports duplicate stored lines, fix the duplicate lines in the memory file instead.
   - If the user asks whether you can save memory, answer based on this tool when it is available.
   - This tool writes only Kilo memory files for the current project. It does not use MCP memory or external memory.

@@ -4,6 +4,7 @@ import { MemoryError, type MemoryError as Failure } from "./effect/errors"
 import { MemoryPaths } from "./effect/paths"
 import { MemoryService } from "./effect/service"
 import { MemoryRecall } from "./recall/recall"
+import { MemoryShared } from "./recall/shared" // fork_change
 import { MemorySchema } from "./schema"
 import recallDescription from "./prompts/tool-memory-recall.txt"
 import saveDescription from "./prompts/tool-memory-save.txt"
@@ -40,11 +41,13 @@ export namespace MemoryTool {
   })
 
   export const SaveParameters = Schema.Struct({
-    action: Schema.Literals(["remember", "correct", "forget", "skip"]).annotate({
+    // fork_change start - [fork] remember rewrites an existing record; there is no separate correct action.
+    action: Schema.Literals(["remember", "forget", "skip"]).annotate({
+      // fork_change end
       description: "Memory write action to perform.",
     }),
     text: Schema.optional(Text).annotate({
-      description: "Remember/correct: one concise fact with conditions and exceptions; stored in full.", // fork_change
+      description: "Remember: one concise fact with conditions and exceptions; stored in full.", // fork_change
     }),
     query: Schema.optional(Text).annotate({
       // fork_change start - [fork] state that forget addresses typed records only.
@@ -53,7 +56,10 @@ export namespace MemoryTool {
       // fork_change end
     }),
     key: Schema.optional(Key).annotate({
-      description: "Stable key; correct accepts a canonical file:section:key id; forget accepts an exact id in query.", // fork_change
+      // fork_change start - [fork] an existing key or id rewrites that record in place.
+      description:
+        "Stable key. The key or id of an existing record (startup index id or memory_id) rewrites that record in place; otherwise a new fact is saved. Forget accepts an exact id in query.",
+      // fork_change end
     }),
     reason: Schema.optional(Schema.Literals(["out_of_scope"])).annotate({
       description: "Skip reason when action is skip.",
@@ -415,7 +421,7 @@ export namespace MemoryTool {
   }
 
   function saved(input: { params: SaveParams; result: MemoryOperations.Result }): Result {
-    const touched = files(input.params.action)
+    const touched = files(input.params.action, input.result) // fork_change
     return {
       // fork_change start - [fork] pass the forget outcome status into the title
       title: title({
@@ -471,10 +477,7 @@ export namespace MemoryTool {
       if (!text) return noText(input.params.action)
 
       yield* approval(input.params, input.ask, { text })
-      const result =
-        input.params.action === "correct"
-          ? yield* input.memory.correct({ root, sessionID: input.sessionID, key: input.params.key, text })
-          : yield* input.memory.remember({ root, sessionID: input.sessionID, key: input.params.key, text })
+      const result = yield* input.memory.remember({ root, sessionID: input.sessionID, key: input.params.key, text }) // fork_change - [fork] one write action
       return saved({ params: input.params, result })
     })
   }
@@ -490,11 +493,12 @@ export namespace MemoryTool {
     })
   }
 
-  function files(action: SaveParams["action"]) {
+  // fork_change start - [fork] metadata names the files a remember actually changed
+  function files(action: SaveParams["action"], result: MemoryOperations.Result) {
+    // fork_change end
     if (action === "skip") return []
-    if (action === "correct") return ["corrections.md"]
     if (action === "forget") return [...MemorySchema.Sources]
-    return ["project.md"]
+    return MemoryShared.files(result.written) // fork_change
   }
 
   // fork_change start - [fork] forget outcome drives the title
@@ -515,8 +519,6 @@ export namespace MemoryTool {
     }
     // fork_change end
     if (input.added === 0) return "Kilo memory unchanged"
-    if (input.action === "correct")
-      return `Kilo memory correction saved: ${input.added} op${input.added === 1 ? "" : "s"}`
     return `Kilo memory saved: ${input.added} op${input.added === 1 ? "" : "s"}`
   }
 
