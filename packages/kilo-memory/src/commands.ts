@@ -4,7 +4,7 @@ export const MEMORY_COMMAND_CATALOG = [
   { usage: "status", description: "Storage location and stored memory overview" },
   { usage: "show", description: "Stored project memory overview" },
   { usage: "remember <text>", description: "Save a project memory note" },
-  { usage: "correct <text>", description: "Save a correction to project memory" },
+  { usage: "correct <text>", description: "Save a project constraint" }, // fork_change
   { usage: "forget <query>", description: "Remove matching project memory" },
   { usage: "auto on|off", description: "Turn automatic memory saves on or off" },
   { usage: "verbose on|off", description: "Show recalled memory details" }, // fork_change

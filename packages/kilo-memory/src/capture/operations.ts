@@ -1,3 +1,4 @@
+import { MemoryCorrection } from "../correction" // fork_change
 import { MemoryFiles } from "../storage/store"
 import { MemoryIndexer } from "../recall/indexer"
 import { MemoryMarkdown } from "../storage/markdown"
@@ -33,12 +34,18 @@ export namespace MemoryOperations {
     removed: number
     status?: "removed" | "not_found" | "unsupported_target" // fork_change - [fork] honest outcome of a forget that removed no record
     skipped: Rejection[]
+    written: Add[] // fork_change - [fork] the adds a run actually wrote, at the file, section and key they landed on
     index: MemoryIndexer.Result
   }
 
   // Content gating lives in MemoryReject; re-exported so MemoryOperations.reject/Rejection stay the stable surface.
   // A secret-like op is skipped (not thrown) so one redacted op cannot abort the whole batch.
-  export type Rejection = MemoryReject.Rejection | { reason: "secret"; text: string }
+  // fork_change start - [fork] an auto write whose target cannot be resolved is skipped as a conflict
+  export type Rejection =
+    | MemoryReject.Rejection
+    | { reason: "secret"; text: string }
+    | { reason: "conflict"; text: string }
+  // fork_change end
   export const reject = MemoryReject.reject
 
   function key(input: string) {
@@ -149,7 +156,7 @@ export namespace MemoryOperations {
       const aliases = new Set([id, item.key, `${item.file}:${item.key}`, `${item.file}:${item.section}:${item.key}`])
       // fork_change start - Retain record identity and text during alias classification.
       const found = { id, file: item.file, section: item.section, key: item.key, text: item.text }
-      if (aliases.has(query)) direct.push(found)
+      if (aliases.has(query) || MemoryCorrection.indexed(id, query)) direct.push(found)
       else if (slug && aliases.has(slug)) normalized.push(found)
       // fork_change end
     }
@@ -175,7 +182,7 @@ export namespace MemoryOperations {
     fallback?: string
     physical?: boolean
   }) {
-    const label = input.kind === "remove" ? "remove query" : "correction key"
+    const label = input.kind === "remove" ? "remove query" : "memory key"
     const mode = input.kind === "remove" ? "as query" : "as key"
     const query = input.query.length > 72 ? `${input.query.slice(0, 69)}...` : input.query
     const full = input.physical
@@ -355,6 +362,48 @@ export namespace MemoryOperations {
     } satisfies Prepared
   }
 
+  // fork_change start - [fork] Route a write to the record it targets; a legacy corrections.md target moves to the project constraints.
+  function route(input: { item: Prepared; found: Selector & { text: string } }) {
+    const legacy = input.found.file === "corrections.md"
+    const file = legacy ? MemoryCorrection.home.file : input.found.file
+    const section = legacy ? MemoryCorrection.home.section : input.found.section
+    const item = {
+      ...input.item,
+      file,
+      section,
+      key: input.found.key,
+      line: MemoryMarkdown.line(input.found.key, input.item.text),
+    } satisfies Prepared
+    return { item, moved: legacy, same: !legacy && input.found.text === input.item.text }
+  }
+
+  // A legacy record moving into the constraints must not land on a different record with the same key.
+  function taken(input: { moved: boolean; item: Prepared; inventory: MemoryFiles.Inventory }) {
+    return input.moved && input.inventory.items[MemoryFiles.inventoryKey(input.item)] !== undefined
+  }
+
+  function missing(id: string) {
+    return `no current memory record for id "${id}"`
+  }
+
+  function occupied(id: string) {
+    return `memory record "${id}" already exists; rewrite it by that id and forget the legacy correction`
+  }
+
+  // An auto write that cannot be resolved is skipped, never guessed, and says why.
+  function conflict(text: string) {
+    return { reason: "conflict", text: MemoryRedact.text(text) } satisfies Rejection
+  }
+
+  function drop(found: Selector) {
+    return {
+      action: "remove",
+      query: found.id,
+      exact: { file: found.file, section: found.section, key: found.key },
+    } satisfies Remove
+  }
+  // fork_change end
+
   function validate(input: { state: MemorySchema.State; ops: Op[] }) {
     if (!input.state.enabled) throw new Error(`${input.state.scope} memory is disabled`)
     if (input.ops.length <= input.state.capture.maxOpsPerRun) return
@@ -396,6 +445,7 @@ export namespace MemoryOperations {
     added: number
     removed: number
     count: number
+    written: Add[] // fork_change
   }
 
   // Pure: delete matching lines from the in-memory documents and drop them from the working inventory.
@@ -450,6 +500,7 @@ export namespace MemoryOperations {
     plan.inventory.items[id] = entry({ item: next, prior, now })
     plan.added++
     plan.count++
+    plan.written.push({ ...next.op, file: next.file, section: next.section, key: next.key }) // fork_change
   }
 
   // Pure: sequence removes-then-adds over the loaded documents and inventory, yielding the edits to persist.
@@ -468,6 +519,7 @@ export namespace MemoryOperations {
       added: 0,
       removed: 0,
       count: 0,
+      written: [], // fork_change
     }
     for (const op of input.removes) planRemove(plan, op)
     for (const item of input.adds) planAdd(plan, item, input.now, input.dedupe) // fork_change
@@ -526,7 +578,7 @@ export namespace MemoryOperations {
   }
 
   // fork_change start - Resolve and apply corrections in the shared queued plan.
-  async function execute(input: { root: string; ops: Op[]; correction?: string }) {
+  async function execute(input: { root: string; ops: Op[]; correction?: string; auto?: boolean; strict?: boolean }) {
     // fork_change end
     return MemoryFiles.queue(input.root, async () => {
       // Load (IO): state, working inventory, and every source document.
@@ -543,6 +595,10 @@ export namespace MemoryOperations {
       if (match && match.ids.size > 1) {
         throw new Error(ambiguous({ kind: "correction", query: input.correction ?? "", ids: [...match.ids] }))
       }
+      // Only a key the caller passed can name a record; a key derived from the text is never an id.
+      if (input.strict && match && match.ids.size === 0 && MemoryCorrection.shaped(input.correction ?? "")) {
+        throw new Error(missing(input.correction ?? ""))
+      }
       // fork_change end
       // Plan (pure): validate/normalize ops, then dedupe + edit documents + update inventory in memory.
       const prepared = prepare({ state, ops: input.ops }) // fork_change
@@ -550,19 +606,44 @@ export namespace MemoryOperations {
       // fork_change start - Replace matched corrections without creating duplicate records.
       const item = prepared.adds.at(0)
       const found = match?.ids.size === 1 ? match.items.at(0) : undefined
-      const unchanged =
-        item &&
-        found?.file === "corrections.md" &&
-        found.section === "Corrections" &&
-        found.key === item.key &&
-        found.text === item.text
-      if (match?.ids.size === 1 && item && found && !unchanged) {
-        prepared.adds[0] = rekey({ item, key: found.key })
-        removes.push({
-          action: "remove",
-          query: found.id,
-          exact: { file: found.file, section: found.section, key: found.key },
-        })
+      const routed = item && found ? route({ item, found }) : undefined
+      const unchanged = routed?.same === true
+      if (routed && taken({ moved: routed.moved, item: routed.item, inventory })) {
+        throw new Error(occupied(MemoryFiles.inventoryKey(routed.item)))
+      }
+      if (found && routed && !routed.same) {
+        prepared.adds[0] = routed.item
+        // An explicit write always removes its exact target first: that validates the stored lines and reports a replacement.
+        removes.push(drop(found))
+      }
+      if (input.auto) {
+        const adds: Prepared[] = []
+        for (const add of prepared.adds) {
+          // The raw key, not the prepared one: key() lowercases and caps it, which would break an echoed index id.
+          const hit = target({ query: add.op.key, inventory, preferExact: true })
+          const only = hit.ids.size === 1 ? hit.items.at(0) : undefined
+          if (hit.ids.size > 1) {
+            prepared.skipped.push(conflict(ambiguous({ kind: "correction", query: add.op.key, ids: [...hit.ids] })))
+            continue
+          }
+          if (!only && MemoryCorrection.shaped(add.op.key)) {
+            prepared.skipped.push(conflict(missing(add.op.key)))
+            continue
+          }
+          if (!only) {
+            adds.push(add)
+            continue
+          }
+          const out = route({ item: add, found: only })
+          if (out.same) continue
+          if (taken({ moved: out.moved, item: out.item, inventory })) {
+            prepared.skipped.push(conflict(occupied(MemoryFiles.inventoryKey(out.item))))
+            continue
+          }
+          adds.push(out.item)
+          if (out.moved) removes.push(drop(only))
+        }
+        prepared.adds = adds
       }
       const resolved = removes.map((op) =>
         resolveRemove({ op, inventory, kind: input.correction === undefined ? "remove" : "correction" }),
@@ -588,6 +669,7 @@ export namespace MemoryOperations {
         added: plan.added,
         removed: plan.removed,
         skipped: prepared.skipped,
+        written: plan.written, // fork_change
         index,
         ...(status ? { status } : {}), // fork_change - [fork] optional so other operation results keep their shape
       } satisfies Result
@@ -595,12 +677,12 @@ export namespace MemoryOperations {
   }
 
   // fork_change start - Resolve and apply corrections in the shared queued plan.
-  export function apply(input: { root: string; ops: Op[] }) {
+  export function apply(input: { root: string; ops: Op[]; auto?: boolean }) {
     return execute(input)
   }
 
-  export function correct(input: { root: string; query: string; add: Add }) {
-    return execute({ root: input.root, ops: [input.add], correction: input.query })
+  export function write(input: { root: string; query: string; add: Add; strict?: boolean }) {
+    return execute({ root: input.root, ops: [input.add], correction: input.query, strict: input.strict })
   }
   // fork_change end
 

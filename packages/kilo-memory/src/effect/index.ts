@@ -36,7 +36,7 @@ export namespace KiloMemory {
       tokens: MemoryToken.estimate(text),
       truncated: false,
     }
-    return { operationCount: 0, added: 0, removed: 0, skipped: [], index }
+    return { operationCount: 0, added: 0, removed: 0, skipped: [], written: [], index } // fork_change
   }
 
   async function requireEnabled(dir: string) {

@@ -72,8 +72,10 @@ export namespace MemoryIndexFormat {
   }
   // fork_change end
 
-  export function lines(prefix: string, items: Item[]) {
-    return items.map((entry) => item(prefix, entry)) // fork_change - [fork] render through the item() helper
+  // fork_change start - [fork] lines() can render typed items in full.
+  export function lines(prefix: string, items: Item[], opts?: { full?: boolean }) {
+    // fork_change end
+    return items.map((entry) => item(prefix, entry, opts?.full)) // fork_change - [fork] render through the item() helper
   }
 
   // One compact record mapping topics to the files holding them, so the model knows what kilo_memory_recall can find.
