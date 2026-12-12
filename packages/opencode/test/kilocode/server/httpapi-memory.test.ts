@@ -94,11 +94,23 @@ describe("HttpApi memory", () => {
     const status = await json("GET", MemoryPaths.status)
     expect(keys(status)).toEqual(["exists", "index", "root", "state"].sort())
     expect(keys(status.state)).toEqual(
-      ["autoConsolidate", "autoInject", "capture", "enabled", "limits", "scope", "stats", "verbose", "version"].sort(),
+      [
+        "autoConsolidate",
+        "autoInject",
+        "capture",
+        "dedupe",
+        "enabled",
+        "limits",
+        "scope",
+        "stats",
+        "verbose",
+        "version",
+      ].sort(),
     )
     expect(rec(status.state).enabled).toBe(false)
     expect(rec(status.state).autoConsolidate).toBe(true)
     expect(rec(status.state).verbose).toBe(false)
+    expect(rec(status.state).dedupe).toBe(false)
     expect(rec(status.index).estimatedTokens).toBe(0)
     const stats = rec(rec(status.state).stats)
     expectStats(stats)
@@ -111,14 +123,20 @@ describe("HttpApi memory", () => {
     expect(rec(enable.state).enabled).toBe(true)
     expect(rec(rec(enable.state).stats).lastInjectedSessionID).toBe("")
 
-    const configured = await json("POST", MemoryPaths.configure, { autoConsolidate: false, verbose: true })
+    const configured = await json("POST", MemoryPaths.configure, {
+      autoConsolidate: false,
+      verbose: true,
+      dedupe: true,
+    })
     expect(rec(configured.state).enabled).toBe(true)
     expect(rec(configured.state).autoConsolidate).toBe(false)
     expect(rec(configured.state).verbose).toBe(true)
+    expect(rec(configured.state).dedupe).toBe(true)
 
     const updated = await json("GET", MemoryPaths.status)
     expect(rec(updated.state).autoConsolidate).toBe(false)
     expect(rec(updated.state).verbose).toBe(true)
+    expect(rec(updated.state).dedupe).toBe(true)
 
     const remembered = await json("POST", MemoryPaths.remember, {
       key: "httpapi_memory",

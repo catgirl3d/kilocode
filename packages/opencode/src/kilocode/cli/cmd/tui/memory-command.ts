@@ -115,6 +115,18 @@ export async function runMemoryCommand(input: {
       return true
     }
     // fork_change end
+    // fork_change start
+    if (parsed.operation === "dedupe") {
+      const result = read(
+        await input.client.memory.configure({
+          ...route(input),
+          dedupe: parsed.mode === "on",
+        }),
+      )
+      input.toast.show({ variant: "info", message: `Memory dedupe ${result.state.dedupe ? "on" : "off"}` })
+      return true
+    }
+    // fork_change end
     if (parsed.operation === "disable") {
       read(await input.client.memory.disable(route(input)))
       input.toast.show({ variant: "info", message: `${name} disabled` })
