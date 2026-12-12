@@ -131,6 +131,39 @@ describe("memory TUI command parser", () => {
     expect(shown).toEqual(["Memory verbose on"])
   })
 
+  test("dedupe command configures duplicate checks for both modes", async () => {
+    const shown: string[] = []
+    const calls: unknown[] = []
+    const client = {
+      memory: {
+        configure: async (input: unknown) => {
+          calls.push(input)
+          return { data: { state: { dedupe: (input as { dedupe: boolean }).dedupe } } }
+        },
+      },
+    } as unknown as KiloClient
+
+    await runMemoryCommand({
+      text: "/memory dedupe on",
+      client,
+      toast: { show: (input) => shown.push(input.message) },
+      show() {},
+      status() {},
+      usage() {},
+    })
+    await runMemoryCommand({
+      text: "/memory dedupe off",
+      client,
+      toast: { show: (input) => shown.push(input.message) },
+      show() {},
+      status() {},
+      usage() {},
+    })
+
+    expect(calls).toEqual([{ dedupe: true }, { dedupe: false }])
+    expect(shown).toEqual(["Memory dedupe on", "Memory dedupe off"])
+  })
+
   test("status opens overview dialog", async () => {
     const shown: string[] = []
     const opened: string[] = []

@@ -233,6 +233,20 @@ describe("memory core package", () => {
     expect(state.stats.lastSessionSavedAt).toBeNull()
   })
 
+  test("state parse and persist round-trip dedupe and default legacy state to off", () => {
+    const created = MemorySchema.create()
+    const persisted = MemorySchema.persist({ ...created, dedupe: true })
+    const parsed = MemorySchema.parse(persisted)
+    const legacy = { ...persisted }
+    Reflect.deleteProperty(legacy, "dedupe")
+    const parsedLegacy = MemorySchema.parse(legacy)
+
+    expect(created.dedupe).toBe(false)
+    expect(persisted.dedupe).toBe(true)
+    expect(parsed.dedupe).toBe(true)
+    expect(parsedLegacy.dedupe).toBe(false)
+  })
+
   test("state writes omit code-owned limits", async () => {
     await use(async (t) => {
       await Memory.enable({ root: t.root })

@@ -49,6 +49,7 @@ export namespace MemoryContract {
     autoInject: Schema.Boolean,
     autoConsolidate: Schema.Boolean,
     verbose: Schema.Boolean,
+    dedupe: Schema.Boolean, // fork_change
     capture: Capture,
     limits: Limits,
     stats: Stats,
@@ -152,6 +153,7 @@ export namespace MemoryContract {
   export const ConfigurePayload = Schema.Struct({
     autoConsolidate: Schema.optional(Schema.Boolean),
     verbose: Schema.optional(Schema.Boolean),
+    dedupe: Schema.optional(Schema.Boolean), // fork_change
   })
 
   export const PurgePayload = Schema.Struct({

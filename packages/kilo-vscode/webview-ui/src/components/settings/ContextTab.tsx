@@ -70,6 +70,21 @@ const ContextTab: Component<{ onNavigateToModels?: () => void }> = (props) => {
             {language.t("settings.context.memory.autoSave.title")}
           </Switch>
         </SettingsRow>
+        {/* fork_change start */}
+        <SettingsRow
+          title={language.t("settings.context.memory.dedupe.title")}
+          description={language.t("settings.context.memory.dedupe.description")}
+        >
+          <Switch
+            checked={memory.status()?.state.dedupe ?? false}
+            onChange={(checked) => memory.dedupe(checked ? "on" : "off")}
+            hideLabel
+            disabled={memory.pending() || !memory.status()}
+          >
+            {language.t("settings.context.memory.dedupe.title")}
+          </Switch>
+        </SettingsRow>
+        {/* fork_change end */}
         <SettingsRow
           title={language.t("settings.context.memory.storage.title")}
           description={
