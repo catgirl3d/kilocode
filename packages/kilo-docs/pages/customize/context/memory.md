@@ -23,7 +23,7 @@ Kilo keeps memory in three Markdown source files plus saved session digests:
 |---|---|
 | `project.md` | Project facts, decisions, constraints, and open questions |
 | `environment.md` | Commands, paths, and tooling details |
-| `corrections.md` | Corrections to earlier memory |
+| `corrections.md` | Legacy corrections to earlier memory. Corrections now rewrite the record in place, so new ones are not added here |
 | Session digests | Short summaries of prior sessions |
 
 Each entry is a saved key-value note. Memory is saved per repository, so linked git worktrees share the same project memory.
@@ -83,14 +83,14 @@ Use explicit commands when you want to control what is stored:
 | Command | Effect |
 |---|---|
 | `/memory remember <text>` | Save a project memory note |
-| `/memory correct <text>` | Save a correction to project memory |
+| `/memory correct <text>` | Save a project constraint |
 | `/memory forget <query>` | Remove matching project memory |
 
 Kilo can also manage memory itself through two tools:
 
 | Tool | Purpose |
 |---|---|
-| `kilo_memory_save` | Save, correct, or forget memory when you ask Kilo to remember or update something |
+| `kilo_memory_save` | Save, rewrite, or forget memory when you ask Kilo to remember or update something. Saving with the key of an existing record rewrites that record in place |
 | `kilo_memory_recall` | Search saved memory for details that are not in the injected index |
 
 Both tools ask for approval by default. Recall can be allowed always; saving asks each time.
@@ -121,7 +121,7 @@ The `/memory` command is also available as `/mem`.
 | `/memory status` | Show the storage location and a stored memory overview |
 | `/memory show` | Show stored project memory |
 | `/memory remember <text>` | Save a project memory note |
-| `/memory correct <text>` | Save a correction to project memory |
+| `/memory correct <text>` | Save a project constraint |
 | `/memory forget <query>` | Remove matching project memory |
 | `/memory auto on\|off` | Turn automatic memory saves on or off |
 | `/memory inspect` | Reveal the project memory folder |
