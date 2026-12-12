@@ -116,7 +116,7 @@ export const MemoryApi = HttpApi.make("memory")
           OpenApi.annotations({
             identifier: "memory.correct",
             summary: "Remember correction",
-            description: "Persist explicit corrective memory under corrections.md.",
+            description: "Rewrite the record matching the key in place, or save a new project constraint.", // fork_change
           }),
         ),
         HttpApiEndpoint.post("forget", MemoryPaths.forget, {
