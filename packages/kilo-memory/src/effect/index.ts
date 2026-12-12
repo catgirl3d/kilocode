@@ -110,7 +110,7 @@ export namespace KiloMemory {
 
   export async function configure(
     input: Input & {
-      settings: Partial<Pick<MemorySchema.State, "autoConsolidate" | "verbose">>
+      settings: Partial<Pick<MemorySchema.State, "autoConsolidate" | "verbose" | "dedupe">> // fork_change
     },
   ) {
     const result = await Memory.configure({ root: await prepare(input), settings: input.settings })

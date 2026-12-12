@@ -1877,7 +1877,11 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
         type: "memoryOperation",
         operation: memory.operation,
         sessionID: sid(),
-        ...(memory.operation === "auto" || memory.operation === "verbose" ? { mode: memory.mode } : {}), // fork_change
+        // fork_change start
+        ...(memory.operation === "auto" || memory.operation === "verbose" || memory.operation === "dedupe"
+          ? { mode: memory.mode }
+          : {}),
+        // fork_change end
         ...(memory.operation === "purge" ? { confirm: memory.confirm } : {}),
         ...(memory.operation === "remember" || memory.operation === "correct" ? { text: memory.text } : {}),
         ...(memory.operation === "forget" ? { query: memory.query } : {}),
