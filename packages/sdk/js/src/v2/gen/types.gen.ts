@@ -20480,6 +20480,7 @@ export type MemoryStatusResponses = {
       autoInject: boolean
       autoConsolidate: boolean
       verbose: boolean
+      dedupe: boolean
       capture: {
         mode: "selective"
         turnClose: boolean
@@ -20561,6 +20562,7 @@ export type MemoryShowResponses = {
       autoInject: boolean
       autoConsolidate: boolean
       verbose: boolean
+      dedupe: boolean
       capture: {
         mode: "selective"
         turnClose: boolean
@@ -20642,6 +20644,7 @@ export type MemoryEnableResponses = {
       autoInject: boolean
       autoConsolidate: boolean
       verbose: boolean
+      dedupe: boolean
       capture: {
         mode: "selective"
         turnClose: boolean
@@ -20720,6 +20723,7 @@ export type MemoryDisableResponses = {
       autoInject: boolean
       autoConsolidate: boolean
       verbose: boolean
+      dedupe: boolean
       capture: {
         mode: "selective"
         turnClose: boolean
@@ -20760,6 +20764,7 @@ export type MemoryConfigureData = {
   body?: {
     autoConsolidate?: boolean
     verbose?: boolean
+    dedupe?: boolean
   }
   path?: never
   query?: {
@@ -20795,6 +20800,7 @@ export type MemoryConfigureResponses = {
       autoInject: boolean
       autoConsolidate: boolean
       verbose: boolean
+      dedupe: boolean
       capture: {
         mode: "selective"
         turnClose: boolean
@@ -20867,6 +20873,7 @@ export type MemoryRebuildResponses = {
       autoInject: boolean
       autoConsolidate: boolean
       verbose: boolean
+      dedupe: boolean
       capture: {
         mode: "selective"
         turnClose: boolean
