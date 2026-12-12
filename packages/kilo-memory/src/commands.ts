@@ -8,6 +8,7 @@ export const MEMORY_COMMAND_CATALOG = [
   { usage: "forget <query>", description: "Remove matching project memory" },
   { usage: "auto on|off", description: "Turn automatic memory saves on or off" },
   { usage: "verbose on|off", description: "Show recalled memory details" }, // fork_change
+  { usage: "dedupe on|off", description: "Check memory for the same fact before automatic saves" }, // fork_change
   { usage: "inspect", description: "Reveal the project memory folder" },
   { usage: "rebuild", description: "Rebuild the memory index from source files" },
   { usage: "purge confirm", description: "Delete all project memory files" },
@@ -27,6 +28,7 @@ export const MEMORY_OPERATIONS = [
   "purge",
   "auto",
   "verbose", // fork_change
+  "dedupe", // fork_change
 ] as const
 export type MemoryOperation = (typeof MEMORY_OPERATIONS)[number]
 
@@ -56,7 +58,7 @@ type Operation =
     }
   | {
       kind: "operation"
-      operation: "auto" | "verbose" // fork_change
+      operation: "auto" | "verbose" | "dedupe" // fork_change
       mode: "on" | "off"
     }
   | {
@@ -66,7 +68,7 @@ type Operation =
     }
   | {
       kind: "operation"
-      operation: Exclude<MemoryOperation, "remember" | "correct" | "forget" | "purge" | "auto" | "verbose"> // fork_change
+      operation: Exclude<MemoryOperation, "remember" | "correct" | "forget" | "purge" | "auto" | "verbose" | "dedupe"> // fork_change
       rest?: string
     }
 
@@ -116,6 +118,11 @@ function operation(verb: string, text: string): ParsedMemoryCommand | undefined 
     const mode = text.toLowerCase()
     if (mode === "on" || mode === "off") return { kind: "operation", operation: "verbose", mode }
     return usage("Missing verbose mode. Run /memory verbose on or /memory verbose off.")
+  }
+  if (verb === "dedupe") {
+    const mode = text.toLowerCase()
+    if (mode === "on" || mode === "off") return { kind: "operation", operation: "dedupe", mode }
+    return usage("Missing dedupe mode. Run /memory dedupe on or /memory dedupe off.")
   }
   // fork_change end
   if (verb === "remember") {
