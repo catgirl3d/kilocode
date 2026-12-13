@@ -67,7 +67,47 @@ describe("transcriptRows", () => {
       { size: 3 },
     )
 
-    expect(rows.filter((row) => row.type === "assistant").map((row) => row.parts.length)).toEqual([3, 3, 1, 0])
+    const assistants = rows.filter((row) => row.type === "assistant")
+    expect(assistants.map((row) => row.parts.length)).toEqual([3, 3, 1, 0])
+    expect(assistants.map((row) => row.last)).toEqual([undefined, undefined, true, true])
+  })
+
+  it("marks only the final visible chunk, even when hidden parts follow it", () => {
+    const u1 = user("u1")
+    const a1 = assistant("a1", "u1")
+    const hidden = part("hidden", "a1")
+    const rows = transcriptRows(
+      messageTurns([u1, a1]),
+      lookup({ a1: [part("p0", "a1"), part("p1", "a1"), hidden, part("p2", "a1")] }),
+      { size: 2, revert: { messageID: "a1", partID: "hidden" } },
+    )
+    const assistants = rows.filter((row) => row.type === "assistant")
+
+    expect(assistants.map((row) => row.parts.map((item) => item.id))).toEqual([["p0", "p1"]])
+    expect(assistants.map((row) => row.last)).toEqual([true])
+  })
+
+  it("replaces a row when its last-chunk marker changes", () => {
+    const u1 = user("u1")
+    const a1 = assistant("a1", "u1")
+    const parts = [part("p0", "a1"), part("p1", "a1")]
+    const first = transcriptRows(messageTurns([u1, a1]), lookup({ a1: parts }), {
+      size: 2,
+      live: new Set(["u1"]),
+    })
+    const second = transcriptRows(
+      messageTurns([u1, a1]),
+      lookup({ a1: [...parts, part("p2", "a1"), part("p3", "a1")] }),
+      { size: 2, live: new Set(["u1"]) },
+      first,
+    )
+    const before = first.filter((row) => row.type === "assistant")
+    const after = second.filter((row) => row.type === "assistant")
+
+    expect(before.map((row) => row.last)).toEqual([true])
+    expect(after.map((row) => row.last)).toEqual([undefined, true])
+    expect(after[0]?.parts).toEqual(before[0]?.parts)
+    expect(after[0]).not.toBe(before[0])
   })
 
   it("omits synthetic users for partial turns and carries row metadata", () => {

@@ -29,6 +29,168 @@ function status(root: string) {
 }
 
 describe("KiloProvider memory events", () => {
+  it("forwards captures only to their session and suppresses turn-close saved details", async () => {
+    const posts: unknown[] = []
+    const client = {
+      memory: {
+        status: async (input: { directory: string }) => ({ data: status(input.directory) }),
+      },
+    } as unknown as KiloClient
+    const provider = new KiloProvider(
+      {} as never,
+      {
+        getClient: () => client,
+      } as never,
+    )
+    const item = provider as unknown as Internals
+    item.webview = { postMessage: async (message) => posts.push(message) }
+    item.currentSession = { id: "ses_active" }
+    item.trackedSessionIds.add("ses_active")
+    item.trackedSessionIds.add("ses_bg")
+    provider.setSessionDirectory("ses_active", "/repo")
+    provider.setSessionDirectory("ses_bg", "/repo")
+
+    const capture = {
+      sessionID: "ses_bg",
+      messageID: "msg_capture",
+      at: 123,
+      status: "done",
+      items: [],
+      skipped: [],
+      tokens: 0,
+    }
+    const detail = { type: "saved", message: "Saved project memory" }
+    item.handleEvent(
+      {
+        type: "memory.updated",
+        properties: {
+          sessionID: "ses_bg",
+          consolidation: { trigger: "turn-close" },
+          detail,
+        },
+      },
+      "/repo",
+    )
+    item.handleEvent(
+      {
+        type: "memory.status",
+        properties: {
+          sessionID: "ses_bg",
+          consolidation: { trigger: "turn-close" },
+          detail,
+          capture,
+        },
+      },
+      "/repo",
+    )
+    await item.memory.idle()
+
+    expect(posts.filter((message) => (message as { type?: string }).type === "memoryEvent")).toEqual([])
+    expect(posts.filter((message) => (message as { type?: string }).type === "memoryCapture")).toEqual([
+      { type: "memoryCapture", sessionID: "ses_bg", capture },
+    ])
+    expect(posts).not.toContainEqual(expect.objectContaining({ type: "memoryCapture", sessionID: "ses_active" }))
+  })
+
+  it("keeps explicit saved details forwarded", async () => {
+    const posts: unknown[] = []
+    const client = {
+      memory: {
+        status: async (input: { directory: string }) => ({ data: status(input.directory) }),
+      },
+    } as unknown as KiloClient
+    const provider = new KiloProvider(
+      {} as never,
+      {
+        getClient: () => client,
+      } as never,
+    )
+    const item = provider as unknown as Internals
+    item.webview = { postMessage: async (message) => posts.push(message) }
+    item.currentSession = { id: "ses_active" }
+    item.trackedSessionIds.add("ses_active")
+    provider.setSessionDirectory("ses_active", "/repo")
+
+    const detail = { type: "saved", message: "Explicit save" }
+    item.handleEvent(
+      {
+        type: "memory.updated",
+        properties: {
+          sessionID: "ses_active",
+          consolidation: { trigger: "explicit" },
+          detail,
+        },
+      },
+      "/repo",
+    )
+    await item.memory.idle()
+
+    expect(posts).toContainEqual({ type: "memoryEvent", sessionID: "ses_active", detail })
+  })
+
+  it("finishes a capture it showed checking after the session is untracked", async () => {
+    const posts: unknown[] = []
+    const client = {
+      memory: {
+        status: async (input: { directory: string }) => ({ data: status(input.directory) }),
+      },
+    } as unknown as KiloClient
+    const provider = new KiloProvider(
+      {} as never,
+      {
+        getClient: () => client,
+      } as never,
+    )
+    const item = provider as unknown as Internals
+    item.webview = { postMessage: async (message) => posts.push(message) }
+    item.currentSession = { id: "ses_active" }
+    item.trackedSessionIds.add("ses_active")
+    item.trackedSessionIds.add("ses_bg")
+    provider.setSessionDirectory("ses_bg", "/worktree")
+
+    const capture = { sessionID: "ses_bg", messageID: "msg_bg", at: 1, items: [], skipped: [], tokens: 0 }
+    const checking = { ...capture, status: "checking" }
+    const done = { ...capture, status: "done", at: 2 }
+    item.handleEvent({ type: "memory.status", properties: { sessionID: "ses_bg", capture: checking } }, "/worktree")
+    item.trackedSessionIds.delete("ses_bg")
+    item.handleEvent({ type: "memory.status", properties: { sessionID: "ses_bg", capture: done } }, "/worktree")
+    item.handleEvent({ type: "memory.status", properties: { sessionID: "ses_bg", capture: done } }, "/worktree")
+    await item.memory.idle()
+
+    expect(posts.filter((message) => (message as { type?: string }).type === "memoryCapture")).toEqual([
+      { type: "memoryCapture", sessionID: "ses_bg", capture: checking },
+      { type: "memoryCapture", sessionID: "ses_bg", capture: done },
+    ])
+  })
+
+  it("does not forward captures of an untracked session from another directory", async () => {
+    const posts: unknown[] = []
+    const client = {
+      memory: {
+        status: async (input: { directory: string }) => ({ data: status(input.directory) }),
+      },
+    } as unknown as KiloClient
+    const provider = new KiloProvider(
+      {} as never,
+      {
+        getClient: () => client,
+      } as never,
+    )
+    const item = provider as unknown as Internals
+    item.webview = { postMessage: async (message) => posts.push(message) }
+    item.currentSession = { id: "ses_active" }
+    item.trackedSessionIds.add("ses_active")
+
+    const capture = { sessionID: "ses_other", messageID: "msg_other", at: 1, items: [], skipped: [], tokens: 0 }
+    item.handleEvent(
+      { type: "memory.status", properties: { sessionID: "ses_other", capture: { ...capture, status: "done" } } },
+      "/worktree",
+    )
+    await item.memory.idle()
+
+    expect(posts).not.toContainEqual(expect.objectContaining({ type: "memoryCapture" }))
+  })
+
   it("routes tracked background memory events to their session directory", async () => {
     const calls: string[] = []
     const posts: unknown[] = []
