@@ -1,19 +1,24 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtemp, readdir, rm } from "fs/promises"
+import { mkdir, mkdtemp, readdir, rm } from "fs/promises"
 import os from "os"
 import path from "path"
-import { Effect } from "effect"
+import { Cause, Effect, Exit, Fiber } from "effect"
 import { digestPrompt, typedPrompt } from "../src/capture/capture"
 import { MemoryOperations } from "../src/capture/operations"
+import { MemoryReport } from "../src/capture/report"
 import { MemoryTwins } from "../src/capture/twins"
 import { MemoryCapture } from "../src/effect/capture"
+import { MemoryUnknownError } from "../src/effect/errors"
 import { MemoryEvents } from "../src/effect/events"
 import { KiloMemory } from "../src/effect/index"
 import { MemoryLog } from "../src/effect/log"
 import type { MemoryPorts } from "../src/effect/ports"
 import { MemoryService } from "../src/effect/service"
 import { MemoryTimers } from "../src/effect/timers"
+import { MemoryTurn } from "../src/effect/turn"
 import { MemorySchema } from "../src/schema"
+import { MemorySlug } from "../src/slug"
+import { MemoryFs } from "../src/storage/fs"
 import { MemoryMarkdown } from "../src/storage/markdown"
 import { MemoryPaths } from "../src/storage/paths"
 import { MemoryFiles } from "../src/storage/store"
@@ -92,6 +97,29 @@ function run(input: {
   )
 }
 
+async function captured(
+  fn: (ctx: { root: string; events: MemoryEvents.Status[] }) => Promise<void>,
+  settings: { dedupe?: boolean; onEvent?: (event: MemoryEvents.Status) => void } = {},
+) {
+  const t = await tmp()
+  const events: MemoryEvents.Status[] = []
+  try {
+    await KiloMemory.enable({ root: t.root })
+    await KiloMemory.configure({
+      root: t.root,
+      settings: { autoConsolidate: true, ...(settings.dedupe === undefined ? {} : { dedupe: settings.dedupe }) },
+    })
+    MemoryEvents.setSink((input) => {
+      events.push(input.payload)
+      settings.onEvent?.(input.payload)
+    })
+    await fn({ root: t.root, events })
+  } finally {
+    MemoryEvents.setSink(() => {})
+    await t.done()
+  }
+}
+
 describe("MemoryCapture (fake ports)", () => {
   test("turn-close typed LLM saves environment memory", async () => {
     const t = await tmp()
@@ -118,6 +146,468 @@ describe("MemoryCapture (fake ports)", () => {
     } finally {
       await t.done()
     }
+  })
+
+  test("turn-close save publishes two saved detail events", async () => {
+    await captured(async ({ root, events }) => {
+      await run({
+        root,
+        session: session(view()),
+        model: model({
+          digest: "{}",
+          typed:
+            '{"operations":[{"op":"upsert_environment_fact","section":"Commands","key":"test","value":"bun test"}],"skipped":[]}',
+        }),
+      })
+
+      expect(events.filter((item) => item.detail?.type === "saved")).toHaveLength(2)
+    })
+  })
+
+  test("typed capture publishes saved versus updated items", async () => {
+    await captured(async ({ root, events }) => {
+      await KiloMemory.apply({
+        root,
+        ops: [{ action: "add", file: "project.md", section: "Facts", key: "existing", text: "Old value." }],
+      })
+
+      await run({
+        root,
+        session: session(view()),
+        model: model({
+          digest: "{}",
+          typed: JSON.stringify({
+            operations: [
+              { op: "upsert_project_fact", key: "new_fact", value: "A new value." },
+              { op: "upsert_project_fact", key: "existing", value: "A changed value." },
+            ],
+            skipped: [],
+          }),
+        }),
+      })
+
+      const checking = events.find((item) => item.capture?.status === "checking")
+      const final = events.find((item) => item.capture?.status === "done")
+      expect(checking?.capture).toMatchObject({ status: "checking", messageID: "msg_assistant" })
+      expect(final?.capture?.items).toEqual([
+        { action: "saved", file: "project.md", section: "Facts", key: "new_fact", text: "A new value." },
+        { action: "updated", file: "project.md", section: "Facts", key: "existing", text: "A changed value." },
+      ])
+    })
+  })
+
+  test("typed capture with no operations publishes a done empty outcome", async () => {
+    await captured(async ({ root, events }) => {
+      await run({
+        root,
+        session: session(view()),
+        model: model({ digest: "{}", typed: '{"operations":[],"skipped":[]}' }),
+      })
+
+      const final = events.find((item) => item.capture?.status === "done")?.capture
+      expect(final).toMatchObject({ status: "done", items: [], skipped: [] })
+    })
+  })
+
+  test("typed model failure publishes an error outcome", async () => {
+    await captured(async ({ root, events }) => {
+      await run({
+        root,
+        session: session(view()),
+        model: model({ digest: "{}", typed: "{}", fail: new Error("typed exploded") }),
+      })
+
+      const final = events.find((item) => item.capture?.status === "error")?.capture
+      expect(final).toMatchObject({ status: "error", error: "typed exploded" })
+    })
+  })
+
+  test("turn close publishes an error outcome when applying a real source failure", async () => {
+    await captured(async ({ root, events }) => {
+      const file = MemoryPaths.files(root).project
+      const faulty: MemoryPorts.ModelPort = {
+        resolve: () => Effect.succeed({ handle: {} }),
+        run: async ({ system }) => {
+          if (system === typedPrompt) {
+            await rm(file)
+            await mkdir(file)
+            return {
+              text: '{"operations":[{"op":"upsert_project_fact","key":"broken","value":"value"}],"skipped":[]}',
+              usage: USAGE,
+            }
+          }
+          return { text: "{}", usage: USAGE }
+        },
+      }
+      const service = MemoryService.make()
+
+      await Effect.runPromise(
+        MemoryTurn.close({
+          root,
+          sessionID: "ses_effect",
+          reason: "completed",
+          session: session(view()),
+          model: faulty,
+          admit: (work) => work,
+        }).pipe(Effect.provideService(MemoryService.Service, service)),
+      )
+
+      const captures = events.flatMap((item) => (item.capture ? [item.capture] : []))
+      expect(captures.map((item) => item.status)).toEqual(["checking", "error"])
+      expect(events.find((item) => item.capture?.status === "error")).toMatchObject({
+        state: "error",
+        capture: { status: "error", messageID: "msg_assistant" },
+      })
+    })
+  })
+
+  test("an interrupt during the final publish does not cancel a finished capture", async () => {
+    await captured(async ({ root }) => {
+      const statuses: string[] = []
+      const held = Promise.withResolvers<void>()
+      const gate = Promise.withResolvers<void>()
+      MemoryEvents.setSink(async (input) => {
+        const status = input.payload.capture?.status
+        if (!status) return
+        statuses.push(status)
+        if (status !== "done") return
+        held.resolve()
+        await gate.promise
+      })
+
+      const fiber = Effect.runFork(
+        MemoryTurn.close({
+          root,
+          sessionID: "ses_effect",
+          reason: "completed",
+          session: session(view()),
+          model: model({ digest: "{}", typed: '{"operations":[],"skipped":[]}' }),
+          admit: (work) => work,
+        }).pipe(Effect.provideService(MemoryService.Service, MemoryService.make())),
+      )
+      await held.promise
+      const stop = Effect.runPromise(Fiber.interrupt(fiber))
+      gate.resolve()
+      await stop
+
+      expect(statuses).toEqual(["checking", "done"])
+    })
+  })
+
+  test("turn close preserves reporting when the model cause cannot stringify", async () => {
+    await captured(async ({ root, events }) => {
+      const failure = Object.create(null) as object
+      const faulty: MemoryPorts.ModelPort = {
+        resolve: () => Effect.die(failure),
+        run: async () => ({ text: "{}", usage: USAGE }),
+      }
+
+      await Effect.runPromise(
+        MemoryTurn.close({
+          root,
+          sessionID: "ses_effect",
+          reason: "completed",
+          session: session(view()),
+          model: faulty,
+          admit: (work) => work,
+        }).pipe(Effect.provideService(MemoryService.Service, MemoryService.make())),
+      )
+
+      expect(events.flatMap((item) => (item.capture ? [item.capture.status] : []))).toEqual(["checking", "error"])
+    })
+  })
+
+  test("clears a stale pending capture before a run that fails before checking", async () => {
+    await captured(async ({ root, events }) => {
+      MemoryReport.begin({ root, sessionID: "ses_effect", messageID: "old" })
+      const broken: MemoryPorts.SessionPort = {
+        readTurn: () => Effect.fail(new MemoryUnknownError({ reason: "turn read failed" })),
+        get: () => Effect.succeed({ parentID: undefined }),
+      }
+
+      await Effect.runPromise(
+        MemoryTurn.close({
+          root,
+          sessionID: "ses_effect",
+          reason: "completed",
+          session: broken,
+          model: model({ digest: "{}", typed: "{}" }),
+          admit: (work) => work,
+        }).pipe(Effect.provideService(MemoryService.Service, MemoryService.make())),
+      )
+
+      expect(events.flatMap((item) => (item.capture ? [item.capture.status] : []))).toEqual([])
+    })
+  })
+
+  test("interrupting a typed turn publishes a live-only cancelled outcome", async () => {
+    const called = Promise.withResolvers<void>()
+    const blocked = new Promise<never>(() => {})
+    await captured(async ({ root, events }) => {
+      const blocking: MemoryPorts.ModelPort = {
+        resolve: () => Effect.succeed({ handle: {} }),
+        run: async ({ system }) => {
+          if (system === typedPrompt) {
+            called.resolve()
+            return await blocked
+          }
+          return { text: "{}", usage: USAGE }
+        },
+      }
+      const fiber = Effect.runFork(
+        MemoryTurn.close({
+          root,
+          sessionID: "ses_effect",
+          reason: "completed",
+          session: session(view()),
+          model: blocking,
+          admit: (work) => work,
+        }).pipe(Effect.provideService(MemoryService.Service, MemoryService.make())),
+      )
+      await called.promise
+      await Effect.runPromise(Fiber.interrupt(fiber))
+      const exit = await Effect.runPromise(Fiber.await(fiber))
+
+      expect(Exit.isFailure(exit)).toBe(true)
+      if (Exit.isFailure(exit)) expect(Cause.hasInterruptsOnly(exit.cause)).toBe(true)
+      expect(events.flatMap((item) => (item.capture ? [item.capture.status] : []))).toEqual(["checking", "cancelled"])
+      expect(events.find((item) => item.capture?.status === "cancelled")).toMatchObject({
+        state: "skipped",
+        reason: "cancelled",
+      })
+      expect(events.some((item) => item.capture?.status === "error")).toBe(false)
+    })
+  })
+
+  test("carries a budget pick into the published capture outcome", async () => {
+    await captured(
+      async ({ root, events }) => {
+        const source = [
+          "## Facts",
+          ...Array.from(
+            { length: 600 },
+            (_, index) => `- existing_memory_record_${index}_${"x".repeat(32)} :: Stored project detail ${index}.`,
+          ),
+        ].join("\n")
+        await MemoryFiles.writeSource(root, "project.md", source)
+        const state = await MemoryFiles.readState(root)
+
+        const result = await run({
+          root,
+          session: session(view({ lastAssistantID: "msg_budget" })),
+          model: model({
+            digest: "{}",
+            typed:
+              '{"operations":[{"op":"upsert_project_fact","key":"new_budget_fact","value":"A new durable fact."}],"skipped":[]}',
+          }),
+        })
+
+        const final = events.find((item) => item.capture?.status === "done")?.capture
+        const pick = final?.pick
+        if (!pick) throw new Error("expected a budget pick")
+        expect(result).toMatchObject({ skipped: false, operationCount: 1 })
+        expect(Number(pick.bytes) > Number(pick.budget)).toBe(true)
+        expect(pick).toMatchObject({ status: "budget", bytes: expect.any(Number) })
+        expect(pick.budget).toBe(state.limits.maxConsolidationInputBytes)
+        expect(final?.messageID).toBe("msg_budget")
+      },
+      { dedupe: true },
+    )
+  })
+
+  test("successful typed capture clears pending before a later pre-check failure", async () => {
+    await captured(async ({ root, events }) => {
+      const first = await run({
+        root,
+        session: session(view({ lastAssistantID: "message_a" })),
+        model: model({
+          digest: "{}",
+          typed:
+            '{"operations":[{"op":"upsert_project_fact","key":"message_a_fact","value":"Saved from message A."}],"skipped":[]}',
+        }),
+      })
+      const before = events.length
+      await MemoryReport.end({ sessionID: "ses_effect", status: "error", error: "unexpected pending" })
+      const broken: MemoryPorts.SessionPort = {
+        readTurn: () => Effect.fail(new MemoryUnknownError({ reason: "later turn read failed" })),
+        get: () => Effect.succeed({ parentID: undefined }),
+      }
+
+      await Effect.runPromise(
+        MemoryTurn.close({
+          root,
+          sessionID: "ses_effect",
+          reason: "completed",
+          session: broken,
+          model: model({ digest: "{}", typed: "{}" }),
+          admit: (work) => work,
+        }).pipe(Effect.provideService(MemoryService.Service, MemoryService.make())),
+      )
+
+      expect(first).toMatchObject({ skipped: false, operationCount: 1 })
+      expect(events).toHaveLength(before)
+      expect(events.flatMap((item) => (item.capture?.status === "error" ? [item.capture] : []))).toEqual([])
+      expect(events.flatMap((item) => (item.capture ? [item.capture.status] : []))).toEqual(["checking", "done"])
+      expect(events.find((item) => item.capture?.status === "done")?.capture).toMatchObject({
+        messageID: "message_a",
+        status: "done",
+      })
+    })
+  })
+
+  test("deferred idle flush publishes an error outcome when applying a real source failure", async () => {
+    const done = Promise.withResolvers<MemoryEvents.Status>()
+    await captured(
+      async ({ root, events }) => {
+        await MemoryFiles.writeSession(root, {
+          sessionID: "ses_effect",
+          summary: "Previous digest.",
+          max: MemorySchema.maxStoredDigestSummary,
+          time: Date.now(),
+        })
+        const state = await MemoryFiles.readState(root)
+        await MemoryFiles.writeState(root, {
+          ...state,
+          stats: { ...state.stats, lastTypedConsolidationAt: Date.now() },
+        })
+        const file = MemoryPaths.files(root).project
+        const faulty: MemoryPorts.ModelPort = {
+          resolve: () => Effect.succeed({ handle: {} }),
+          run: async ({ system }) => {
+            if (system === typedPrompt) {
+              await rm(file)
+              await mkdir(file)
+              return {
+                text: '{"operations":[{"op":"upsert_project_fact","key":"broken","value":"value"}],"skipped":[]}',
+                usage: USAGE,
+              }
+            }
+            return { text: "{}", usage: USAGE }
+          },
+        }
+        const service = MemoryService.make()
+        service.setIdleSettle(1)
+
+        await Effect.runPromise(
+          MemoryTurn.close({
+            root,
+            sessionID: "ses_effect",
+            reason: "completed",
+            session: session(view()),
+            model: faulty,
+            admit: (work) => work,
+          }).pipe(Effect.provideService(MemoryService.Service, service)),
+        )
+        await done.promise
+
+        const captures = events.flatMap((item) => (item.capture ? [item.capture] : []))
+        expect(captures.map((item) => item.status)).toEqual(["checking", "error"])
+        expect(events.find((item) => item.capture?.status === "error")).toMatchObject({
+          state: "error",
+          capture: { status: "error", messageID: "msg_assistant" },
+        })
+      },
+      { onEvent: (event) => (event.capture?.status === "error" ? done.resolve(event) : undefined) },
+    )
+  })
+
+  test("deferred idle flush keeps a running capture's pending entry while it waits for the session lock", async () => {
+    const finished = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    await captured(
+      async ({ root, events }) => {
+        try {
+          await MemoryFiles.writeSession(root, {
+            sessionID: "ses_effect",
+            summary: "Previous digest.",
+            max: MemorySchema.maxStoredDigestSummary,
+            time: Date.now(),
+          })
+          const state = await MemoryFiles.readState(root)
+          await MemoryFiles.writeState(root, {
+            ...state,
+            stats: { ...state.stats, lastTypedConsolidationAt: Date.now() },
+          })
+          const service = MemoryService.make()
+          service.setIdleSettle(50)
+
+          // The first close is interval-throttled and schedules the deferred flush.
+          await Effect.runPromise(
+            MemoryTurn.close({
+              root,
+              sessionID: "ses_effect",
+              reason: "completed",
+              session: session(view()),
+              model: model({ digest: "{}", typed: '{"operations":[],"skipped":[]}' }),
+              admit: (work) => work,
+            }).pipe(Effect.provideService(MemoryService.Service, service)),
+          )
+          // Another capture of the same session holds the lock with its own pending entry.
+          const holder = Effect.runFork(
+            service.turnLock("ses_effect").withPermits(1)(Effect.promise(() => release.promise)),
+          )
+          MemoryReport.begin({ root, sessionID: "ses_effect", messageID: "msg_held" })
+          await new Promise((resolve) => setTimeout(resolve, 300))
+
+          // The flush timer has fired and waits for the lock; the holder's entry must still be there.
+          await MemoryReport.end({ sessionID: "ses_effect", status: "error", error: "holder failed" })
+          const failed = events.flatMap((item) => (item.capture?.status === "error" ? [item.capture.messageID] : []))
+          expect(failed).toEqual(["msg_held"])
+
+          release.resolve()
+          await Effect.runPromise(Fiber.await(holder))
+          service.dropLock("ses_effect")
+          await finished.promise
+        } finally {
+          release.resolve()
+        }
+      },
+      {
+        onEvent: (event) => {
+          if (event.capture?.messageID === "msg_assistant" && event.capture.status === "done") finished.resolve()
+        },
+      },
+    )
+  })
+
+  test("digest-only capture publishes no capture outcome", async () => {
+    await captured(async ({ root, events }) => {
+      const state = await MemoryFiles.readState(root)
+      await MemoryFiles.writeState(root, {
+        ...state,
+        stats: { ...state.stats, lastTypedConsolidationAt: Date.now() },
+      })
+
+      await run({
+        root,
+        session: session(view()),
+        model: model({ digest: '{"topic":"repo","summary":"Digest only."}', typed: "{}" }),
+      })
+
+      expect(events.every((item) => item.capture === undefined)).toBe(true)
+    })
+  })
+
+  test("abort after checking publishes a live-only cancelled outcome", async () => {
+    await captured(async ({ root, events }) => {
+      const aborting: MemoryPorts.ModelPort = {
+        resolve: () => Effect.succeed({ handle: {} }),
+        run: async ({ system }) => {
+          if (system === typedPrompt) MemoryTimers.clear(root)
+          return { text: "{}", usage: USAGE }
+        },
+      }
+
+      const result = await run({ root, session: session(view()), model: aborting })
+
+      expect(result).toMatchObject({ skipped: true, reason: "cancelled" })
+      expect(events.flatMap((item) => (item.capture ? [item.capture.status] : []))).toEqual(["checking", "cancelled"])
+      expect(events.find((item) => item.capture?.status === "cancelled")).toMatchObject({
+        state: "skipped",
+        reason: "cancelled",
+        capture: { status: "cancelled", messageID: "msg_assistant" },
+      })
+    })
   })
 
   test("turn-close persists an accepted typed value beyond the 240-character preview", async () => {
@@ -423,7 +913,9 @@ describe("MemoryCapture (fake ports)", () => {
       await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
       await KiloMemory.apply({
         root: t.root,
-        ops: [{ action: "add", file: "project.md", section: "Facts", key: "deploy_target", text: "Deploy to staging." }],
+        ops: [
+          { action: "add", file: "project.md", section: "Facts", key: "deploy_target", text: "Deploy to staging." },
+        ],
       })
 
       const result = await run({
@@ -443,6 +935,28 @@ describe("MemoryCapture (fake ports)", () => {
     } finally {
       await t.done()
     }
+  })
+
+  test("written entries mark only in-place updates", async () => {
+    await captured(async ({ root }) => {
+      const add = {
+        action: "add" as const,
+        file: "project.md" as const,
+        section: "Facts",
+        key: "deploy",
+        text: "Deploy to staging.",
+      }
+
+      const first = await KiloMemory.apply({ root, ops: [add], trigger: "turn-close" })
+      const second = await KiloMemory.apply({
+        root,
+        ops: [{ ...add, text: "Deploy to production." }],
+        trigger: "turn-close",
+      })
+
+      expect(first.written[0]?.updated).toBeUndefined()
+      expect(second.written[0]?.updated).toBe(true)
+    })
   })
 
   test("dedupe rewrites a lexical twin before automatic memory is saved", async () => {
@@ -1232,7 +1746,9 @@ describe("MemoryCapture (fake ports)", () => {
       await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
       await KiloMemory.apply({
         root: t.root,
-        ops: [{ action: "add", file: "project.md", section: "Facts", key: "deploy_target", text: "Deploy to staging." }],
+        ops: [
+          { action: "add", file: "project.md", section: "Facts", key: "deploy_target", text: "Deploy to staging." },
+        ],
       })
 
       // P1.7: existing_memory / recent_memory_digests must precede latest_assistant so cap() sheds the
