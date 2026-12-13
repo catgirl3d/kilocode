@@ -169,9 +169,13 @@ describe("memory capture formatting", () => {
   })
 
   it("does not drop a session when upserting an existing session", () => {
-    const outcomes = Array.from({ length: 50 }, (_, index) =>
-      base({ sessionID: `ses_${index}`, messageID: `msg_${index}`, at: index }),
-    )
+    const last = base({ sessionID: "ses_49", messageID: "msg_49", at: 49 })
+    const outcomes = [
+      ...Array.from({ length: 49 }, (_, index) =>
+        base({ sessionID: `ses_${index}`, messageID: `msg_${index}`, at: index }),
+      ),
+      last,
+    ]
     const state = outcomes.reduce((current, outcome) => storeCapture(current, outcome), {})
     const replacement = base({ sessionID: "ses_0", messageID: "msg_0", at: 100 })
 
@@ -179,7 +183,7 @@ describe("memory capture formatting", () => {
 
     expect(Object.keys(next)).toHaveLength(50)
     expect(next.ses_0).toEqual({ msg_0: replacement })
-    expect(next.ses_49).toEqual({ msg_49: outcomes[49] })
+    expect(next.ses_49).toEqual({ msg_49: last })
   })
 
   it("keeps the same state when a stale new session is immediately evicted", () => {
