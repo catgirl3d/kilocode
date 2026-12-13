@@ -1,6 +1,7 @@
 // fork_change - new file
 import { MemoryMarkerMeta } from "@kilocode/kilo-memory/marker-meta"
 import type { MemoryEventDetail } from "../types/messages/memory"
+import type { MemoryCaptureOutcome } from "../types/messages/memory" // fork_change
 
 const LIMIT = 50
 
@@ -11,6 +12,7 @@ export type MemoryActivity = {
   count: number
   items: string[]
   refs: string[]
+  key?: string // fork_change
 }
 
 export function markerActivity(parts: readonly MemoryMarkerMeta.Part[], at: number): MemoryActivity | undefined {
@@ -46,3 +48,23 @@ export function addMemoryActivity(
   }
   return [...items, item].slice(-LIMIT)
 }
+
+// fork_change start - capture-driven saved activity
+export function addCaptureActivity(
+  items: readonly MemoryActivity[],
+  capture: MemoryCaptureOutcome,
+  at: number,
+): MemoryActivity[] {
+  if (capture.status !== "done" || capture.items.length === 0) return [...items]
+  const item: MemoryActivity = {
+    type: "saved",
+    at,
+    tokens: capture.tokens,
+    count: capture.items.length,
+    items: capture.items.map((entry) => entry.text),
+    refs: capture.items.map((entry) => `${entry.file}:${entry.section}:${entry.key}`),
+    key: capture.messageID,
+  }
+  return [...items.filter((entry) => entry.key !== capture.messageID), item].slice(-LIMIT)
+}
+// fork_change end

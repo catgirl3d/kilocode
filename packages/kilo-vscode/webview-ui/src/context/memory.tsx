@@ -8,7 +8,9 @@ import { showToast } from "@kilocode/kilo-ui/toast"
 import type { MemoryStatusResponse } from "@kilocode/sdk/v2"
 // fork_change start
 import type { ExtensionMessage, Message, Part } from "../types/messages"
-import { addMemoryActivity, markerActivity, type MemoryActivity } from "../utils/memory-activity"
+import type { MemoryCaptureOutcome } from "../types/messages/memory"
+import { addCaptureActivity, addMemoryActivity, markerActivity, type MemoryActivity } from "../utils/memory-activity"
+import { dropChecking, storeCapture, type MemoryCaptureStore } from "../utils/memory-capture"
 import { visibleMessages, visibleParts } from "./session-queue"
 // fork_change end
 
@@ -20,6 +22,7 @@ export interface MemoryContextValue {
   enabled: Accessor<boolean>
   totalTokens: Accessor<number>
   activity: Accessor<MemoryActivity[]> // fork_change
+  captures: Accessor<Record<string, MemoryCaptureOutcome>> // fork_change
   refresh: () => void
   showMemory: () => void // fork_change
   inspect: () => void
@@ -54,6 +57,7 @@ export const MemoryProvider: ParentComponent = (props) => {
   // fork_change start
   const [saved, setSaved] = createSignal<MemoryActivity[]>([])
   const [markers, setMarkers] = createSignal<Record<string, Marker>>({})
+  const [store, setStore] = createSignal<MemoryCaptureStore>({})
   // fork_change end
 
   const id = () => session.currentSessionID()
@@ -227,6 +231,17 @@ export const MemoryProvider: ParentComponent = (props) => {
     setError(undefined)
   }
 
+  // fork_change start - live capture state and capture-driven activity
+  const capture = (message: Extract<ExtensionMessage, { type: "memoryCapture" }>) => {
+    const item = message.capture
+    setStore((items) => storeCapture(items, item))
+    if (!current(message.sessionID)) return
+    if (item.status === "done" && item.items.length > 0) {
+      setSaved((items) => addCaptureActivity(items, item, Date.now()))
+    }
+  }
+  // fork_change end
+
   const done = (message: Extract<ExtensionMessage, { type: "memoryOperationResult" }>) => {
     if (pending() === key(message.sessionID)) setPending(undefined)
     if (!current(message.sessionID)) return
@@ -249,6 +264,12 @@ export const MemoryProvider: ParentComponent = (props) => {
 
   const receive = (message: ExtensionMessage) => {
     track(message) // fork_change
+    // fork_change start
+    if (message.type === "memoryCapture") {
+      capture(message)
+      return
+    }
+    // fork_change end
     if (message.type === "memoryEvent") {
       event(message)
       return
@@ -280,6 +301,7 @@ export const MemoryProvider: ParentComponent = (props) => {
     }
     if (!connected) {
       setLoading(false)
+      setStore((items) => dropChecking(items)) // fork_change
       return
     }
     refresh()
@@ -314,6 +336,7 @@ export const MemoryProvider: ParentComponent = (props) => {
     enabled: createMemo(() => status()?.state.enabled ?? false),
     totalTokens: total,
     activity, // fork_change
+    captures: createMemo(() => store()[id() ?? ""] ?? {}), // fork_change
     refresh,
     showMemory, // fork_change
     inspect,
