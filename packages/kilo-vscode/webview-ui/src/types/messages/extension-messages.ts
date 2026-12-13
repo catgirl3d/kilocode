@@ -100,7 +100,6 @@ import type {
 // fork_change start - memory capture messages
 import type {
   MemoryCaptureMessage,
-  MemoryCapturesLoadedMessage,
   MemoryEventMessage,
   MemoryLoadedMessage,
   MemoryOperationResultMessage,
@@ -2415,7 +2414,6 @@ export type ExtensionMessage =
   | MemoryLoadedMessage
   | MemoryEventMessage
   | MemoryCaptureMessage // fork_change
-  | MemoryCapturesLoadedMessage // fork_change
   | MemoryOperationResultMessage
   | BackgroundJobsLoadedMessage
   | SessionBoardLoadedMessage

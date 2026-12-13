@@ -10,7 +10,7 @@ import type { MemoryStatusResponse } from "@kilocode/sdk/v2"
 import type { ExtensionMessage, Message, Part } from "../types/messages"
 import type { MemoryCaptureOutcome } from "../types/messages/memory"
 import { addCaptureActivity, addMemoryActivity, markerActivity, type MemoryActivity } from "../utils/memory-activity"
-import { mergeCaptureOutcomes } from "../utils/memory-capture"
+import { storeCapture, type MemoryCaptureStore } from "../utils/memory-capture"
 import { visibleMessages, visibleParts } from "./session-queue"
 // fork_change end
 
@@ -57,8 +57,7 @@ export const MemoryProvider: ParentComponent = (props) => {
   // fork_change start
   const [saved, setSaved] = createSignal<MemoryActivity[]>([])
   const [markers, setMarkers] = createSignal<Record<string, Marker>>({})
-  const [captures, setCaptures] = createSignal<Record<string, MemoryCaptureOutcome>>({})
-  const liveCaptures = new Map<string, MemoryCaptureOutcome | null>()
+  const [store, setStore] = createSignal<MemoryCaptureStore>({})
   // fork_change end
 
   const id = () => session.currentSessionID()
@@ -148,8 +147,6 @@ export const MemoryProvider: ParentComponent = (props) => {
     // fork_change start
     setSaved([])
     setMarkers({})
-    setCaptures({})
-    liveCaptures.clear()
     // fork_change end
     last = undefined
   }
@@ -234,25 +231,11 @@ export const MemoryProvider: ParentComponent = (props) => {
     setError(undefined)
   }
 
-  // fork_change start - capture state and capture-driven activity
-  const capturesLoaded = (message: Extract<ExtensionMessage, { type: "memoryCapturesLoaded" }>) => {
-    if (!current(message.sessionID)) return
-    setCaptures(mergeCaptureOutcomes(message.outcomes, liveCaptures))
-  }
-
+  // fork_change start - live capture state and capture-driven activity
   const capture = (message: Extract<ExtensionMessage, { type: "memoryCapture" }>) => {
-    if (!current(message.sessionID)) return
     const item = message.capture
-    liveCaptures.set(item.messageID, item.status === "cancelled" ? null : item)
-    setCaptures((items) => {
-      if (item.status === "cancelled") {
-        if (!items[item.messageID]) return items
-        const next = { ...items }
-        delete next[item.messageID]
-        return next
-      }
-      return { ...items, [item.messageID]: item }
-    })
+    setStore((items) => storeCapture(items, item))
+    if (!current(message.sessionID)) return
     if (item.status === "done" && item.items.length > 0) {
       setSaved((items) => addCaptureActivity(items, item, Date.now()))
     }
@@ -281,11 +264,7 @@ export const MemoryProvider: ParentComponent = (props) => {
 
   const receive = (message: ExtensionMessage) => {
     track(message) // fork_change
-    // fork_change start - persisted capture messages
-    if (message.type === "memoryCapturesLoaded") {
-      capturesLoaded(message)
-      return
-    }
+    // fork_change start
     if (message.type === "memoryCapture") {
       capture(message)
       return
@@ -325,7 +304,6 @@ export const MemoryProvider: ParentComponent = (props) => {
       return
     }
     refresh()
-    if (sid) vscode.postMessage({ type: "requestMemoryCaptures", sessionID: sid }) // fork_change
   })
 
   const total = createMemo(() => status()?.index.estimatedTokens ?? 0)
@@ -357,7 +335,7 @@ export const MemoryProvider: ParentComponent = (props) => {
     enabled: createMemo(() => status()?.state.enabled ?? false),
     totalTokens: total,
     activity, // fork_change
-    captures, // fork_change
+    captures: createMemo(() => store()[id() ?? ""] ?? {}), // fork_change
     refresh,
     showMemory, // fork_change
     inspect,

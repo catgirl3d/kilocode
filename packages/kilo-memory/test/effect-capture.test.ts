@@ -96,6 +96,29 @@ function run(input: {
   )
 }
 
+async function captured(
+  fn: (ctx: { root: string; events: MemoryEvents.Status[] }) => Promise<void>,
+  settings: { dedupe?: boolean; onEvent?: (event: MemoryEvents.Status) => void } = {},
+) {
+  const t = await tmp()
+  const events: MemoryEvents.Status[] = []
+  try {
+    await KiloMemory.enable({ root: t.root })
+    await KiloMemory.configure({
+      root: t.root,
+      settings: { autoConsolidate: true, ...(settings.dedupe === undefined ? {} : { dedupe: settings.dedupe }) },
+    })
+    MemoryEvents.setSink((input) => {
+      events.push(input.payload)
+      settings.onEvent?.(input.payload)
+    })
+    await fn({ root: t.root, events })
+  } finally {
+    MemoryEvents.setSink(() => {})
+    await t.done()
+  }
+}
+
 describe("MemoryCapture (fake ports)", () => {
   test("turn-close typed LLM saves environment memory", async () => {
     const t = await tmp()
@@ -125,17 +148,9 @@ describe("MemoryCapture (fake ports)", () => {
   })
 
   test("turn-close save publishes two saved detail events", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-      })
-
+    await captured(async ({ root, events }) => {
       await run({
-        root: t.root,
+        root,
         session: session(view()),
         model: model({
           digest: "{}",
@@ -145,28 +160,18 @@ describe("MemoryCapture (fake ports)", () => {
       })
 
       expect(events.filter((item) => item.detail?.type === "saved")).toHaveLength(2)
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+    })
   })
 
-  test("typed capture publishes and persists saved versus updated items", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
+  test("typed capture publishes saved versus updated items", async () => {
+    await captured(async ({ root, events }) => {
       await KiloMemory.apply({
-        root: t.root,
+        root,
         ops: [{ action: "add", file: "project.md", section: "Facts", key: "existing", text: "Old value." }],
-      })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
       })
 
       await run({
-        root: t.root,
+        root,
         session: session(view()),
         model: model({
           digest: "{}",
@@ -182,154 +187,43 @@ describe("MemoryCapture (fake ports)", () => {
 
       const checking = events.find((item) => item.capture?.status === "checking")
       const final = events.find((item) => item.capture?.status === "done")
-      const saved = await MemoryReport.list(t.root, "ses_effect")
       expect(checking?.capture).toMatchObject({ status: "checking", messageID: "msg_assistant" })
       expect(final?.capture?.items).toEqual([
         { action: "saved", file: "project.md", section: "Facts", key: "new_fact", text: "A new value." },
         { action: "updated", file: "project.md", section: "Facts", key: "existing", text: "A changed value." },
       ])
-      expect(saved).toHaveLength(1)
-      expect(saved[0]?.items).toEqual(final?.capture?.items)
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
-  })
-
-  test("typed capture stays successful when its report cannot be persisted", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
-    const warnings: { message: string; meta?: Record<string, unknown> }[] = []
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-      })
-      MemoryLog.setWarn((message, meta) => warnings.push({ message, meta }))
-      const captures = MemoryPaths.files(t.root).captures
-      const id = MemorySlug.safe("ses_effect", { max: MemorySlug.max.label, fallback: "session" })
-      await MemoryFs.dir(path.join(captures, `${id}_${MemorySlug.hash("ses_effect", "id")}.json`))
-
-      const result = await run({
-        root: t.root,
-        session: session(view()),
-        model: model({
-          digest: "{}",
-          typed:
-            '{"operations":[{"op":"upsert_environment_fact","section":"Commands","key":"report_failure","value":"The save still completed."}],"skipped":[]}',
-        }),
-      })
-
-      expect(result).toMatchObject({ skipped: false, operationCount: 1 })
-      expect(events.flatMap((item) => (item.capture ? [item.capture.status] : []))).toEqual(["checking", "done"])
-      expect(warnings).toContainEqual({
-        message: "memory capture report write failed",
-        meta: { err: expect.stringContaining("memory path is not a file") },
-      })
-    } finally {
-      MemoryLog.setWarn(() => {})
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
-  })
-
-  test("typed capture ignores an invalid report from another session", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-      })
-      const other = path.join(MemoryPaths.files(t.root).captures, "other_session.json")
-      const raw = "{ invalid json"
-      await MemoryFs.write(other, raw)
-
-      const result = await run({
-        root: t.root,
-        session: session(view()),
-        model: model({
-          digest: "{}",
-          typed:
-            '{"operations":[{"op":"upsert_environment_fact","section":"Commands","key":"invalid_other_report","value":"The save completed."}],"skipped":[]}',
-        }),
-      })
-
-      const captures = events.flatMap((item) => (item.capture ? [item.capture] : []))
-      const final = captures.find((item) => item.status === "done")
-      expect(result).toMatchObject({ skipped: false, operationCount: 1 })
-      expect(final).toMatchObject({ status: "done", messageID: "msg_assistant" })
-      expect(captures.some((item) => item.status === "error")).toBe(false)
-      expect(await MemoryReport.list(t.root, "ses_effect")).toEqual([final])
-      expect(await MemoryFs.read(other)).toBe(raw)
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+    })
   })
 
   test("typed capture with no operations publishes a done empty outcome", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-      })
-
+    await captured(async ({ root, events }) => {
       await run({
-        root: t.root,
+        root,
         session: session(view()),
         model: model({ digest: "{}", typed: '{"operations":[],"skipped":[]}' }),
       })
 
       const final = events.find((item) => item.capture?.status === "done")?.capture
       expect(final).toMatchObject({ status: "done", items: [], skipped: [] })
-      expect(await MemoryReport.list(t.root, "ses_effect")).toHaveLength(1)
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+    })
   })
 
-  test("typed model failure publishes and persists an error outcome", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-      })
-
+  test("typed model failure publishes an error outcome", async () => {
+    await captured(async ({ root, events }) => {
       await run({
-        root: t.root,
+        root,
         session: session(view()),
         model: model({ digest: "{}", typed: "{}", fail: new Error("typed exploded") }),
       })
 
       const final = events.find((item) => item.capture?.status === "error")?.capture
       expect(final).toMatchObject({ status: "error", error: "typed exploded" })
-      expect(await MemoryReport.list(t.root, "ses_effect")).toEqual([final])
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+    })
   })
 
   test("turn close publishes an error outcome when applying a real source failure", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-      })
-      const file = MemoryPaths.files(t.root).project
+    await captured(async ({ root, events }) => {
+      const file = MemoryPaths.files(root).project
       const faulty: MemoryPorts.ModelPort = {
         resolve: () => Effect.succeed({ handle: {} }),
         run: async ({ system }) => {
@@ -348,7 +242,7 @@ describe("MemoryCapture (fake ports)", () => {
 
       await Effect.runPromise(
         MemoryTurn.close({
-          root: t.root,
+          root,
           sessionID: "ses_effect",
           reason: "completed",
           session: session(view()),
@@ -358,24 +252,16 @@ describe("MemoryCapture (fake ports)", () => {
       )
 
       const captures = events.flatMap((item) => (item.capture ? [item.capture] : []))
-      const saved = await MemoryReport.list(t.root, "ses_effect")
       expect(captures.map((item) => item.status)).toEqual(["checking", "error"])
-      expect(saved.at(-1)?.status).toBe("error")
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+      expect(events.find((item) => item.capture?.status === "error")).toMatchObject({
+        state: "error",
+        capture: { status: "error", messageID: "msg_assistant" },
+      })
+    })
   })
 
   test("turn close preserves reporting when the model cause cannot stringify", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-      })
+    await captured(async ({ root, events }) => {
       const failure = Object.create(null) as object
       const faulty: MemoryPorts.ModelPort = {
         resolve: () => Effect.fail(failure),
@@ -384,7 +270,7 @@ describe("MemoryCapture (fake ports)", () => {
 
       await Effect.runPromise(
         MemoryTurn.close({
-          root: t.root,
+          root,
           sessionID: "ses_effect",
           reason: "completed",
           session: session(view()),
@@ -394,23 +280,12 @@ describe("MemoryCapture (fake ports)", () => {
       )
 
       expect(events.flatMap((item) => (item.capture ? [item.capture.status] : []))).toEqual(["checking", "error"])
-      expect(await MemoryReport.list(t.root, "ses_effect")).toHaveLength(1)
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+    })
   })
 
   test("clears a stale pending capture before a run that fails before checking", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-      })
-      MemoryReport.begin({ root: t.root, sessionID: "ses_effect", messageID: "old" })
+    await captured(async ({ root, events }) => {
+      MemoryReport.begin({ root, sessionID: "ses_effect", messageID: "old" })
       const broken: MemoryPorts.SessionPort = {
         readTurn: () => Effect.fail(new Error("turn read failed")),
         get: () => Effect.succeed({ parentID: undefined }),
@@ -418,7 +293,7 @@ describe("MemoryCapture (fake ports)", () => {
 
       await Effect.runPromise(
         MemoryTurn.close({
-          root: t.root,
+          root,
           sessionID: "ses_effect",
           reason: "completed",
           session: broken,
@@ -428,24 +303,13 @@ describe("MemoryCapture (fake ports)", () => {
       )
 
       expect(events.flatMap((item) => (item.capture ? [item.capture.status] : []))).toEqual([])
-      expect(await MemoryReport.list(t.root, "ses_effect")).toEqual([])
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+    })
   })
 
   test("interrupting a typed turn publishes a live-only cancelled outcome", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
     const called = Promise.withResolvers<void>()
     const blocked = new Promise<never>(() => {})
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-      })
+    await captured(async ({ root, events }) => {
       const blocking: MemoryPorts.ModelPort = {
         resolve: () => Effect.succeed({ handle: {} }),
         run: async ({ system }) => {
@@ -458,7 +322,7 @@ describe("MemoryCapture (fake ports)", () => {
       }
       const fiber = Effect.runFork(
         MemoryTurn.close({
-          root: t.root,
+          root,
           sessionID: "ses_effect",
           reason: "completed",
           session: session(view()),
@@ -478,68 +342,49 @@ describe("MemoryCapture (fake ports)", () => {
         reason: "cancelled",
       })
       expect(events.some((item) => item.capture?.status === "error")).toBe(false)
-      expect(await MemoryReport.list(t.root, "ses_effect")).toEqual([])
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+    })
   })
 
-  test("carries a budget pick into the published and persisted capture outcome", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true, dedupe: true } })
-      const source = [
-        "## Facts",
-        ...Array.from(
-          { length: 600 },
-          (_, index) => `- existing_memory_record_${index}_${"x".repeat(32)} :: Stored project detail ${index}.`,
-        ),
-      ].join("\n")
-      await MemoryFiles.writeSource(t.root, "project.md", source)
-      const state = await MemoryFiles.readState(t.root)
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-      })
+  test("carries a budget pick into the published capture outcome", async () => {
+    await captured(
+      async ({ root, events }) => {
+        const source = [
+          "## Facts",
+          ...Array.from(
+            { length: 600 },
+            (_, index) => `- existing_memory_record_${index}_${"x".repeat(32)} :: Stored project detail ${index}.`,
+          ),
+        ].join("\n")
+        await MemoryFiles.writeSource(root, "project.md", source)
+        const state = await MemoryFiles.readState(root)
 
-      const result = await run({
-        root: t.root,
-        session: session(view({ lastAssistantID: "msg_budget" })),
-        model: model({
-          digest: "{}",
-          typed:
-            '{"operations":[{"op":"upsert_project_fact","key":"new_budget_fact","value":"A new durable fact."}],"skipped":[]}',
-        }),
-      })
+        const result = await run({
+          root,
+          session: session(view({ lastAssistantID: "msg_budget" })),
+          model: model({
+            digest: "{}",
+            typed:
+              '{"operations":[{"op":"upsert_project_fact","key":"new_budget_fact","value":"A new durable fact."}],"skipped":[]}',
+          }),
+        })
 
-      const final = events.find((item) => item.capture?.status === "done")?.capture
-      const saved = await MemoryReport.list(t.root, "ses_effect")
-      const pick = final?.pick
-      if (!pick) throw new Error("expected a budget pick")
-      expect(result).toMatchObject({ skipped: false, operationCount: 1 })
-      expect(Number(pick.bytes) > Number(pick.budget)).toBe(true)
-      expect(pick).toMatchObject({ status: "budget", bytes: expect.any(Number) })
-      expect(pick.budget).toBe(state.limits.maxConsolidationInputBytes)
-      expect(saved[0]?.pick).toEqual(pick)
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+        const final = events.find((item) => item.capture?.status === "done")?.capture
+        const pick = final?.pick
+        if (!pick) throw new Error("expected a budget pick")
+        expect(result).toMatchObject({ skipped: false, operationCount: 1 })
+        expect(Number(pick.bytes) > Number(pick.budget)).toBe(true)
+        expect(pick).toMatchObject({ status: "budget", bytes: expect.any(Number) })
+        expect(pick.budget).toBe(state.limits.maxConsolidationInputBytes)
+        expect(final?.messageID).toBe("msg_budget")
+      },
+      { dedupe: true },
+    )
   })
 
   test("successful typed capture clears pending before a later pre-check failure", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-      })
+    await captured(async ({ root, events }) => {
       const first = await run({
-        root: t.root,
+        root,
         session: session(view({ lastAssistantID: "message_a" })),
         model: model({
           digest: "{}",
@@ -547,7 +392,8 @@ describe("MemoryCapture (fake ports)", () => {
             '{"operations":[{"op":"upsert_project_fact","key":"message_a_fact","value":"Saved from message A."}],"skipped":[]}',
         }),
       })
-      const saved = await MemoryReport.list(t.root, "ses_effect")
+      const before = events.length
+      await MemoryReport.end({ sessionID: "ses_effect", status: "error", error: "unexpected pending" })
       const broken: MemoryPorts.SessionPort = {
         readTurn: () => Effect.fail(new Error("later turn read failed")),
         get: () => Effect.succeed({ parentID: undefined }),
@@ -555,7 +401,7 @@ describe("MemoryCapture (fake ports)", () => {
 
       await Effect.runPromise(
         MemoryTurn.close({
-          root: t.root,
+          root,
           sessionID: "ses_effect",
           reason: "completed",
           session: broken,
@@ -565,193 +411,169 @@ describe("MemoryCapture (fake ports)", () => {
       )
 
       expect(first).toMatchObject({ skipped: false, operationCount: 1 })
+      expect(events).toHaveLength(before)
       expect(events.flatMap((item) => (item.capture?.status === "error" ? [item.capture] : []))).toEqual([])
-      expect(await MemoryReport.list(t.root, "ses_effect")).toEqual(saved)
-      expect(saved[0]).toMatchObject({ messageID: "message_a", status: "done" })
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+      expect(events.flatMap((item) => (item.capture ? [item.capture.status] : []))).toEqual(["checking", "done"])
+      expect(events.find((item) => item.capture?.status === "done")?.capture).toMatchObject({
+        messageID: "message_a",
+        status: "done",
+      })
+    })
   })
 
   test("deferred idle flush publishes an error outcome when applying a real source failure", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
     const done = Promise.withResolvers<MemoryEvents.Status>()
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
-      await MemoryFiles.writeSession(t.root, {
-        sessionID: "ses_effect",
-        summary: "Previous digest.",
-        max: MemorySchema.maxStoredDigestSummary,
-        time: Date.now(),
-      })
-      const state = await MemoryFiles.readState(t.root)
-      await MemoryFiles.writeState(t.root, {
-        ...state,
-        stats: { ...state.stats, lastTypedConsolidationAt: Date.now() },
-      })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-        if (input.payload.capture?.status === "error") done.resolve(input.payload)
-      })
-      const file = MemoryPaths.files(t.root).project
-      const faulty: MemoryPorts.ModelPort = {
-        resolve: () => Effect.succeed({ handle: {} }),
-        run: async ({ system }) => {
-          if (system === typedPrompt) {
-            await rm(file)
-            await mkdir(file)
-            return {
-              text: '{"operations":[{"op":"upsert_project_fact","key":"broken","value":"value"}],"skipped":[]}',
-              usage: USAGE,
-            }
-          }
-          return { text: "{}", usage: USAGE }
-        },
-      }
-      const service = MemoryService.make()
-      service.setIdleSettle(1)
-
-      await Effect.runPromise(
-        MemoryTurn.close({
-          root: t.root,
+    await captured(
+      async ({ root, events }) => {
+        await MemoryFiles.writeSession(root, {
           sessionID: "ses_effect",
-          reason: "completed",
-          session: session(view()),
-          model: faulty,
-          admit: (work) => work,
-        }).pipe(Effect.provideService(MemoryService.Service, service)),
-      )
-      await done.promise
+          summary: "Previous digest.",
+          max: MemorySchema.maxStoredDigestSummary,
+          time: Date.now(),
+        })
+        const state = await MemoryFiles.readState(root)
+        await MemoryFiles.writeState(root, {
+          ...state,
+          stats: { ...state.stats, lastTypedConsolidationAt: Date.now() },
+        })
+        const file = MemoryPaths.files(root).project
+        const faulty: MemoryPorts.ModelPort = {
+          resolve: () => Effect.succeed({ handle: {} }),
+          run: async ({ system }) => {
+            if (system === typedPrompt) {
+              await rm(file)
+              await mkdir(file)
+              return {
+                text: '{"operations":[{"op":"upsert_project_fact","key":"broken","value":"value"}],"skipped":[]}',
+                usage: USAGE,
+              }
+            }
+            return { text: "{}", usage: USAGE }
+          },
+        }
+        const service = MemoryService.make()
+        service.setIdleSettle(1)
 
-      const captures = events.flatMap((item) => (item.capture ? [item.capture] : []))
-      const saved = await MemoryReport.list(t.root, "ses_effect")
-      expect(captures.map((item) => item.status)).toEqual(["checking", "error"])
-      expect(saved.at(-1)?.status).toBe("error")
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+        await Effect.runPromise(
+          MemoryTurn.close({
+            root,
+            sessionID: "ses_effect",
+            reason: "completed",
+            session: session(view()),
+            model: faulty,
+            admit: (work) => work,
+          }).pipe(Effect.provideService(MemoryService.Service, service)),
+        )
+        await done.promise
+
+        const captures = events.flatMap((item) => (item.capture ? [item.capture] : []))
+        expect(captures.map((item) => item.status)).toEqual(["checking", "error"])
+        expect(events.find((item) => item.capture?.status === "error")).toMatchObject({
+          state: "error",
+          capture: { status: "error", messageID: "msg_assistant" },
+        })
+      },
+      { onEvent: (event) => (event.capture?.status === "error" ? done.resolve(event) : undefined) },
+    )
   })
 
   test("deferred idle flush keeps a running capture's pending entry while it waits for the session lock", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
     const finished = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
-      await MemoryFiles.writeSession(t.root, {
-        sessionID: "ses_effect",
-        summary: "Previous digest.",
-        max: MemorySchema.maxStoredDigestSummary,
-        time: Date.now(),
-      })
-      const state = await MemoryFiles.readState(t.root)
-      await MemoryFiles.writeState(t.root, {
-        ...state,
-        stats: { ...state.stats, lastTypedConsolidationAt: Date.now() },
-      })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-        if (input.payload.capture?.messageID === "msg_assistant" && input.payload.capture.status === "done")
-          finished.resolve()
-      })
-      const service = MemoryService.make()
-      service.setIdleSettle(50)
+    await captured(
+      async ({ root, events }) => {
+        try {
+          await MemoryFiles.writeSession(root, {
+            sessionID: "ses_effect",
+            summary: "Previous digest.",
+            max: MemorySchema.maxStoredDigestSummary,
+            time: Date.now(),
+          })
+          const state = await MemoryFiles.readState(root)
+          await MemoryFiles.writeState(root, {
+            ...state,
+            stats: { ...state.stats, lastTypedConsolidationAt: Date.now() },
+          })
+          const service = MemoryService.make()
+          service.setIdleSettle(50)
 
-      // The first close is interval-throttled and schedules the deferred flush.
-      await Effect.runPromise(
-        MemoryTurn.close({
-          root: t.root,
-          sessionID: "ses_effect",
-          reason: "completed",
-          session: session(view()),
-          model: model({ digest: "{}", typed: '{"operations":[],"skipped":[]}' }),
-          admit: (work) => work,
-        }).pipe(Effect.provideService(MemoryService.Service, service)),
-      )
-      // Another capture of the same session holds the lock with its own pending entry.
-      const holder = Effect.runFork(
-        service.turnLock("ses_effect").withPermits(1)(Effect.promise(() => release.promise)),
-      )
-      MemoryReport.begin({ root: t.root, sessionID: "ses_effect", messageID: "msg_held" })
-      await new Promise((resolve) => setTimeout(resolve, 300))
+          // The first close is interval-throttled and schedules the deferred flush.
+          await Effect.runPromise(
+            MemoryTurn.close({
+              root,
+              sessionID: "ses_effect",
+              reason: "completed",
+              session: session(view()),
+              model: model({ digest: "{}", typed: '{"operations":[],"skipped":[]}' }),
+              admit: (work) => work,
+            }).pipe(Effect.provideService(MemoryService.Service, service)),
+          )
+          // Another capture of the same session holds the lock with its own pending entry.
+          const holder = Effect.runFork(
+            service.turnLock("ses_effect").withPermits(1)(Effect.promise(() => release.promise)),
+          )
+          MemoryReport.begin({ root, sessionID: "ses_effect", messageID: "msg_held" })
+          await new Promise((resolve) => setTimeout(resolve, 300))
 
-      // The flush timer has fired and waits for the lock; the holder's entry must still be there.
-      await MemoryReport.fail({ sessionID: "ses_effect", error: "holder failed" })
-      const failed = events.flatMap((item) => (item.capture?.status === "error" ? [item.capture.messageID] : []))
-      expect(failed).toEqual(["msg_held"])
+          // The flush timer has fired and waits for the lock; the holder's entry must still be there.
+          await MemoryReport.end({ sessionID: "ses_effect", status: "error", error: "holder failed" })
+          const failed = events.flatMap((item) => (item.capture?.status === "error" ? [item.capture.messageID] : []))
+          expect(failed).toEqual(["msg_held"])
 
-      release.resolve()
-      await Effect.runPromise(Fiber.await(holder))
-      service.dropLock("ses_effect")
-      await finished.promise
-    } finally {
-      release.resolve()
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+          release.resolve()
+          await Effect.runPromise(Fiber.await(holder))
+          service.dropLock("ses_effect")
+          await finished.promise
+        } finally {
+          release.resolve()
+        }
+      },
+      {
+        onEvent: (event) => {
+          if (event.capture?.messageID === "msg_assistant" && event.capture.status === "done") finished.resolve()
+        },
+      },
+    )
   })
 
   test("digest-only capture publishes no capture outcome", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
-      const state = await MemoryFiles.readState(t.root)
-      await MemoryFiles.writeState(t.root, {
+    await captured(async ({ root, events }) => {
+      const state = await MemoryFiles.readState(root)
+      await MemoryFiles.writeState(root, {
         ...state,
         stats: { ...state.stats, lastTypedConsolidationAt: Date.now() },
       })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-      })
 
       await run({
-        root: t.root,
+        root,
         session: session(view()),
         model: model({ digest: '{"topic":"repo","summary":"Digest only."}', typed: "{}" }),
       })
 
       expect(events.every((item) => item.capture === undefined)).toBe(true)
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+    })
   })
 
   test("abort after checking publishes a live-only cancelled outcome", async () => {
-    const t = await tmp()
-    const events: MemoryEvents.Status[] = []
-    try {
-      await KiloMemory.enable({ root: t.root })
-      await KiloMemory.configure({ root: t.root, settings: { autoConsolidate: true } })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-      })
+    await captured(async ({ root, events }) => {
       const aborting: MemoryPorts.ModelPort = {
         resolve: () => Effect.succeed({ handle: {} }),
         run: async ({ system }) => {
-          if (system === typedPrompt) MemoryTimers.clear(t.root)
+          if (system === typedPrompt) MemoryTimers.clear(root)
           return { text: "{}", usage: USAGE }
         },
       }
 
-      const result = await run({ root: t.root, session: session(view()), model: aborting })
+      const result = await run({ root, session: session(view()), model: aborting })
 
-      const capture = events.find((item) => item.capture?.status === "cancelled")?.capture
       expect(result).toMatchObject({ skipped: true, reason: "cancelled" })
-      expect(capture).toMatchObject({ status: "cancelled", messageID: "msg_assistant" })
-      expect(await MemoryReport.list(t.root, "ses_effect")).toEqual([])
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+      expect(events.flatMap((item) => (item.capture ? [item.capture.status] : []))).toEqual(["checking", "cancelled"])
+      expect(events.find((item) => item.capture?.status === "cancelled")).toMatchObject({
+        state: "skipped",
+        reason: "cancelled",
+        capture: { status: "cancelled", messageID: "msg_assistant" },
+      })
+    })
   })
 
   test("turn-close persists an accepted typed value beyond the 240-character preview", async () => {
@@ -1082,9 +904,7 @@ describe("MemoryCapture (fake ports)", () => {
   })
 
   test("written entries mark only in-place updates", async () => {
-    const t = await tmp()
-    try {
-      await KiloMemory.enable({ root: t.root })
+    await captured(async ({ root }) => {
       const add = {
         action: "add" as const,
         file: "project.md" as const,
@@ -1093,18 +913,16 @@ describe("MemoryCapture (fake ports)", () => {
         text: "Deploy to staging.",
       }
 
-      const first = await KiloMemory.apply({ root: t.root, ops: [add], trigger: "turn-close" })
+      const first = await KiloMemory.apply({ root, ops: [add], trigger: "turn-close" })
       const second = await KiloMemory.apply({
-        root: t.root,
+        root,
         ops: [{ ...add, text: "Deploy to production." }],
         trigger: "turn-close",
       })
 
       expect(first.written[0]?.updated).toBeUndefined()
       expect(second.written[0]?.updated).toBe(true)
-    } finally {
-      await t.done()
-    }
+    })
   })
 
   test("dedupe rewrites a lexical twin before automatic memory is saved", async () => {

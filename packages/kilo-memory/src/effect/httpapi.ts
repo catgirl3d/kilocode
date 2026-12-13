@@ -1,7 +1,6 @@
 import { Schema } from "effect"
 import type { MemoryOperations } from "../capture/operations"
 import { MemorySchema } from "../schema"
-import { MemoryEvents } from "./events" // fork_change
 
 /** Effect Schema mirror of the memory data model, shared by host HTTP contracts so it stays next to
  * MemorySchema. The wire shape coerces nullable timestamps to 0 / "" before returning ApiState. */
@@ -161,8 +160,6 @@ export namespace MemoryContract {
     confirm: Schema.Literal(true),
   })
 
-  export const Captures = Schema.Struct({ outcomes: Schema.Array(MemoryEvents.Outcome) }) // fork_change
-
   export const Paths = {
     status: `${root}/status`,
     show: `${root}/show`,
@@ -174,11 +171,7 @@ export namespace MemoryContract {
     correct: `${root}/correct`,
     forget: `${root}/forget`,
     purge: `${root}/purge`,
-    captures: `${root}/session/:sessionID/captures`, // fork_change
   } as const
-
-  export const CapturesParams = Schema.Struct({ sessionID: PayloadSessionID }) // fork_change
-  export type Captures = Schema.Schema.Type<typeof Captures> // fork_change
 
   export type ApiState = Omit<MemorySchema.State, "stats"> & {
     stats: Omit<

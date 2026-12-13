@@ -21,29 +21,18 @@ const reasons: Record<string, string> = {
   conflict: "chat.memory.capture.reason.conflict",
 }
 
-function reasonKey(value: string): string | undefined {
-  if (["transient", "timeout", "timed_out", "request_timeout"].includes(value) || /\btimed out\b/.test(value)) {
-    return "timeout"
-  }
-  if (
-    ["rate_limit_guard", "rate_limit", "rate limited", "429"].includes(value) ||
-    /\brate limit\b|\b429\b/.test(value)
-  ) {
-    return "rateLimit"
-  }
-  if (["quota_guard", "quota", "credit", "credits"].includes(value) || /\bquota\b|\bcredits?\b/.test(value)) {
-    return "quota"
-  }
-  if (/\bparse_error\b|\b(?:could not|failed to) parse\b/.test(value)) return "parse"
-  return undefined
+const errors: Record<string, string> = {
+  transient: "chat.memory.capture.reason.timeout",
+  rate_limit_guard: "chat.memory.capture.reason.rateLimit",
+  quota_guard: "chat.memory.capture.reason.quota",
+  parse_error: "chat.memory.capture.reason.parse",
 }
 
 export function captureReasonLabel(reason: string, t: MemoryCaptureTranslate): string {
-  const value = reason.trim().replace(/\s+/g, " ")
-  const lower = value.toLowerCase()
-  const key = reasonKey(lower)
-  if (key) return t(`chat.memory.capture.reason.${key}`)
-  return value.slice(0, 120) || t("chat.memory.capture.reason.unknown")
+  const value = reason.trim()
+  if (!value) return t("chat.memory.capture.reason.unknown")
+  const key = errors[value.toLowerCase()]
+  return key ? t(key) : value.slice(0, 120)
 }
 
 function skipReason(reason: string, t: MemoryCaptureTranslate): string {
@@ -107,16 +96,43 @@ export function lastChunk(start: number, size: number, total: number): boolean {
   return start + size >= total
 }
 
-export function mergeCaptureOutcomes(
-  outcomes: readonly MemoryCaptureOutcome[],
-  live: ReadonlyMap<string, MemoryCaptureOutcome | null>,
-): Record<string, MemoryCaptureOutcome> {
-  const next = Object.fromEntries(outcomes.map((item) => [item.messageID, item]))
-  for (const [messageID, item] of live) {
-    const current = next[messageID]
-    if (item === null) delete next[messageID]
-    else if (current && item.status === "checking" && current.status !== "checking") continue
-    else next[messageID] = item
+// fork_change start - live capture store
+export type MemoryCaptureStore = Record<string, Record<string, MemoryCaptureOutcome>>
+
+const CAPTURE_SESSION_LIMIT = 50
+
+export function storeCapture(state: MemoryCaptureStore, outcome: MemoryCaptureOutcome): MemoryCaptureStore {
+  const current = state[outcome.sessionID]
+  if (outcome.status === "cancelled") {
+    if (!current?.[outcome.messageID]) return state
+    const messages = { ...current }
+    delete messages[outcome.messageID]
+    const next = { ...state }
+    if (Object.keys(messages).length === 0) delete next[outcome.sessionID]
+    else next[outcome.sessionID] = messages
+    return next
   }
-  return next
+
+  if (current?.[outcome.messageID] === outcome) return state
+  const next = {
+    ...state,
+    [outcome.sessionID]: { ...current, [outcome.messageID]: outcome },
+  }
+  if (current || Object.keys(next).length <= CAPTURE_SESSION_LIMIT) return next
+
+  const oldest = Object.entries(next).reduce<{ sessionID: string; at: number } | undefined>(
+    (found, [sessionID, messages]) => {
+      const at = Object.values(messages).reduce((max, item) => Math.max(max, item.at), Number.NEGATIVE_INFINITY)
+      if (!found || at < found.at) return { sessionID, at }
+      return found
+    },
+    undefined,
+  )
+  if (!oldest) return next
+  if (oldest.sessionID === outcome.sessionID) return state
+
+  const limited = { ...next }
+  delete limited[oldest.sessionID]
+  return limited
 }
+// fork_change end

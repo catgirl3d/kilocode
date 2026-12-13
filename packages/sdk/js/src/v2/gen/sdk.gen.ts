@@ -283,8 +283,6 @@ import type {
   McpRemoteConfig,
   McpStatusErrors,
   McpStatusResponses,
-  MemoryCapturesErrors,
-  MemoryCapturesResponses,
   MemoryConfigureErrors,
   MemoryConfigureResponses,
   MemoryCorrectErrors,
@@ -11268,38 +11266,6 @@ export class Memory extends HeyApiClient {
     )
     return (options?.client ?? this.client).get<MemoryShowResponses, MemoryShowErrors, ThrowOnError>({
       url: "/memory/show",
-      ...options,
-      ...params,
-    })
-  }
-
-  /**
-   * List memory capture outcomes
-   *
-   * Return automatic memory capture outcomes for a session in the active workspace.
-   */
-  public captures<ThrowOnError extends boolean = false>(
-    parameters: {
-      sessionID: string
-      directory?: string
-      workspace?: string
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams(
-      [parameters],
-      [
-        {
-          args: [
-            { in: "path", key: "sessionID" },
-            { in: "query", key: "directory" },
-            { in: "query", key: "workspace" },
-          ],
-        },
-      ],
-    )
-    return (options?.client ?? this.client).get<MemoryCapturesResponses, MemoryCapturesErrors, ThrowOnError>({
-      url: "/memory/session/{sessionID}/captures",
       ...options,
       ...params,
     })

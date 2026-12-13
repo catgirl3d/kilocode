@@ -7,7 +7,7 @@ import {
   captureReasonLabel,
   captureSummary,
   lastChunk,
-  mergeCaptureOutcomes,
+  storeCapture,
 } from "../../webview-ui/src/utils/memory-capture"
 
 const translate = (key: string, params?: Record<string, string | number>) =>
@@ -104,8 +104,16 @@ describe("memory capture formatting", () => {
     }
   })
 
-  it("keeps error labels resolved without leaking translation keys", () => {
+  it("maps only the server error codes and shows other reasons as received", () => {
     expect(captureReasonLabel("transient", translate)).toBe("timeout")
+    expect(captureReasonLabel("rate_limit_guard", translate)).toBe("rate limit")
+    expect(captureReasonLabel("quota_guard", translate)).toBe("quota")
+    expect(captureReasonLabel("parse_error", translate)).toBe("could not parse the reply")
+    expect(captureReasonLabel("", translate)).toBe("unknown error")
+    expect(captureReasonLabel("429", translate)).toBe("429")
+    expect(captureReasonLabel("request_timeout", translate)).toBe("request_timeout")
+    expect(captureReasonLabel("  provider exploded  ", translate)).toBe("provider exploded")
+    expect(captureReasonLabel("x".repeat(160), translate)).toBe("x".repeat(120))
 
     for (const reason of ["transient", "parse_error", "rate_limit_guard", "quota_guard"] as const) {
       expect(captureReasonLabel(reason, translate)).not.toContain("chat.memory.capture")
@@ -118,29 +126,69 @@ describe("memory capture formatting", () => {
     expect(lastChunk(2, 2, 3)).toBe(true)
   })
 
-  it("keeps live outcomes over a stale loaded snapshot, including cancellations", () => {
-    const persisted = base({ messageID: "persisted" })
-    const cancelled = base({ messageID: "cancelled" })
-    const live = base({ messageID: "live", status: "checking" })
+  it("upserts outcomes by session and message", () => {
+    const outcome = base({ sessionID: "ses_one", messageID: "msg_one" })
 
-    expect(
-      mergeCaptureOutcomes(
-        [persisted, cancelled],
-        new Map([
-          ["live", live],
-          ["cancelled", null],
-        ]),
-      ),
-    ).toEqual({ persisted, live })
+    expect(storeCapture({}, outcome)).toEqual({ ses_one: { msg_one: outcome } })
   })
 
-  it("keeps a loaded terminal outcome over a live checking outcome for the same message", () => {
-    const done = base({
-      messageID: "same",
-      items: [{ action: "saved", file: "project.md", section: "Facts", key: "rule", text: "Rule" }],
-    })
-    const checking = base({ messageID: "same", status: "checking" })
+  it("cancels a message and removes an empty session", () => {
+    const outcome = base({ sessionID: "ses_one", messageID: "msg_one" })
+    const state = storeCapture({}, outcome)
+    const unknown = storeCapture(state, base({ sessionID: "ses_one", messageID: "missing", status: "cancelled" }))
 
-    expect(mergeCaptureOutcomes([done], new Map([["same", checking]]))).toEqual({ same: done })
+    expect(unknown).toBe(state)
+    expect(storeCapture(state, base({ sessionID: "ses_one", messageID: "msg_one", status: "cancelled" }))).toEqual({})
+  })
+
+  it("keeps outcomes from another session", () => {
+    const first = base({ sessionID: "ses_one", messageID: "msg_one" })
+    const second = base({ sessionID: "ses_two", messageID: "msg_two" })
+
+    expect(storeCapture(storeCapture({}, first), second)).toEqual({
+      ses_one: { msg_one: first },
+      ses_two: { msg_two: second },
+    })
+  })
+
+  it("drops the session with the oldest newest outcome at the cap", () => {
+    const first = base({ sessionID: "ses_first", messageID: "msg_old", at: 1 })
+    const refreshed = base({ sessionID: "ses_first", messageID: "msg_new", at: 100 })
+    const others = Array.from({ length: 49 }, (_, index) =>
+      base({ sessionID: `ses_${index}`, messageID: `msg_${index}`, at: index + 2 }),
+    )
+    const state = [first, refreshed, ...others].reduce((current, outcome) => storeCapture(current, outcome), {})
+    const newest = base({ sessionID: "ses_new", messageID: "msg_new", at: 200 })
+
+    const next = storeCapture(state, newest)
+
+    expect(Object.keys(next)).toHaveLength(50)
+    expect(next.ses_0).toBeUndefined()
+    expect(next.ses_first).toEqual({ msg_old: first, msg_new: refreshed })
+    expect(next.ses_new).toEqual({ msg_new: newest })
+  })
+
+  it("does not drop a session when upserting an existing session", () => {
+    const outcomes = Array.from({ length: 50 }, (_, index) =>
+      base({ sessionID: `ses_${index}`, messageID: `msg_${index}`, at: index }),
+    )
+    const state = outcomes.reduce((current, outcome) => storeCapture(current, outcome), {})
+    const replacement = base({ sessionID: "ses_0", messageID: "msg_0", at: 100 })
+
+    const next = storeCapture(state, replacement)
+
+    expect(Object.keys(next)).toHaveLength(50)
+    expect(next.ses_0).toEqual({ msg_0: replacement })
+    expect(next.ses_49).toEqual({ msg_49: outcomes[49] })
+  })
+
+  it("keeps the same state when a stale new session is immediately evicted", () => {
+    const outcomes = Array.from({ length: 50 }, (_, index) =>
+      base({ sessionID: `ses_${index}`, messageID: `msg_${index}`, at: index + 1 }),
+    )
+    const state = outcomes.reduce((current, outcome) => storeCapture(current, outcome), {})
+    const stale = base({ sessionID: "ses_stale", messageID: "msg_stale", at: 0 })
+
+    expect(storeCapture(state, stale)).toBe(state)
   })
 })

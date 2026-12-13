@@ -1,15 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
-import { mkdtemp, readdir, rm, utimes } from "fs/promises"
+import { mkdtemp, rm } from "fs/promises"
 import os from "os"
 import path from "path"
 import { MemoryReport } from "../src/capture/report"
 import { Memory } from "../src/memory"
 import { MemoryEvents } from "../src/effect/events"
-import { MemoryFiles } from "../src/storage/store"
-import { MemoryPaths } from "../src/storage/paths"
-import { MemoryFs } from "../src/storage/fs"
-import { MemoryLog } from "../src/effect/log"
 
 async function tmp() {
   const dir = await mkdtemp(path.join(os.tmpdir(), "kilo-memory-report-"))
@@ -18,6 +14,21 @@ async function tmp() {
     async done() {
       await rm(dir, { recursive: true, force: true })
     },
+  }
+}
+
+async function captured(fn: (ctx: { root: string; events: MemoryEvents.Status[] }) => Promise<void>) {
+  const t = await tmp()
+  const events: MemoryEvents.Status[] = []
+  try {
+    await Memory.enable({ root: t.root })
+    MemoryEvents.setSink((input) => {
+      events.push(input.payload)
+    })
+    await fn({ root: t.root, events })
+  } finally {
+    MemoryEvents.setSink(() => {})
+    await t.done()
   }
 }
 
@@ -90,212 +101,38 @@ describe("MemoryReport", () => {
     expect(result.error?.length).toBeLessThanOrEqual(160)
   })
 
-  test("round trips outcomes and lets the last message result win", async () => {
-    const t = await tmp()
-    try {
-      const first = outcome({ at: 1 })
-      const second = MemoryReport.build({ ...first, at: 2, written: [] })
-      const other = outcome({ messageID: "msg_other", at: 3 })
-
-      await MemoryReport.record(t.root, first)
-      await MemoryReport.record(t.root, second)
-      await MemoryReport.record(t.root, other)
-
-      expect(await MemoryReport.list(t.root, "ses_report")).toEqual([second, other])
-    } finally {
-      await t.done()
-    }
-  })
-
-  test("ignores an invalid capture file from another session", async () => {
-    const t = await tmp()
-    try {
-      const other = path.join(MemoryPaths.files(t.root).captures, "other_session.json")
-      const raw = "{ invalid json"
-      await MemoryFs.write(other, raw)
-
-      await MemoryReport.record(t.root, outcome({}))
-
-      expect(await MemoryFs.read(other)).toBe(raw)
-      expect(await MemoryReport.list(t.root, "ses_report")).toHaveLength(1)
-    } finally {
-      await t.done()
-    }
-  })
-
-  test("does not parse invalid capture files while below the session limit", async () => {
-    const t = await tmp()
-    try {
-      const captures = MemoryPaths.files(t.root).captures
-      const raw = "{ invalid json"
-      for (let index = 0; index < 198; index++) {
-        await MemoryFs.write(path.join(captures, `invalid_${index}.json`), raw)
-      }
-
-      await MemoryReport.record(t.root, outcome({}))
-
-      expect(await readdir(captures)).toHaveLength(199)
-      expect(await MemoryFs.read(path.join(captures, "invalid_0.json"))).toBe(raw)
-    } finally {
-      await t.done()
-    }
-  })
-
-  test("keeps the newest 200 capture files by mtime without parsing them", async () => {
-    const t = await tmp()
-    try {
-      const captures = MemoryPaths.files(t.root).captures
-      const raw = "{ invalid json"
-      const base = Date.now() - 1_000_000
-      for (let index = 0; index < 201; index++) {
-        const file = path.join(captures, `invalid_${index}.json`)
-        await MemoryFs.write(file, raw)
-        const time = new Date(base + index * 1_000)
-        await utimes(file, time, time)
-      }
-
-      await MemoryReport.record(t.root, outcome({}))
-
-      const names = await readdir(captures)
-      expect(names).toHaveLength(200)
-      expect(names).not.toContain("invalid_0.json")
-      expect(names).not.toContain("invalid_1.json")
-      expect(names).toContain("invalid_200.json")
-      expect(await MemoryFs.read(path.join(captures, "invalid_200.json"))).toBe(raw)
-    } finally {
-      await t.done()
-    }
-  })
-
-  test("replaces an invalid own capture file with a fresh outcome", async () => {
-    const t = await tmp()
-    const warnings: { message: string; meta?: Record<string, unknown> }[] = []
-    MemoryLog.setWarn((message, meta) => warnings.push({ message, meta }))
-    try {
-      const first = outcome({ messageID: "msg_first", at: 1 })
-      await MemoryReport.record(t.root, first)
-      const [name] = await readdir(MemoryPaths.files(t.root).captures)
-      if (!name) throw new Error("expected own capture file")
-      await MemoryFs.write(path.join(MemoryPaths.files(t.root).captures, name), "{ invalid json")
-
-      const fresh = outcome({ messageID: "msg_fresh", at: 2 })
-      await MemoryReport.record(t.root, fresh)
-
-      expect(await MemoryReport.list(t.root, "ses_report")).toEqual([fresh])
-      expect(warnings).toEqual([{ message: "memory capture report unreadable", meta: { err: expect.any(String) } }])
-    } finally {
-      MemoryLog.setWarn(() => {})
-      await t.done()
-    }
-  })
-
-  test("lists no outcomes for an invalid own capture file", async () => {
-    const t = await tmp()
-    const warnings: { message: string; meta?: Record<string, unknown> }[] = []
-    MemoryLog.setWarn((message, meta) => warnings.push({ message, meta }))
-    try {
-      await MemoryReport.record(t.root, outcome({}))
-      const [name] = await readdir(MemoryPaths.files(t.root).captures)
-      if (!name) throw new Error("expected own capture file")
-      await MemoryFs.write(path.join(MemoryPaths.files(t.root).captures, name), "{ invalid json")
-
-      expect(await MemoryReport.list(t.root, "ses_report")).toEqual([])
-      expect(warnings).toEqual([{ message: "memory capture report unreadable", meta: { err: expect.any(String) } }])
-    } finally {
-      MemoryLog.setWarn(() => {})
-      await t.done()
-    }
-  })
-
-  test("does not create capture storage for live-only outcomes or missing roots", async () => {
-    const t = await tmp()
-    try {
-      const missing = path.join(t.root, "missing")
-      expect(await MemoryReport.list(missing, "ses_report")).toEqual([])
-
-      await MemoryReport.record(t.root, MemoryReport.build({ ...outcome({}), status: "checking" }))
-      await MemoryReport.record(t.root, MemoryReport.build({ ...outcome({}), status: "cancelled" }))
-
-      const names = await readdir(MemoryPaths.files(t.root).captures).catch((error: unknown) => {
-        if (MemoryFs.miss(error)) return [] as string[]
-        throw error
-      })
-      expect(names).toEqual([])
-    } finally {
-      await t.done()
-    }
-  })
-
-  test("keeps the newest 200 outcomes in one session", async () => {
-    const t = await tmp()
-    try {
-      for (let at = 0; at < 205; at++) {
-        await MemoryReport.record(t.root, outcome({ at, messageID: `msg_${at}` }))
-      }
-
-      const result = await MemoryReport.list(t.root, "ses_report")
-      expect(result).toHaveLength(200)
-      expect(result[0]?.at).toBe(5)
-      expect(result.at(-1)?.at).toBe(204)
-    } finally {
-      await t.done()
-    }
-  })
-
-  test("prunes capture files to the newest 200 sessions", async () => {
-    const t = await tmp()
-    try {
-      for (let at = 0; at < 205; at++) {
-        await MemoryReport.record(t.root, outcome({ at, sessionID: `ses_${at}`, messageID: `msg_${at}` }))
-      }
-
-      const paths = MemoryPaths.files(t.root)
-      expect(await readdir(paths.captures)).toHaveLength(200)
-      expect(await MemoryReport.list(t.root, "ses_0")).toEqual([])
-      expect(await MemoryReport.list(t.root, "ses_204")).toHaveLength(1)
-    } finally {
-      await t.done()
-    }
-  })
-
-  test("does not expire an existing index after recording a capture", async () => {
-    const t = await tmp()
-    try {
-      await Memory.enable({ root: t.root })
-      expect(await MemoryFiles.indexExpired(t.root)).toBe(false)
-
-      await MemoryReport.record(t.root, outcome({ at: Date.now() }))
-
-      expect(await MemoryFiles.indexExpired(t.root)).toBe(false)
-    } finally {
-      await t.done()
-    }
-  })
-
-  test("fails a pending capture with one redacted persisted and published error", async () => {
-    const t = await tmp()
-    const events: (MemoryEvents.Status & { capture?: MemoryReport.Outcome })[] = []
-    try {
-      await Memory.enable({ root: t.root })
-      MemoryEvents.setSink((input) => {
-        events.push(input.payload)
-      })
-      MemoryReport.begin({ root: t.root, sessionID: "ses_report", messageID: "msg_report" })
+  test("ends a pending capture with one redacted published error", async () => {
+    await captured(async ({ root, events }) => {
+      MemoryReport.begin({ root, sessionID: "ses_report", messageID: "msg_report" })
 
       const secret = `sk-${"b".repeat(40)}`
-      await MemoryReport.fail({ sessionID: "ses_report", error: secret })
-      await MemoryReport.fail({ sessionID: "ses_report", error: "second error" })
+      await MemoryReport.end({ sessionID: "ses_report", status: "error", error: secret })
 
-      const saved = await MemoryReport.list(t.root, "ses_report")
-      expect(saved).toHaveLength(1)
-      expect(saved[0]?.status).toBe("error")
-      expect(saved[0]?.error).not.toContain(secret)
       expect(events).toHaveLength(1)
       expect(events[0]?.state).toBe("error")
       expect(events[0]?.capture).toMatchObject({ status: "error", messageID: "msg_report" })
-    } finally {
-      MemoryEvents.setSink(() => {})
-      await t.done()
-    }
+      expect(events[0]?.capture?.error).not.toContain(secret)
+
+      await MemoryReport.end({ sessionID: "ses_report", status: "error", error: "second error" })
+      expect(events).toHaveLength(1)
+    })
+  })
+
+  test("ends a pending capture as cancelled and clears it", async () => {
+    await captured(async ({ root, events }) => {
+      MemoryReport.begin({ root, sessionID: "ses_report", messageID: "msg_report" })
+
+      await MemoryReport.end({ sessionID: "ses_report", status: "cancelled" })
+
+      expect(events).toHaveLength(1)
+      expect(events[0]).toMatchObject({
+        state: "skipped",
+        reason: "cancelled",
+        capture: { status: "cancelled", messageID: "msg_report" },
+      })
+
+      await MemoryReport.end({ sessionID: "ses_report", status: "cancelled" })
+      expect(events).toHaveLength(1)
+    })
   })
 })

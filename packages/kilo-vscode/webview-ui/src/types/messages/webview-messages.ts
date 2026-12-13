@@ -12,14 +12,8 @@ import type { WorkStyle, WorkStyleState } from "../../../../src/shared/work-styl
 import type { RefreshProviderUsageMessage, RequestProviderUsageMessage } from "./provider-usage"
 import type { AnacondaDesktopWebviewMessage } from "../../../../src/shared/anaconda-desktop-messages"
 import type { RequestMigrationDataMessage, StartMigrationMessage } from "./migration"
-// fork_change start - memory capture request message
-import type {
-  MemoryPromptMessage,
-  MemoryShowMessage,
-  MemoryOperationMessage,
-  RequestMemoryCapturesMessage,
-  RequestMemoryMessage,
-} from "./memory"
+// fork_change start - memory messages
+import type { MemoryPromptMessage, MemoryShowMessage, MemoryOperationMessage, RequestMemoryMessage } from "./memory"
 // fork_change end
 import type { RequestSessionBoardMessage, ResetSessionBoardMessage } from "./board"
 import type { Activity } from "../../utils/session-activity"
@@ -2298,7 +2292,6 @@ export type WebviewMessage =
   | RequestRemoteStatusMessage
   | ContinueInWorktreeRequest
   | RequestMemoryMessage
-  | RequestMemoryCapturesMessage // fork_change
   | MemoryShowMessage
   | MemoryOperationMessage
   | MemoryPromptMessage // fork_change

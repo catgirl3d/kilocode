@@ -48,10 +48,10 @@ export namespace MemoryTurn {
           return Effect.promise(async () => {
             try {
               if (Cause.hasInterruptsOnly(exit.cause)) {
-                await MemoryReport.cancel(input.sessionID)
+                await MemoryReport.end({ sessionID: input.sessionID, status: "cancelled" })
                 return
               }
-              await MemoryReport.fail({ sessionID: input.sessionID, error: brief(exit.cause) })
+              await MemoryReport.end({ sessionID: input.sessionID, status: "error", error: brief(exit.cause) })
             } catch (error) {
               MemoryLog.warn("memory capture report failed", { err: message(error) })
             }

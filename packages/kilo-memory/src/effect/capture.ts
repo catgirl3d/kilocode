@@ -546,7 +546,7 @@ export namespace MemoryCapture {
           tokens: generated.tokens, // fork_change
         }) // fork_change
       : undefined // fork_change
-    // fork_change start - persist the terminal typed outcome before publishing it
+    // fork_change start - publish the terminal typed outcome
     const capture = typedCall
       ? MemoryReport.build({
           sessionID: input.sessionID,
@@ -561,19 +561,6 @@ export namespace MemoryCapture {
           tokens: generated.tokens,
         })
       : undefined
-    // fork_change start - report persistence is best effort after the memory commit
-    if (capture)
-      yield* Effect.promise(() => MemoryReport.record(root, capture)).pipe(
-        Effect.catchCause((cause) => {
-          if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause)
-          return Effect.sync(() =>
-            MemoryLog.warn("memory capture report write failed", {
-              err: errorReason(Cause.squash(cause)),
-            }),
-          )
-        }),
-      )
-    // fork_change end
     yield* Effect.promise(() =>
       MemoryEvents.publish({
         event: "status",
