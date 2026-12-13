@@ -7,22 +7,24 @@ import typed from "../prompts/typed-consolidation.txt"
 export const typedPrompt = typed
 export const digestPrompt = digest
 
-const skip = z
-  .enum([
-    "duplicate",
-    "transient",
-    "unsupported",
-    "secret",
-    "too_specific",
-    "in_progress",
-    "policy_belongs_in_docs",
-    "out_of_scope",
-    "self_referential",
-    "quota_guard",
-    "rate_limit_guard",
-    "conflict", // fork_change - [fork] set by the applier, never asked of the model
-  ])
-  .catch("unsupported")
+// fork_change start - [fork] one list feeds the parser and the capture line's label test
+export const skipReasons = [
+  "duplicate",
+  "transient",
+  "unsupported",
+  "secret",
+  "too_specific",
+  "in_progress",
+  "policy_belongs_in_docs",
+  "out_of_scope",
+  "self_referential",
+  "quota_guard",
+  "rate_limit_guard",
+  "conflict", // [fork] set by the applier, never asked of the model
+] as const
+// fork_change end
+
+const skip = z.enum(skipReasons).catch("unsupported") // fork_change
 
 const key = z.string().trim().min(1).max(80)
 const value = z.string().trim().min(1).max(2_000)

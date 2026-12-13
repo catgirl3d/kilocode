@@ -9,6 +9,7 @@ import type {
   MemoryRebuildResponse,
   MemoryStatusResponse,
 } from "@kilocode/sdk/v2"
+import type { EventMemoryStatus } from "@kilocode/sdk/v2" // fork_change
 import type { MemoryOperation as SharedMemoryOperation } from "@kilocode/kilo-memory/commands"
 import type { MemorySchema } from "@kilocode/kilo-memory/schema"
 
@@ -29,6 +30,16 @@ export type MemoryOperationResponse =
   | MemoryForgetResponse
   | MemoryPurgeResponse
 
+// fork_change start - live capture message contracts
+export type MemoryCaptureOutcome = NonNullable<EventMemoryStatus["properties"]["capture"]>
+
+export interface MemoryCaptureMessage {
+  type: "memoryCapture"
+  sessionID: string
+  capture: MemoryCaptureOutcome
+}
+
+// fork_change end
 export interface MemoryLoadedMessage {
   type: "memoryLoaded"
   sessionID?: string
