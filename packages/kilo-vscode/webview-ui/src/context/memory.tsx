@@ -10,7 +10,7 @@ import type { MemoryStatusResponse } from "@kilocode/sdk/v2"
 import type { ExtensionMessage, Message, Part } from "../types/messages"
 import type { MemoryCaptureOutcome } from "../types/messages/memory"
 import { addCaptureActivity, addMemoryActivity, markerActivity, type MemoryActivity } from "../utils/memory-activity"
-import { storeCapture, type MemoryCaptureStore } from "../utils/memory-capture"
+import { dropChecking, storeCapture, type MemoryCaptureStore } from "../utils/memory-capture"
 import { visibleMessages, visibleParts } from "./session-queue"
 // fork_change end
 
@@ -301,6 +301,7 @@ export const MemoryProvider: ParentComponent = (props) => {
     }
     if (!connected) {
       setLoading(false)
+      setStore((items) => dropChecking(items)) // fork_change
       return
     }
     refresh()

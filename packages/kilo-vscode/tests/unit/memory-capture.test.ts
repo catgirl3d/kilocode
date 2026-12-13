@@ -6,6 +6,7 @@ import {
   captureItemText,
   captureReasonLabel,
   captureSummary,
+  dropChecking,
   lastChunk,
   storeCapture,
 } from "../../webview-ui/src/utils/memory-capture"
@@ -98,8 +99,12 @@ describe("memory capture formatting", () => {
     )
 
     for (const reason of skipReasons) {
-      const line = captureItemText({ reason, text: "Detail" }, translate)
-      expect(line).not.toContain("chat.memory.capture")
+      const keys: string[] = []
+      const line = captureItemText({ reason, text: "Detail" }, (key, params) => {
+        keys.push(key)
+        return translate(key, params)
+      })
+      expect(keys.filter((key) => key.startsWith("chat.memory.capture.reason.") && key in dict)).toHaveLength(1)
       expect(line).not.toContain("{{")
     }
   })
@@ -194,5 +199,21 @@ describe("memory capture formatting", () => {
     const stale = base({ sessionID: "ses_stale", messageID: "msg_stale", at: 0 })
 
     expect(storeCapture(state, stale)).toBe(state)
+  })
+
+  it("drops checking outcomes and emptied sessions when the connection is lost", () => {
+    const running = base({ sessionID: "ses_a", messageID: "msg_running", status: "checking" })
+    const done = base({ sessionID: "ses_a", messageID: "msg_done" })
+    const failed = base({ sessionID: "ses_a", messageID: "msg_failed", status: "error", error: "timeout" })
+    const other = base({ sessionID: "ses_b", messageID: "msg_other", status: "checking" })
+    const state = [running, done, failed, other].reduce((current, outcome) => storeCapture(current, outcome), {})
+
+    expect(dropChecking(state)).toEqual({ ses_a: { msg_done: done, msg_failed: failed } })
+  })
+
+  it("keeps the same state when no capture is checking", () => {
+    const state = storeCapture({}, base())
+
+    expect(dropChecking(state)).toBe(state)
   })
 })

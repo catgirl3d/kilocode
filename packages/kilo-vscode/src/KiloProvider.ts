@@ -681,6 +681,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   private trackedSessionIds: Set<string> = new Set()
   private readonly removedSessionIds = new Set<string>()
   private readonly openSessionIds = new Set<string>()
+  private readonly checking = new Set<string>() // fork_change - sessions whose capture this view shows as checking
   private modelUsageSessionIds: Set<string> = new Set()
   private syncedChildSessions: Set<string> = new Set()
   private readonly inspectorSessionIds = new Set<string>()
@@ -7136,6 +7137,18 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
             .map(([sid]) => sid)
         : []
       const tracked = trackedById || trackedByDir.length > 0
+      // fork_change start - route captures by their owning session; a view that showed checking also gets the outcome
+      const capture = props.capture
+      if (
+        capture &&
+        typeof capture.sessionID === "string" &&
+        (local || tracked || this.checking.has(capture.sessionID))
+      ) {
+        if (capture.status === "checking") this.checking.add(capture.sessionID)
+        if (capture.status !== "checking") this.checking.delete(capture.sessionID)
+        this.postMessage({ type: "memoryCapture", sessionID: capture.sessionID, capture })
+      }
+      // fork_change end
       if (!local && !tracked) return
       if (trackedById && eventSessionID && directory) this.trackDirectory(eventSessionID, directory)
       const targets = new Set<string | undefined>()
@@ -7154,12 +7167,6 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
             : event.type === "memory.error" && typeof props.reason === "string"
               ? { type: "error", message: props.reason, reason: props.reason }
               : undefined
-      // fork_change end
-      const capture = props.capture // fork_change
-      // fork_change start - route captures by their owning session
-      if (capture && typeof capture.sessionID === "string") {
-        this.postMessage({ type: "memoryCapture", sessionID: capture.sessionID, capture })
-      }
       // fork_change end
       for (const sessionID of targets) {
         if (detail) {

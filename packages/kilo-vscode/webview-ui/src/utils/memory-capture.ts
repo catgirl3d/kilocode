@@ -135,4 +135,18 @@ export function storeCapture(state: MemoryCaptureStore, outcome: MemoryCaptureOu
   delete limited[oldest.sessionID]
   return limited
 }
+
+/** A capture still checking cannot finish once its server connection is gone, so drop it. */
+export function dropChecking(state: MemoryCaptureStore): MemoryCaptureStore {
+  const found = Object.values(state).some((messages) =>
+    Object.values(messages).some((item) => item.status === "checking"),
+  )
+  if (!found) return state
+  return Object.fromEntries(
+    Object.entries(state).flatMap(([sessionID, messages]) => {
+      const kept = Object.entries(messages).filter(([, item]) => item.status !== "checking")
+      return kept.length > 0 ? [[sessionID, Object.fromEntries(kept)]] : []
+    }),
+  )
+}
 // fork_change end

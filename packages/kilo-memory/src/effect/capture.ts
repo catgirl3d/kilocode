@@ -498,9 +498,8 @@ export namespace MemoryCapture {
             tokens: generated.tokens,
           })
         : undefined
-      const result = yield* skip("cancelled", capture ? { capture } : undefined)
       if (capture) MemoryReport.clear(input.sessionID)
-      return result
+      return yield* skip("cancelled", capture ? { capture } : undefined)
     }
     // fork_change end
     if (digest.summary) {
@@ -561,6 +560,7 @@ export namespace MemoryCapture {
           tokens: generated.tokens,
         })
       : undefined
+    if (capture) MemoryReport.clear(input.sessionID) // fork_change - before publishing, so an interrupt there cannot add cancelled
     yield* Effect.promise(() =>
       MemoryEvents.publish({
         event: "status",
@@ -576,7 +576,6 @@ export namespace MemoryCapture {
         }),
       }),
     )
-    if (capture) MemoryReport.clear(input.sessionID) // fork_change
     return { root, skipped: false as const, operationCount: count, tokens }
   },
   // Release the per-root abort controller acquired at the top once the turn settles (any exit path).

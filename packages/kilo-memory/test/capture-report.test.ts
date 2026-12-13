@@ -3,6 +3,7 @@ import { Schema } from "effect"
 import { mkdtemp, rm } from "fs/promises"
 import os from "os"
 import path from "path"
+import { skipReasons } from "../src/capture/parse"
 import { MemoryReport } from "../src/capture/report"
 import { Memory } from "../src/memory"
 import { MemoryEvents } from "../src/effect/events"
@@ -73,6 +74,24 @@ describe("MemoryReport", () => {
     }
 
     expect(() => parse(value)).toThrow()
+  })
+
+  test("event outcomes accept every skip reason the parser can produce", () => {
+    const parse = Schema.decodeUnknownSync(MemoryEvents.Outcome)
+
+    for (const reason of skipReasons) {
+      const value = {
+        sessionID: "ses_report",
+        messageID: "msg_report",
+        at: 1,
+        status: "done",
+        items: [],
+        skipped: [{ reason, text: "text" }],
+        tokens: 0,
+      }
+
+      expect(parse(value).skipped).toEqual([{ reason, text: "text" }])
+    }
   })
 
   test("redacts and clips report text, while secret skips have no text", () => {

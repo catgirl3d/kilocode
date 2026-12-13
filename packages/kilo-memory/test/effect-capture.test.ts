@@ -8,6 +8,7 @@ import { MemoryOperations } from "../src/capture/operations"
 import { MemoryReport } from "../src/capture/report"
 import { MemoryTwins } from "../src/capture/twins"
 import { MemoryCapture } from "../src/effect/capture"
+import { MemoryUnknownError } from "../src/effect/errors"
 import { MemoryEvents } from "../src/effect/events"
 import { KiloMemory } from "../src/effect/index"
 import { MemoryLog } from "../src/effect/log"
@@ -260,11 +261,44 @@ describe("MemoryCapture (fake ports)", () => {
     })
   })
 
+  test("an interrupt during the final publish does not cancel a finished capture", async () => {
+    await captured(async ({ root }) => {
+      const statuses: string[] = []
+      const held = Promise.withResolvers<void>()
+      const gate = Promise.withResolvers<void>()
+      MemoryEvents.setSink(async (input) => {
+        const status = input.payload.capture?.status
+        if (!status) return
+        statuses.push(status)
+        if (status !== "done") return
+        held.resolve()
+        await gate.promise
+      })
+
+      const fiber = Effect.runFork(
+        MemoryTurn.close({
+          root,
+          sessionID: "ses_effect",
+          reason: "completed",
+          session: session(view()),
+          model: model({ digest: "{}", typed: '{"operations":[],"skipped":[]}' }),
+          admit: (work) => work,
+        }).pipe(Effect.provideService(MemoryService.Service, MemoryService.make())),
+      )
+      await held.promise
+      const stop = Effect.runPromise(Fiber.interrupt(fiber))
+      gate.resolve()
+      await stop
+
+      expect(statuses).toEqual(["checking", "done"])
+    })
+  })
+
   test("turn close preserves reporting when the model cause cannot stringify", async () => {
     await captured(async ({ root, events }) => {
       const failure = Object.create(null) as object
       const faulty: MemoryPorts.ModelPort = {
-        resolve: () => Effect.fail(failure),
+        resolve: () => Effect.die(failure),
         run: async () => ({ text: "{}", usage: USAGE }),
       }
 
@@ -287,7 +321,7 @@ describe("MemoryCapture (fake ports)", () => {
     await captured(async ({ root, events }) => {
       MemoryReport.begin({ root, sessionID: "ses_effect", messageID: "old" })
       const broken: MemoryPorts.SessionPort = {
-        readTurn: () => Effect.fail(new Error("turn read failed")),
+        readTurn: () => Effect.fail(new MemoryUnknownError({ reason: "turn read failed" })),
         get: () => Effect.succeed({ parentID: undefined }),
       }
 
@@ -395,7 +429,7 @@ describe("MemoryCapture (fake ports)", () => {
       const before = events.length
       await MemoryReport.end({ sessionID: "ses_effect", status: "error", error: "unexpected pending" })
       const broken: MemoryPorts.SessionPort = {
-        readTurn: () => Effect.fail(new Error("later turn read failed")),
+        readTurn: () => Effect.fail(new MemoryUnknownError({ reason: "later turn read failed" })),
         get: () => Effect.succeed({ parentID: undefined }),
       }
 
