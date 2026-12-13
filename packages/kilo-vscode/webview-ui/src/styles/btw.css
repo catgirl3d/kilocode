@@ -73,6 +73,18 @@
   overflow-wrap: anywhere;
 }
 
+.prompt-btw-item > .prompt-btw-question {
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+}
+
+body.vscode-high-contrast .prompt-btw-item > .prompt-btw-question,
+body.vscode-high-contrast-light .prompt-btw-item > .prompt-btw-question {
+  outline: 1px solid var(--vscode-contrastBorder, var(--vscode-focusBorder));
+  outline-offset: -1px;
+}
+
 .prompt-btw-answer {
   font-size: var(--kilo-font-size-11);
   color: var(--vscode-foreground);
