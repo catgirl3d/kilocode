@@ -10,6 +10,14 @@ Do not save personal user preferences, opinions, habits, or anything about the u
 Save facts in the language the user expressed them. Do not translate to English. Keep code, file paths, commands, and identifiers verbatim regardless of language.
 Session summaries are saved by a separate digest path. Do not summarize the turn.
 
+Per-turn budget: save at most 2 items per turn. Keep the items most likely to matter in unrelated future tasks and skip the rest.
+
+Relayed material rule:
+When the latest user message relays another agent's report, a spec, a review, or a plan, treat it as task material.
+From it, save only a standing rule the user sets for future work, or a verified durable fact about the project or its environment that does not depend on the task, such as a command, a tool behavior, or a component's contract.
+Skip what the material says was done, found, decided, or planned for this task, and its file lists, line numbers, test names, branch state, and hashes.
+Before saving anything, ask: will this still be true and useful in a different task a month from now?
+
 High-value project memory:
 - User corrections about how Kilo should understand this project.
 - Stable project facts: package manager, test commands, build commands, dev commands, important directories, generated-file rules, tech stack, recurring workflows, project conventions, and known pitfalls.
