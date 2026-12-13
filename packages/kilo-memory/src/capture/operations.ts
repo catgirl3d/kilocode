@@ -34,7 +34,7 @@ export namespace MemoryOperations {
     removed: number
     status?: "removed" | "not_found" | "unsupported_target" // fork_change - [fork] honest outcome of a forget that removed no record
     skipped: Rejection[]
-    written: Add[] // fork_change - [fork] the adds a run actually wrote, at the file, section and key they landed on
+    written: (Add & { updated?: boolean })[] // fork_change - [fork] the adds a run actually wrote, at the file, section and key they landed on
     index: MemoryIndexer.Result
   }
 
@@ -445,7 +445,7 @@ export namespace MemoryOperations {
     added: number
     removed: number
     count: number
-    written: Add[] // fork_change
+    written: (Add & { updated?: boolean })[] // fork_change
   }
 
   // Pure: delete matching lines from the in-memory documents and drop them from the working inventory.
@@ -500,7 +500,15 @@ export namespace MemoryOperations {
     plan.inventory.items[id] = entry({ item: next, prior, now })
     plan.added++
     plan.count++
-    plan.written.push({ ...next.op, file: next.file, section: next.section, key: next.key }) // fork_change
+    // fork_change start - mark in-place writes
+    plan.written.push({
+      ...next.op,
+      file: next.file,
+      section: next.section,
+      key: next.key,
+      ...(prior ? { updated: true } : {}),
+    })
+    // fork_change end
   }
 
   // Pure: sequence removes-then-adds over the loaded documents and inventory, yielding the edits to persist.
