@@ -8,7 +8,9 @@ import { showToast } from "@kilocode/kilo-ui/toast"
 import type { MemoryStatusResponse } from "@kilocode/sdk/v2"
 // fork_change start
 import type { ExtensionMessage, Message, Part } from "../types/messages"
-import { addMemoryActivity, markerActivity, type MemoryActivity } from "../utils/memory-activity"
+import type { MemoryCaptureOutcome } from "../types/messages/memory"
+import { addCaptureActivity, addMemoryActivity, markerActivity, type MemoryActivity } from "../utils/memory-activity"
+import { mergeCaptureOutcomes } from "../utils/memory-capture"
 import { visibleMessages, visibleParts } from "./session-queue"
 // fork_change end
 
@@ -20,6 +22,7 @@ export interface MemoryContextValue {
   enabled: Accessor<boolean>
   totalTokens: Accessor<number>
   activity: Accessor<MemoryActivity[]> // fork_change
+  captures: Accessor<Record<string, MemoryCaptureOutcome>> // fork_change
   refresh: () => void
   showMemory: () => void // fork_change
   inspect: () => void
@@ -54,6 +57,8 @@ export const MemoryProvider: ParentComponent = (props) => {
   // fork_change start
   const [saved, setSaved] = createSignal<MemoryActivity[]>([])
   const [markers, setMarkers] = createSignal<Record<string, Marker>>({})
+  const [captures, setCaptures] = createSignal<Record<string, MemoryCaptureOutcome>>({})
+  const liveCaptures = new Map<string, MemoryCaptureOutcome | null>()
   // fork_change end
 
   const id = () => session.currentSessionID()
@@ -143,6 +148,8 @@ export const MemoryProvider: ParentComponent = (props) => {
     // fork_change start
     setSaved([])
     setMarkers({})
+    setCaptures({})
+    liveCaptures.clear()
     // fork_change end
     last = undefined
   }
@@ -227,6 +234,31 @@ export const MemoryProvider: ParentComponent = (props) => {
     setError(undefined)
   }
 
+  // fork_change start - capture state and capture-driven activity
+  const capturesLoaded = (message: Extract<ExtensionMessage, { type: "memoryCapturesLoaded" }>) => {
+    if (!current(message.sessionID)) return
+    setCaptures(mergeCaptureOutcomes(message.outcomes, liveCaptures))
+  }
+
+  const capture = (message: Extract<ExtensionMessage, { type: "memoryCapture" }>) => {
+    if (!current(message.sessionID)) return
+    const item = message.capture
+    liveCaptures.set(item.messageID, item.status === "cancelled" ? null : item)
+    setCaptures((items) => {
+      if (item.status === "cancelled") {
+        if (!items[item.messageID]) return items
+        const next = { ...items }
+        delete next[item.messageID]
+        return next
+      }
+      return { ...items, [item.messageID]: item }
+    })
+    if (item.status === "done" && item.items.length > 0) {
+      setSaved((items) => addCaptureActivity(items, item, Date.now()))
+    }
+  }
+  // fork_change end
+
   const done = (message: Extract<ExtensionMessage, { type: "memoryOperationResult" }>) => {
     if (pending() === key(message.sessionID)) setPending(undefined)
     if (!current(message.sessionID)) return
@@ -249,6 +281,16 @@ export const MemoryProvider: ParentComponent = (props) => {
 
   const receive = (message: ExtensionMessage) => {
     track(message) // fork_change
+    // fork_change start - persisted capture messages
+    if (message.type === "memoryCapturesLoaded") {
+      capturesLoaded(message)
+      return
+    }
+    if (message.type === "memoryCapture") {
+      capture(message)
+      return
+    }
+    // fork_change end
     if (message.type === "memoryEvent") {
       event(message)
       return
@@ -283,6 +325,7 @@ export const MemoryProvider: ParentComponent = (props) => {
       return
     }
     refresh()
+    if (sid) vscode.postMessage({ type: "requestMemoryCaptures", sessionID: sid }) // fork_change
   })
 
   const total = createMemo(() => status()?.index.estimatedTokens ?? 0)
@@ -314,6 +357,7 @@ export const MemoryProvider: ParentComponent = (props) => {
     enabled: createMemo(() => status()?.state.enabled ?? false),
     totalTokens: total,
     activity, // fork_change
+    captures, // fork_change
     refresh,
     showMemory, // fork_change
     inspect,

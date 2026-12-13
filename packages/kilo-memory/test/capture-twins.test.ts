@@ -145,6 +145,81 @@ describe("MemoryTwins", () => {
     }
   })
 
+  test("reports when the key list exceeds the pick budget", async () => {
+    const store = await setup([twin])
+    const model = runner({})
+    const proposed = op("nebula_deploy_rule", "The nebula service deploys through the staging gateway.")
+    try {
+      const result = await MemoryTwins.resolve({
+        root: store.root,
+        state: { ...store.state, limits: { ...store.state.limits, maxConsolidationInputBytes: 1 } },
+        ops: [proposed],
+        items: store.items,
+        run: model.run,
+      })
+
+      expect(result).toHaveProperty("pick", { status: "budget", bytes: expect.any(Number), budget: 1 })
+      expect(model.calls.map((item) => item.system)).not.toContain(MemoryTwins.pickPrompt)
+    } finally {
+      await store.done()
+    }
+  })
+
+  test("does not report a pick when the call ran or the resolve was aborted", async () => {
+    const store = await setup([twin])
+    const proposed = op("nebula_deploy_rule", "The nebula service deploys through the staging gateway.")
+    const model = runner({ pick: '{"matches":{}}' })
+    try {
+      const called = await MemoryTwins.resolve({
+        root: store.root,
+        state: store.state,
+        ops: [proposed],
+        items: store.items,
+        run: model.run,
+      })
+      const controller = new AbortController()
+      controller.abort()
+      const aborted = await MemoryTwins.resolve({
+        root: store.root,
+        state: store.state,
+        ops: [proposed],
+        items: store.items,
+        run: model.run,
+        signal: controller.signal,
+      })
+
+      expect(called).not.toHaveProperty("pick")
+      expect(aborted).not.toHaveProperty("pick")
+    } finally {
+      await store.done()
+    }
+  })
+
+  test("does not report a budget pick when abort happens during decide", async () => {
+    const store = await setup([twin])
+    const controller = new AbortController()
+    const model = runner({
+      decide: () => {
+        controller.abort()
+        return '{"records":{},"action":"new"}'
+      },
+    })
+    try {
+      const result = await MemoryTwins.resolve({
+        root: store.root,
+        state: { ...store.state, limits: { ...store.state.limits, maxConsolidationInputBytes: 1 } },
+        ops: [op("nebula_deploy_rule", "The nebula service deploys through the staging gateway.")],
+        items: store.items,
+        run: model.run,
+        signal: controller.signal,
+      })
+
+      expect(result).not.toHaveProperty("pick")
+    } finally {
+      await store.done()
+    }
+  })
+
   test("drops a lexical twin when decide marks it same and skip", async () => {
     const proposed = op("nebula_deploy_rule", "The nebula service deploys through the staging gateway.")
     const { result, calls, store } = await resolve({

@@ -50,6 +50,20 @@ export const MemoryApi = HttpApi.make("memory")
               "Return source memory files, generated index, recent decision summary, and memory save decisions.",
           }),
         ),
+        // fork_change start
+        HttpApiEndpoint.get("captures", MemoryPaths.captures, {
+          params: MemoryContract.CapturesParams,
+          query: MemoryQuery,
+          success: described(MemoryContract.Captures, "Memory session capture outcomes"),
+          error: MemoryErrors,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "memory.captures",
+            summary: "List memory capture outcomes",
+            description: "Return automatic memory capture outcomes for a session in the active workspace.",
+          }),
+        ),
+        // fork_change end
         HttpApiEndpoint.post("enable", MemoryPaths.enable, {
           query: MemoryQuery,
           success: described(MemoryContract.Enable, "Memory enabled"),

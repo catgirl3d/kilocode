@@ -6,6 +6,7 @@ import { MemoryFiles } from "../storage/store"
 import { MemoryOperations } from "./operations"
 import type { CaptureSourceItem } from "./outcome"
 import type { CaptureSkip } from "./parse"
+import type { MemoryReport } from "./report"
 
 export namespace MemoryTwins {
   export const pickPrompt = [
@@ -159,7 +160,7 @@ export namespace MemoryTwins {
     items: CaptureSourceItem[]
     run: (call: { system: string; prompt: string }) => Promise<{ text: string; tokens: number }>
     signal?: AbortSignal
-  }): Promise<{ ops: MemoryOperations.Op[]; skipped: CaptureSkip[]; tokens: number }> {
+  }): Promise<{ ops: MemoryOperations.Op[]; skipped: CaptureSkip[]; tokens: number; pick?: MemoryReport.Pick }> {
     const mapsBy = maps(input.items)
     const existing = new Set(input.items.map((item) => item.id))
     const records = mapsBy.records
@@ -205,8 +206,11 @@ export namespace MemoryTwins {
 
     const pickedRecords = candidates.map(() => [] as Twin[])
     const keys = index(records)
+    const bytes = Buffer.byteLength(keys)
+    const budget = input.state.limits.maxConsolidationInputBytes
+    const pick = !input.signal?.aborted && bytes > budget ? { status: "budget" as const, bytes, budget } : undefined
     let tokens = 0
-    if (!input.signal?.aborted && Buffer.byteLength(keys) <= input.state.limits.maxConsolidationInputBytes) {
+    if (!input.signal?.aborted && bytes <= budget) {
       const result = await call({
         run: input.run,
         step: "pick",
@@ -316,6 +320,11 @@ export namespace MemoryTwins {
       else slots.set(target.id, candidate.index)
       target.value = merged
     }
-    return { ops: ops.filter((_, index) => !removed.has(index)), skipped, tokens }
+    return {
+      ops: ops.filter((_, index) => !removed.has(index)),
+      skipped,
+      tokens,
+      ...(pick && !input.signal?.aborted ? { pick } : {}),
+    }
   }
 }

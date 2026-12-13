@@ -3,6 +3,7 @@ import type {
   MemoryConfigureResponse,
   MemoryDisableResponse,
   MemoryEnableResponse,
+  MemoryCapturesResponse, // fork_change
   MemoryForgetResponse,
   MemoryPurgeResponse,
   MemoryRememberResponse,
@@ -29,6 +30,27 @@ export type MemoryOperationResponse =
   | MemoryForgetResponse
   | MemoryPurgeResponse
 
+// fork_change start - persisted capture message contracts
+export type MemoryCaptureOutcome = MemoryCapturesResponse["outcomes"][number]
+
+export interface MemoryCaptureMessage {
+  type: "memoryCapture"
+  sessionID: string
+  capture: MemoryCaptureOutcome
+}
+
+export interface MemoryCapturesLoadedMessage {
+  type: "memoryCapturesLoaded"
+  sessionID?: string
+  outcomes: MemoryCaptureOutcome[]
+}
+
+export interface RequestMemoryCapturesMessage {
+  type: "requestMemoryCaptures"
+  sessionID?: string
+}
+
+// fork_change end
 export interface MemoryLoadedMessage {
   type: "memoryLoaded"
   sessionID?: string

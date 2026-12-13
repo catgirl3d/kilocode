@@ -44,6 +44,38 @@ function show(root: string) {
 }
 
 describe("KiloProviderMemory", () => {
+  it("loads persisted memory captures for the requested session", async () => {
+    const calls: unknown[] = []
+    const outcome = {
+      sessionID: "ses_capture",
+      messageID: "msg_capture",
+      at: 123,
+      status: "done",
+      items: [{ action: "saved", file: "project.md", section: "Facts", key: "rule", text: "Keep the rule." }],
+      skipped: [],
+      tokens: 4,
+    } as const
+    const item = subject({
+      memory: {
+        captures: async (input: unknown, options: unknown) => {
+          calls.push(input, options)
+          return { data: { outcomes: [outcome] } }
+        },
+      },
+    } as unknown as KiloClient)
+
+    await item.memory.handle({ type: "requestMemoryCaptures", sessionID: "ses_capture" })
+
+    expect(calls).toEqual([{ sessionID: "ses_capture", directory: "/repo" }, { throwOnError: true }])
+    expect(item.posts).toEqual([
+      {
+        type: "memoryCapturesLoaded",
+        sessionID: "ses_capture",
+        outcomes: [outcome],
+      },
+    ])
+  })
+
   it("opens the complete project memory document", async () => {
     const open = spyOn(vscode.workspace, "openTextDocument")
     const present = spyOn(vscode.window, "showTextDocument")

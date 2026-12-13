@@ -30,6 +30,7 @@ import {
 import { MemoryDigest } from "../capture/digest"
 import { MemoryOperations } from "../capture/operations"
 import { MemoryRedact } from "../capture/redact"
+import { MemoryReport } from "../capture/report" // fork_change
 import { MemoryTwins } from "../capture/twins" // fork_change
 import { MemorySchema } from "../schema"
 import { MemoryShared } from "../recall/shared"
@@ -126,7 +127,7 @@ export namespace MemoryCapture {
           }),
         })
       })
-    const skip = (reason: string, opts?: { idleFlush?: boolean }) =>
+    const skip = (reason: string, opts?: { idleFlush?: boolean; capture?: MemoryReport.Outcome }) => // fork_change
       Effect.gen(function* () {
         yield* Effect.promise(() =>
           MemoryEvents.publish({
@@ -137,6 +138,7 @@ export namespace MemoryCapture {
               phase: "skipped",
               reason,
               sessionID: input.sessionID,
+              ...(opts?.capture ? { capture: opts.capture } : {}), // fork_change
             }),
           }),
         )
@@ -210,10 +212,30 @@ export namespace MemoryCapture {
       }
       return yield* skip(plan.skipReason, plan.idleFlush ? { idleFlush: true } : undefined)
     }
+    // fork_change start - publish a live outcome only for typed capture
+    const checking = typedCall
+      ? MemoryReport.build({
+          sessionID: input.sessionID,
+          messageID: view.lastAssistantID,
+          at: now,
+          status: "checking",
+          tokens: 0,
+        })
+      : undefined
+    if (checking) MemoryReport.begin({ root, sessionID: input.sessionID, messageID: view.lastAssistantID })
+    // fork_change end
     yield* Effect.promise(() =>
       MemoryEvents.publish({
         event: "status",
-        payload: MemoryEvents.status({ root, state, phase: "checking", sessionID: input.sessionID }),
+        // fork_change start - carry the typed checking outcome
+        payload: MemoryEvents.status({
+          root,
+          state,
+          phase: "checking",
+          sessionID: input.sessionID,
+          ...(checking ? { capture: checking } : {}),
+        }),
+        // fork_change end
       }),
     )
 
@@ -327,6 +349,7 @@ export namespace MemoryCapture {
                 },
               ] satisfies CaptureSkip[],
               existingKeys: [] as string[],
+              pick: undefined, // fork_change
             }
           }
           const existing = yield* typedExisting(memory, root)
@@ -389,6 +412,7 @@ export namespace MemoryCapture {
               reason: result.reason,
               skipped: [] as CaptureSkip[],
               existingKeys: inventoryKeys,
+              pick: undefined, // fork_change
             }
           }
           const parsed = yield* Effect.try({
@@ -410,6 +434,7 @@ export namespace MemoryCapture {
               reason: "parse_error",
               skipped: [] as CaptureSkip[],
               existingKeys: inventoryKeys,
+              pick: undefined, // fork_change
             }
           }
           const verified = verifySkips({ skipped: parsed.skipped, items })
@@ -448,6 +473,7 @@ export namespace MemoryCapture {
             reason: undefined as string | undefined,
             skipped: final.skipped, // fork_change
             existingKeys: inventoryKeys,
+            pick: twins?.pick, // fork_change
           }
         })
       : Effect.succeed({
@@ -457,10 +483,26 @@ export namespace MemoryCapture {
           reason: undefined as string | undefined,
           skipped: [] as CaptureSkip[],
           existingKeys: [] as string[],
+          pick: undefined, // fork_change
         })
     // Digest and typed consolidation are independent model calls; run them concurrently.
     const [digest, generated] = yield* Effect.all([digestEffect, typedEffect], { concurrency: 2 })
-    if (signal.aborted) return yield* skip("cancelled")
+    // fork_change start - publish a live-only cancelled terminal outcome
+    if (signal.aborted) {
+      const capture = typedCall
+        ? MemoryReport.build({
+            sessionID: input.sessionID,
+            messageID: view.lastAssistantID,
+            at: now,
+            status: "cancelled",
+            tokens: generated.tokens,
+          })
+        : undefined
+      const result = yield* skip("cancelled", capture ? { capture } : undefined)
+      if (capture) MemoryReport.clear(input.sessionID)
+      return result
+    }
+    // fork_change end
     if (digest.summary) {
       yield* memory.recordSession({
         root,
@@ -500,10 +542,38 @@ export namespace MemoryCapture {
       ? notice({
           count,
           ops: project?.written ?? [], // fork_change - [fork] name what was written, not what was proposed
+          skipped: applied, // fork_change
+          tokens: generated.tokens, // fork_change
+        }) // fork_change
+      : undefined // fork_change
+    // fork_change start - persist the terminal typed outcome before publishing it
+    const capture = typedCall
+      ? MemoryReport.build({
+          sessionID: input.sessionID,
+          messageID: view.lastAssistantID,
+          at: now,
+          status: generated.fallback ? "error" : "done",
+    // fork_change end
+          written: project?.written, // fork_change
           skipped: applied,
+          pick: generated.pick, // fork_change
+          error: generated.fallback ? generated.reason : undefined, // fork_change
           tokens: generated.tokens,
         })
       : undefined
+    // fork_change start - report persistence is best effort after the memory commit
+    if (capture)
+      yield* Effect.promise(() => MemoryReport.record(root, capture)).pipe(
+        Effect.catchCause((cause) => {
+          if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause)
+          return Effect.sync(() =>
+            MemoryLog.warn("memory capture report write failed", {
+              err: errorReason(Cause.squash(cause)),
+            }),
+          )
+        }),
+      )
+    // fork_change end
     yield* Effect.promise(() =>
       MemoryEvents.publish({
         event: "status",
@@ -515,9 +585,11 @@ export namespace MemoryCapture {
           sessionID: input.sessionID,
           consolidation: { trigger: "turn-close", operationCount: count, cost: 0, tokens },
           ...(detail ? { detail } : {}),
+          ...(capture ? { capture } : {}), // fork_change
         }),
       }),
     )
+    if (capture) MemoryReport.clear(input.sessionID) // fork_change
     return { root, skipped: false as const, operationCount: count, tokens }
   },
   // Release the per-root abort controller acquired at the top once the turn settles (any exit path).

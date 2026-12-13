@@ -1,8 +1,10 @@
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import { InstanceState } from "@/effect/instance-state"
+import { MemoryReport } from "@kilocode/kilo-memory/capture/report" // fork_change
 import { MemoryError } from "@kilocode/kilo-memory/effect/errors"
 import { MemoryContract } from "@kilocode/kilo-memory/effect/httpapi"
+import { MemoryPaths } from "@kilocode/kilo-memory/effect/paths" // fork_change
 import { MemoryService } from "@kilocode/kilo-memory/effect/service"
 import { KiloToolRegistry } from "@/kilocode/tool/registry"
 import { InstanceHttpApi } from "@/server/routes/instance/httpapi/api"
@@ -36,6 +38,21 @@ export const memoryHandlers = HttpApiBuilder.group(InstanceHttpApi, "memory", (h
       const ctx = yield* InstanceState.context
       return MemoryContract.output(yield* api(svc.show({ ctx })))
     })
+
+    // fork_change start
+    const captures = Effect.fn("MemoryHttpApi.captures")(function* (req: {
+      params: typeof MemoryContract.CapturesParams.Type
+      query: typeof MemoryQuery.Type
+    }) {
+      const ctx = yield* InstanceState.context
+      return yield* api(
+        Effect.tryPromise({
+          try: async () => ({ outcomes: await MemoryReport.list(MemoryPaths.root({ ctx }), req.params.sessionID) }),
+          catch: MemoryError.from,
+        }),
+      )
+    })
+    // fork_change end
 
     const enable = Effect.fn("MemoryHttpApi.enable")(function* (req: { query: typeof MemoryQuery.Type }) {
       const ctx = yield* InstanceState.context
@@ -130,6 +147,7 @@ export const memoryHandlers = HttpApiBuilder.group(InstanceHttpApi, "memory", (h
     return handlers
       .handle("status", status)
       .handle("show", show)
+      .handle("captures", captures) // fork_change
       .handle("enable", enable)
       .handle("disable", disable)
       .handle("configure", configure)

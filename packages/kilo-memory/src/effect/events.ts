@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import type { MemorySchema } from "../schema"
+import { MemorySchema } from "../schema" // fork_change
 import { MemoryLog } from "./log"
 
 export namespace MemoryEvents {
@@ -34,6 +34,51 @@ export namespace MemoryEvents {
     files: Schema.optional(Schema.Array(Schema.String)),
   })
 
+  // fork_change start - capture outcome payload for automatic memory runs
+  const CaptureItem = Schema.Struct({
+    action: Schema.Literals(["saved", "updated"]),
+    file: Schema.Literals(MemorySchema.Sources),
+    section: Schema.String,
+    key: Schema.String,
+    text: Schema.String,
+  })
+  const CaptureSkip = Schema.Struct({
+    reason: Schema.Literals([
+      "duplicate",
+      "transient",
+      "unsupported",
+      "secret",
+      "too_specific",
+      "in_progress",
+      "policy_belongs_in_docs",
+      "out_of_scope",
+      "self_referential",
+      "quota_guard",
+      "rate_limit_guard",
+      "conflict",
+    ]),
+    text: Schema.optional(Schema.String),
+    duplicateOf: Schema.optional(Schema.String),
+  })
+  const CapturePick = Schema.Struct({
+    status: Schema.Literal("budget"),
+    bytes: Schema.Finite,
+    budget: Schema.Finite,
+  })
+  export const Outcome = Schema.Struct({
+    sessionID: Schema.String,
+    messageID: Schema.String,
+    at: Schema.Finite,
+    status: Schema.Literals(["checking", "done", "error", "cancelled"]),
+    items: Schema.Array(CaptureItem),
+    skipped: Schema.Array(CaptureSkip),
+    error: Schema.optional(Schema.String),
+    pick: Schema.optional(CapturePick),
+    tokens: Schema.Finite,
+  })
+  export type Outcome = Schema.Schema.Type<typeof Outcome>
+  // fork_change end
+
   export const Payload = Schema.Struct({
     directory: Schema.String,
     sessionID: Schema.optional(Schema.String),
@@ -43,6 +88,7 @@ export namespace MemoryEvents {
     project: Metric,
     consolidation: Schema.optional(Consolidation),
     detail: Schema.optional(Detail),
+    capture: Schema.optional(Outcome), // fork_change
   })
 
   export type Phase = Schema.Schema.Type<typeof Phase>
@@ -85,6 +131,7 @@ export namespace MemoryEvents {
     sessionID?: string
     consolidation?: Status["consolidation"]
     detail?: Status["detail"]
+    capture?: Status["capture"] // fork_change
   }): Status {
     const updated = latest(input.state.stats.lastInjectedAt, input.state.stats.lastTypedConsolidationAt)
     const current = metric(input.index, updated)
@@ -97,6 +144,7 @@ export namespace MemoryEvents {
       project: current,
       ...(input.consolidation ? { consolidation: input.consolidation } : {}),
       ...(input.detail ? { detail: input.detail } : {}),
+      ...(input.capture ? { capture: input.capture } : {}), // fork_change
     }
   }
 

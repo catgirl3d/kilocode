@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { ConfigProvider, Effect, Layer } from "effect"
 import { HttpRouter } from "effect/unstable/http"
+import fs from "fs/promises"
 import * as Log from "@opencode-ai/core/util/log"
+import { MemoryReport } from "@kilocode/kilo-memory/capture/report"
+import { MemoryPaths as StoragePaths } from "@kilocode/kilo-memory/effect/paths"
 import { MemoryPaths } from "../../../src/kilocode/server/httpapi/groups/memory"
 import { KiloToolRegistry } from "../../../src/kilocode/tool/registry"
 import * as HttpApiServer from "../../../src/server/routes/instance/httpapi/server"
@@ -76,6 +79,56 @@ afterEach(async () => {
 })
 
 describe("HttpApi memory", () => {
+  test("returns no captures before memory is enabled without creating capture storage", async () => {
+    await using tmp = await tmpdir({ config: { formatter: false, lsp: false } })
+    const api = app()
+    const ctx = { directory: tmp.path, worktree: tmp.path }
+    const sessionID = "ses_http_memory_captures"
+    const root = StoragePaths.root({ ctx })
+    const route = MemoryPaths.captures.replace(":sessionID", sessionID)
+    const send = (method: string, route: string) =>
+      api.request(route, {
+        method,
+        headers: { "content-type": "application/json", "x-kilo-directory": tmp.path },
+      })
+    const response = await send("GET", route)
+
+    expect(response.status).toBe(200)
+    expect(rec(await response.json()).outcomes).toEqual([])
+    const code = await fs.stat(StoragePaths.files(root).captures).then(
+      () => "EXISTS",
+      (error: unknown) => {
+        if (!error || typeof error !== "object" || !("code" in error)) return undefined
+        return typeof error.code === "string" ? error.code : undefined
+      },
+    )
+    expect(code).toBe("ENOENT")
+  })
+
+  test("returns captures recorded for the routed session", async () => {
+    await using tmp = await tmpdir({ config: { formatter: false, lsp: false } })
+    const api = app()
+    const ctx = { directory: tmp.path, worktree: tmp.path }
+    const sessionID = "ses_http_memory_captures"
+    const route = MemoryPaths.captures.replace(":sessionID", sessionID)
+    const send = (method: string, route: string, body?: unknown) =>
+      api.request(route, {
+        method,
+        headers: { "content-type": "application/json", "x-kilo-directory": tmp.path },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      })
+    const enabled = await send("POST", MemoryPaths.enable)
+    expect(enabled.status).toBe(200)
+
+    const outcome = MemoryReport.build({ sessionID, messageID: "msg_http_memory_captures", status: "done" })
+    await MemoryReport.record(String(rec(await enabled.clone().json()).root), outcome)
+
+    const response = await send("GET", route)
+    expect(response.status).toBe(200)
+    expect(rec(await response.json()).outcomes).toEqual([outcome])
+    expect(StoragePaths.root({ ctx })).toBe(String(rec(await enabled.json()).root))
+  })
+
   test("manages project memory through HTTP routes", async () => {
     await using tmp = await tmpdir({ config: { formatter: false, lsp: false } })
     const api = app()

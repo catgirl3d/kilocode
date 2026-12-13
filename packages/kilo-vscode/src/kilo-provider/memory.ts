@@ -126,6 +126,12 @@ export class KiloProviderMemory {
       )
       return true
     }
+    // fork_change start - load persisted memory captures
+    if (message.type === "requestMemoryCaptures") {
+      await this.requestMemoryCaptures(typeof message.sessionID === "string" ? message.sessionID : undefined)
+      return true
+    }
+    // fork_change end
     if (message.type === "memoryShow") {
       // fork_change start
       const mode = message.mode === "status" || message.mode === "show" ? message.mode : undefined
@@ -162,6 +168,27 @@ export class KiloProviderMemory {
   fetch(sessionID?: string): Promise<void> {
     return this.serial(() => this.load(sessionID))
   }
+
+  // fork_change start - load persisted memory captures
+  async requestMemoryCaptures(sessionID?: string): Promise<void> {
+    try {
+      const directory = this.input.dir(sessionID ?? this.input.session()?.id)
+      const client = this.input.client()
+      const api = memory(client)
+      if (!sessionID || !client || !api || !directory) {
+        console.error("[Kilo New] Cannot load memory captures: missing session, directory, client, or API")
+        this.input.post({ type: "memoryCapturesLoaded", sessionID, outcomes: [] })
+        return
+      }
+
+      const { data } = await api.captures({ sessionID, directory }, { throwOnError: true })
+      this.input.post({ type: "memoryCapturesLoaded", sessionID, outcomes: data.outcomes })
+    } catch (err) {
+      console.error("[Kilo New] Failed to load memory captures:", err)
+      this.input.post({ type: "memoryCapturesLoaded", sessionID, outcomes: [] })
+    }
+  }
+  // fork_change end
 
   /** Resolves once the serialized operation queue has drained. */
   idle(): Promise<void> {

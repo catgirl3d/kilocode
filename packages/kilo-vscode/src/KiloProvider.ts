@@ -480,6 +480,13 @@ type LegacySyncEvent =
 
 type ProviderEvent = Event | LegacySyncEvent
 
+// fork_change start - typed memory event properties
+type MemoryEventProperties =
+  | Extract<Event, { type: "memory.status" }>["properties"]
+  | Extract<Event, { type: "memory.updated" }>["properties"]
+  | Extract<Event, { type: "memory.error" }>["properties"]
+// fork_change end
+
 function isLegacySyncEvent(event: ProviderEvent): event is LegacySyncEvent {
   if (event.type === "session.updated") return "source" in event && event.source === "sync"
   return (
@@ -7114,7 +7121,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     }
 
     if (event.type === "memory.status" || event.type === "memory.updated" || event.type === "memory.error") {
-      const props = event.properties as { sessionID?: unknown; detail?: unknown; reason?: unknown }
+      const props = event.properties as MemoryEventProperties // fork_change
       const eventSessionID = typeof props.sessionID === "string" ? props.sessionID : undefined
       const active = this.currentSession?.id
       const local =
@@ -7137,13 +7144,23 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       if (local && active) targets.add(active)
       if (targets.size === 0 && local) targets.add(undefined)
       const transient = event.type === "memory.error" && props.reason === MEMORY_TRANSIENT
+      // fork_change start - suppress duplicate turn-close saved details
       const detail = transient
         ? undefined
-        : props.detail && typeof props.detail === "object"
-          ? props.detail
-          : event.type === "memory.error" && typeof props.reason === "string"
-            ? { type: "error", message: props.reason, reason: props.reason }
-            : undefined
+        : props.consolidation?.trigger === "turn-close" && props.detail?.type === "saved"
+          ? undefined
+          : props.detail && typeof props.detail === "object"
+            ? props.detail
+            : event.type === "memory.error" && typeof props.reason === "string"
+              ? { type: "error", message: props.reason, reason: props.reason }
+              : undefined
+      // fork_change end
+      const capture = props.capture // fork_change
+      // fork_change start - route captures by their owning session
+      if (capture && typeof capture.sessionID === "string") {
+        this.postMessage({ type: "memoryCapture", sessionID: capture.sessionID, capture })
+      }
+      // fork_change end
       for (const sessionID of targets) {
         if (detail) {
           this.postMessage({

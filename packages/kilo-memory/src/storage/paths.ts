@@ -19,6 +19,7 @@ export namespace MemoryPaths {
     environment: string
     corrections: string
     sessions: string
+    captures: string // fork_change
     decisions: string
     ignore: string
   }
@@ -112,6 +113,7 @@ export namespace MemoryPaths {
       environment: path.join(root, "environment.md"),
       corrections: path.join(root, "corrections.md"),
       sessions: path.join(root, "sessions"),
+      captures: path.join(root, "captures"), // fork_change
       decisions: path.join(root, "decisions.jsonl"),
       ignore: path.join(root, ".gitignore"),
     }
