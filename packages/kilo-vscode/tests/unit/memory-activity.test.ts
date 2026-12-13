@@ -1,8 +1,55 @@
 import { describe, expect, it } from "bun:test"
 import { MemoryMarkerMeta } from "@kilocode/kilo-memory/marker-meta"
-import { addMemoryActivity, markerActivity } from "../../webview-ui/src/utils/memory-activity"
+import { addCaptureActivity, addMemoryActivity, markerActivity } from "../../webview-ui/src/utils/memory-activity"
 
 describe("memory activity", () => {
+  it("counts one capture once instead of counting the two turn-close saved details", () => {
+    const details = [
+      {
+        type: "saved" as const,
+        message: "Memory saved · environment.md:test",
+        operationCount: 1,
+        added: 1,
+        removed: 0,
+        sources: ["environment.md:test"],
+        files: ["environment.md"],
+      },
+      {
+        type: "saved" as const,
+        message: "Memory saved · environment.md:test",
+        operationCount: 1,
+        tokens: 4,
+        sources: ["environment.md:test"],
+        files: ["environment.md"],
+      },
+    ]
+    const oldPath = details.reduce((items, detail, index) => addMemoryActivity(items, detail, index), [])
+    expect(oldPath.filter((item) => item.type === "saved")).toHaveLength(2)
+
+    const capture = {
+      sessionID: "ses_capture",
+      messageID: "msg_capture",
+      at: 123,
+      status: "done" as const,
+      items: [
+        {
+          action: "saved" as const,
+          file: "environment.md" as const,
+          section: "Commands",
+          key: "test",
+          text: "Run tests.",
+        },
+      ],
+      skipped: [],
+      tokens: 4,
+    }
+    const first = addCaptureActivity([], capture, 10)
+    const replay = addCaptureActivity(first, capture, 11)
+    expect(first.filter((item) => item.type === "saved")).toHaveLength(1)
+    expect(first[0]).toMatchObject({ count: 1, key: "msg_capture" })
+    expect(replay.filter((item) => item.type === "saved")).toHaveLength(1)
+  })
+
   it("accumulates saved events with their message and source references", () => {
     const items = addMemoryActivity(
       [],

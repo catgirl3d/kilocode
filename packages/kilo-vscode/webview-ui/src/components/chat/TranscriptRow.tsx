@@ -125,6 +125,7 @@ export const TranscriptRowView: Component<TranscriptRowViewProps> = (props) => {
             <AssistantMessage
               message={row().message as unknown as SDKAssistantMessage}
               parts={row().parts as unknown as SDKPart[]}
+              last={row().last} // fork_change
               showAssistantCopyPartID={row().copy}
               timing={row().timing}
               highlight={props.highlight}
