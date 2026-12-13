@@ -45,6 +45,7 @@ import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { QuestionDock } from "./QuestionDock"
 import { QuestionRevert, revertible } from "./QuestionRevert" // fork_change
 import { RedactBadge } from "./RedactBadge" // fork_change
+import { MemoryCaptureLine } from "./MemoryCaptureLine" // fork_change
 import * as RedactNotice from "../../utils/redact-notice" // fork_change
 import { SuggestBar } from "./SuggestBar"
 import { toolDefaultOpen } from "./tool-default-open"
@@ -165,6 +166,7 @@ interface AssistantMessageProps {
   highlight?: () => TimelineHighlight | undefined
   readonly?: boolean
   interactivePrompts?: boolean
+  last?: boolean // fork_change
 }
 
 type ToolStateProps = {
@@ -556,6 +558,9 @@ export const AssistantMessage: Component<AssistantMessageProps> = (props) => {
             </div>
           </Tooltip>
         )}
+      </Show>
+      <Show when={mem.enabled() && props.last && mem.captures()?.[props.message.id]}>
+        {(capture) => <MemoryCaptureLine capture={capture()} />}
       </Show>
       {/* fork_change end */}
     </>

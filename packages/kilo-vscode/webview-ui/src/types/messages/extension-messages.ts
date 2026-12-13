@@ -97,7 +97,14 @@ import type {
   MigrationProgressMessage,
   MigrationSessionProgressMessage,
 } from "./migration"
-import type { MemoryEventMessage, MemoryLoadedMessage, MemoryOperationResultMessage } from "./memory"
+// fork_change start - memory capture messages
+import type {
+  MemoryCaptureMessage,
+  MemoryEventMessage,
+  MemoryLoadedMessage,
+  MemoryOperationResultMessage,
+} from "./memory"
+// fork_change end
 import type { SessionBoardLoadedMessage } from "./board"
 
 // ============================================
@@ -2459,6 +2466,7 @@ export type ExtensionMessage =
   | ClipboardWriteResultMessage
   | MemoryLoadedMessage
   | MemoryEventMessage
+  | MemoryCaptureMessage // fork_change
   | MemoryOperationResultMessage
   | BackgroundJobsLoadedMessage
   | SessionBoardLoadedMessage
