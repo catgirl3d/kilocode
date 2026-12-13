@@ -5353,6 +5353,43 @@ export type EventMemoryStatus = {
       sources?: Array<string>
       files?: Array<string>
     }
+    capture?: {
+      sessionID: string
+      messageID: string
+      at: number
+      status: "checking" | "done" | "error" | "cancelled"
+      items: Array<{
+        action: "saved" | "updated"
+        file: "project.md" | "environment.md" | "corrections.md"
+        section: string
+        key: string
+        text: string
+      }>
+      skipped: Array<{
+        reason:
+          | "duplicate"
+          | "transient"
+          | "unsupported"
+          | "secret"
+          | "too_specific"
+          | "in_progress"
+          | "policy_belongs_in_docs"
+          | "out_of_scope"
+          | "self_referential"
+          | "quota_guard"
+          | "rate_limit_guard"
+          | "conflict"
+        text?: string
+        duplicateOf?: string
+      }>
+      error?: string
+      pick?: {
+        status: "budget"
+        bytes: number
+        budget: number
+      }
+      tokens: number
+    }
   }
 }
 
@@ -5390,6 +5427,43 @@ export type EventMemoryUpdated = {
       sources?: Array<string>
       files?: Array<string>
     }
+    capture?: {
+      sessionID: string
+      messageID: string
+      at: number
+      status: "checking" | "done" | "error" | "cancelled"
+      items: Array<{
+        action: "saved" | "updated"
+        file: "project.md" | "environment.md" | "corrections.md"
+        section: string
+        key: string
+        text: string
+      }>
+      skipped: Array<{
+        reason:
+          | "duplicate"
+          | "transient"
+          | "unsupported"
+          | "secret"
+          | "too_specific"
+          | "in_progress"
+          | "policy_belongs_in_docs"
+          | "out_of_scope"
+          | "self_referential"
+          | "quota_guard"
+          | "rate_limit_guard"
+          | "conflict"
+        text?: string
+        duplicateOf?: string
+      }>
+      error?: string
+      pick?: {
+        status: "budget"
+        bytes: number
+        budget: number
+      }
+      tokens: number
+    }
   }
 }
 
@@ -5426,6 +5500,43 @@ export type EventMemoryError = {
       skippedCount?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
       sources?: Array<string>
       files?: Array<string>
+    }
+    capture?: {
+      sessionID: string
+      messageID: string
+      at: number
+      status: "checking" | "done" | "error" | "cancelled"
+      items: Array<{
+        action: "saved" | "updated"
+        file: "project.md" | "environment.md" | "corrections.md"
+        section: string
+        key: string
+        text: string
+      }>
+      skipped: Array<{
+        reason:
+          | "duplicate"
+          | "transient"
+          | "unsupported"
+          | "secret"
+          | "too_specific"
+          | "in_progress"
+          | "policy_belongs_in_docs"
+          | "out_of_scope"
+          | "self_referential"
+          | "quota_guard"
+          | "rate_limit_guard"
+          | "conflict"
+        text?: string
+        duplicateOf?: string
+      }>
+      error?: string
+      pick?: {
+        status: "budget"
+        bytes: number
+        budget: number
+      }
+      tokens: number
     }
   }
 }
