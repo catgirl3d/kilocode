@@ -518,6 +518,44 @@
   line-height: var(--line-height-normal);
 }
 
+/* fork_change start - memory capture line */
+[data-component="memory-capture-line"] {
+  align-self: flex-start;
+  color: var(--vscode-descriptionForeground);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-normal);
+  max-width: 100%;
+}
+
+[data-component="memory-capture-line"] > [data-slot="collapsible-trigger"] {
+  align-self: flex-start;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  gap: 4px;
+}
+
+[data-component="memory-capture-line"] [data-slot="memory-capture-summary"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-component="memory-capture-line"] [data-slot="memory-capture-list"] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0 0 12px;
+  white-space: normal;
+}
+
+[data-component="memory-capture-line"] [data-slot="memory-capture-item"],
+[data-component="memory-capture-line"] [data-slot="memory-capture-budget"] {
+  overflow-wrap: anywhere;
+}
+/* fork_change end */
+
 [data-component="redact-badge"] {
   display: flex;
   align-items: center;

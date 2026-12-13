@@ -1,6 +1,7 @@
 import type { Message, Part } from "../types/messages"
 import { visibleParts, type MessageTurn, type RevertBoundary } from "./session-queue"
 import { snapshotStatus, type SnapshotStatus } from "./session-utils" // fork_change
+import { lastChunk } from "../utils/memory-capture" // fork_change
 
 interface TranscriptMeta {
   turn: string
@@ -34,6 +35,7 @@ export interface TranscriptAssistantRow extends TranscriptMeta {
   parts: Part[]
   copy?: string
   timing?: TurnTiming
+  last?: true // fork_change
 }
 
 export interface TranscriptDiffRow extends TranscriptMeta {
@@ -149,7 +151,15 @@ function equal(a: TranscriptRow, b: TranscriptRow) {
     )
   }
   if (a.type === "assistant" && b.type === "assistant") {
-    return a.message === b.message && same(a.parts, b.parts) && a.copy === b.copy && sameTiming(a.timing, b.timing)
+    // fork_change start - compare the final visible chunk marker
+    return (
+      a.message === b.message &&
+      same(a.parts, b.parts) &&
+      a.copy === b.copy &&
+      a.last === b.last &&
+      sameTiming(a.timing, b.timing)
+    )
+    // fork_change end
   }
   if (a.type === "diff" && b.type === "diff") {
     return diffEqual(a, b) // fork_change
@@ -208,6 +218,28 @@ function attachTiming(rows: TranscriptAssistantRow[], copied: string | undefined
   const owner = rows.find((row) => row.parts.some((part) => part.id === copied))
   if (owner) owner.timing = timing
 }
+
+// fork_change start - mark the final visible assistant chunk
+function assistantRow(
+  meta: TranscriptMeta,
+  message: Message,
+  parts: Part[],
+  copy: string | undefined,
+  start: number,
+  total: number,
+): TranscriptAssistantRow {
+  const row: TranscriptAssistantRow = {
+    ...meta,
+    type: "assistant",
+    key: `${meta.turn}:assistant:${message.id}:${parts[0]!.id}`,
+    message,
+    parts,
+    copy,
+  }
+  if (lastChunk(start, parts.length, total)) row.last = true
+  return row
+}
+// fork_change end
 
 function content(parts: Part[]) {
   const text = parts.find((part) => part.type === "text" && !part.synthetic)
@@ -303,19 +335,13 @@ export function transcriptRows(
           message: msg,
           parts: visible,
           copy: copied,
+          last: true, // fork_change
         })
         continue
       }
       for (let start = 0; start < visible.length; start += size) {
         const chunk = visible.slice(start, start + size)
-        const row: TranscriptAssistantRow = {
-          ...meta,
-          type: "assistant",
-          key: `${turn.id}:assistant:${msg.id}:${chunk[0]!.id}`,
-          message: msg,
-          parts: chunk,
-          copy: copied,
-        }
+        const row = assistantRow(meta, msg, chunk, copied, start, visible.length) // fork_change
         assistant.push(row)
         rows.push(row)
       }
