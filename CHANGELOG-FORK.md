@@ -83,6 +83,7 @@
 
 ### Fixes & Enhancements
 
+- Keep most task details out of automatic project memory: the memory model is now asked to save at most two records per turn and to treat relayed agent reports, specs, reviews, and plans as task material, keeping only standing rules and task-independent facts from them. Far fewer commit hashes, renamed tests, branch states, and report contents end up in memory. Facts mentioned only inside a long relayed report are saved less often.
 - Show under each reply in the VS Code chat what automatic memory checked, saved, updated or skipped and why, including errors.
 - Add an optional memory setting that checks for the same fact before an automatic save and updates the existing record instead of adding a duplicate.
 - Rewrite a memory record in place when it is saved with the key or id of an existing record, so agents no longer see a stale rule next to its hidden correction. Remove the separate correct action from the agent tool, show legacy corrections first in the startup memory with a note that they override conflicting records, and report automatic saves that cannot tell which record to update as skipped instead of guessing.
