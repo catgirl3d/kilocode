@@ -1,4 +1,5 @@
-import { Cause, Effect } from "effect"
+import { Cause, Effect, Exit } from "effect" // fork_change
+import { MemoryReport } from "../capture/report" // fork_change
 import { MemoryCapture } from "./capture"
 import { MemoryInstance } from "./instance"
 import { MemoryLog } from "./log"
@@ -9,11 +10,17 @@ import { MemoryRedact } from "../capture/redact"
 
 function brief(cause: Cause.Cause<unknown>) {
   const err = Cause.squash(cause)
-  return MemoryRedact.text(err instanceof Error ? err.message : String(err)).slice(0, 200)
+  // fork_change start - keep failure formatting from masking the original cause
+  const text = err instanceof Error ? err.message : typeof err === "string" ? err : "memory capture failed"
+  return MemoryRedact.text(text).slice(0, 200)
+  // fork_change end
 }
 
 function message(err: unknown) {
-  return MemoryRedact.text(err instanceof Error ? err.message : String(err)).slice(0, 200)
+  // fork_change start - keep deferred failure logging safe
+  const text = err instanceof Error ? err.message : typeof err === "string" ? err : "memory capture failed"
+  return MemoryRedact.text(text).slice(0, 200)
+  // fork_change end
 }
 
 export namespace MemoryTurn {
@@ -29,9 +36,30 @@ export namespace MemoryTurn {
   }
 
   function capture(input: Input, bypassInterval = false) {
+    // fork_change start - turn-close and deferred captures share pending failure reporting
+    // Clear when the run starts, under the session lock, not when the deferred flush is built.
     return input.admit(
-      MemoryCapture.turn({ ...input, reason: bypassInterval ? "completed" : input.reason, bypassInterval }),
+      Effect.sync(() => MemoryReport.clear(input.sessionID)).pipe(
+        Effect.andThen(
+          MemoryCapture.turn({ ...input, reason: bypassInterval ? "completed" : input.reason, bypassInterval }),
+        ),
+        Effect.onExit((exit) => {
+          if (Exit.isSuccess(exit)) return Effect.void
+          return Effect.promise(async () => {
+            try {
+              if (Cause.hasInterruptsOnly(exit.cause)) {
+                await MemoryReport.end({ sessionID: input.sessionID, status: "cancelled" })
+                return
+              }
+              await MemoryReport.end({ sessionID: input.sessionID, status: "error", error: brief(exit.cause) })
+            } catch (error) {
+              MemoryLog.warn("memory capture report failed", { err: message(error) })
+            }
+          })
+        }),
+      ),
     )
+    // fork_change end
   }
 
   function schedule(input: Input, memory: MemoryService.Interface, root: string) {
