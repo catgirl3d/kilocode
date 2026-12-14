@@ -104,6 +104,7 @@ export const TranscriptRowView: Component<TranscriptRowViewProps> = (props) => {
                     }
                   : undefined
               }
+              searchActive={props.activeSearch} /* fork_change */
             />
             {/* fork_change start */}
             <RedactBadge texts={RedactNotice.user(row().parts)} variant="message" align="end" />

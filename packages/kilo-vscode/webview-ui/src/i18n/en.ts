@@ -1890,6 +1890,8 @@ export const dict = {
   "diffViewer.baseBranch.none": "—",
 
   "plan.exit.ready": "Plan is ready:",
+  "chat.userMessage.showFull": "Show full message", // fork_change - long user messages
+  "chat.userMessage.showLess": "Show less", // fork_change - long user messages
   "chat.search.placeholder": "Search chat…",
   "chat.search.toggle": "Search chat",
   "chat.action.disconnectCli": "Disconnect from CLI", // fork_change - [fork] manual CLI disconnect action

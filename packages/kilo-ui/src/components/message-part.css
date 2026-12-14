@@ -397,6 +397,12 @@ html[data-theme="kilo-vscode"] [data-component="bash-output"] {
   }
 }
 
+/* fork_change start - the text wrapper keeps per-line direction */
+[data-component="user-message"] [data-slot="user-message-content"] {
+  unicode-bidi: plaintext;
+}
+/* fork_change end */
+
 body.vscode-high-contrast [data-component="user-message"] [data-slot="user-message-text"],
 body.vscode-high-contrast-light [data-component="user-message"] [data-slot="user-message-text"] {
   border-color: var(--border-weak-base);
