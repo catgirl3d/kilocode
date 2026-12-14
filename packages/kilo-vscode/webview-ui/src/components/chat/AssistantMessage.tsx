@@ -37,15 +37,16 @@ import { isRenderable, UPSTREAM_SUPPRESSED_TOOLS } from "../../utils/transcript-
 import { MemoryMarkerMeta } from "@kilocode/kilo-memory/marker-meta" // fork_change
 import { messageThroughput, formatTG } from "../../context/session-utils"
 import { formatClock, formatDuration } from "../../utils/message-time"
-import type { TurnTiming } from "../../context/transcript-rows"
+import type { TurnStatus, TurnTiming } from "../../context/transcript-rows" // fork_change
 import { color as timelineColor } from "../../utils/timeline/colors"
 import type { Part as TimelinePart, QuestionRequest } from "../../types/messages"
 import type { TimelineHighlight } from "../../utils/timeline/highlight"
 import { Tooltip } from "@kilocode/kilo-ui/tooltip"
 import { QuestionDock } from "./QuestionDock"
+import { SnapshotBadge } from "./SnapshotBadge" // fork_change
 import { QuestionRevert, revertible } from "./QuestionRevert" // fork_change
 import { RedactBadge } from "./RedactBadge" // fork_change
-import { MemoryCaptureLine } from "./MemoryCaptureLine" // fork_change
+import { MemoryChip, MemoryDetails, MemoryLine, MemoryRecall } from "./MemoryStatus" // fork_change
 import * as RedactNotice from "../../utils/redact-notice" // fork_change
 import { SuggestBar } from "./SuggestBar"
 import { toolDefaultOpen } from "./tool-default-open"
@@ -167,6 +168,7 @@ interface AssistantMessageProps {
   readonly?: boolean
   interactivePrompts?: boolean
   last?: boolean // fork_change
+  status?: TurnStatus // fork_change
 }
 
 type ToolStateProps = {
@@ -293,44 +295,26 @@ export const AssistantMessage: Component<AssistantMessageProps> = (props) => {
   })
   const fmt = (value: number) => value.toLocaleString(language.locale())
   const count = (item: MemoryItem) => fmt(item.count)
-  const verbose = createMemo(() => Boolean(mem.status()?.state.verbose))
-  const kind = (item: MemoryMarkerMeta.Item) =>
-    `${language.t(`chat.memory.kind.${item.kind}`)}${item.key ? ` · ${item.key}` : ""}`
-  const tip = (item: MemoryItem) => {
-    const values = MemoryMarkerMeta.snippets(item, verbose())
-    return (
-      <div style={{ "text-align": "left", "white-space": "normal", "max-width": "280px" }}>
-        <Show
-          when={values.length > 0}
-          fallback={
-            <div>{`${language.t("chat.memory.badge.recalled")} · ${language.t("chat.memory.badge.items", { count: count(item) })}`}</div>
-          }
-        >
-          <For each={values}>
-            {(value) =>
-              typeof value === "string" ? (
-                <div>{value}</div>
-              ) : (
-                <div>
-                  <div style={{ color: "var(--vscode-descriptionForeground)" }}>{kind(value)}</div>
-                  <div
-                    style={{
-                      display: "-webkit-box",
-                      "-webkit-line-clamp": "2",
-                      "-webkit-box-orient": "vertical",
-                      overflow: "hidden",
-                    }}
-                  >
-                    {value.text}
-                  </div>
-                </div>
-              )
-            }
-          </For>
-        </Show>
-      </div>
-    )
-  }
+  const turnCapture = createMemo(() => {
+    const id = props.status?.ids.at(-1)
+    return id ? mem.captures()?.[id] : undefined
+  })
+  const turnRecall = createMemo(() => {
+    for (const id of props.status?.ids ?? []) {
+      const item = MemoryMarkerMeta.fromParts((data.store.part?.[id] ?? []) as MemoryMarkerMeta.Part[])
+      if (item?.type === "recall") return item
+    }
+    return undefined
+  })
+  const [expanded, setExpanded] = createSignal(false)
+  const fallbackRecall = createMemo(() => {
+    if (!mem.enabled() || props.showAssistantCopyPartID) return undefined
+    return recall()
+  })
+  const fallbackCapture = createMemo(() => {
+    if (!mem.enabled() || props.showAssistantCopyPartID || !props.last) return undefined
+    return mem.captures()?.[props.message.id]
+  })
   // fork_change end
   // Pull the weighted generation rate across the turn's step-finish parts
   // (output + reasoning tokens over active generation duration) so the badge
@@ -441,17 +425,42 @@ export const AssistantMessage: Component<AssistantMessageProps> = (props) => {
           // timing never introduces a second line. Only the copy-carrying part
           // builds it, which keeps it to one row per settled turn.
           const turnMetaEl = createMemo<JSX.Element | undefined>(() => {
-            const timing = props.timing
-            if (!timing) return undefined
             if (part.id !== props.showAssistantCopyPartID) return undefined
+            const timing = props.timing
+            // fork_change start - memory and snapshot status share that row
+            const capture = turnCapture()
+            const recall = turnRecall()
+            const memory = mem.enabled() && (capture || recall)
+            const snapshot = props.status?.snapshot
+            if (!timing && !memory && !snapshot) return undefined
             return (
-              <span data-component="message-time">
-                {formatClock(timing.completedAt, language.locale())}
-                <Show when={timing.durationMs}>
-                  {(ms) => <span data-slot="message-time-duration"> · {formatDuration(ms())}</span>}
+              <>
+                <Show when={timing}>
+                  {(value) => (
+                    <span data-component="message-time">
+                      {formatClock(value().completedAt, language.locale())}
+                      <Show when={value().durationMs}>
+                        {(ms) => <span data-slot="message-time-duration"> · {formatDuration(ms())}</span>}
+                      </Show>
+                    </span>
+                  )}
                 </Show>
-              </span>
+                <Show when={memory || snapshot}>
+                  <span data-slot="turn-status">
+                    <Show when={memory}>
+                      <MemoryChip
+                        capture={capture}
+                        recall={recall}
+                        expanded={expanded()}
+                        onToggle={() => setExpanded((value) => !value)}
+                      />
+                    </Show>
+                    <Show when={snapshot}>{(value) => <SnapshotBadge status={value()} />}</Show>
+                  </span>
+                </Show>
+              </>
             )
+            // fork_change end
           })
 
           return (
@@ -549,9 +558,19 @@ export const AssistantMessage: Component<AssistantMessageProps> = (props) => {
         }}
       </For>
       {/* fork_change start */}
-      <Show when={mem.enabled() && recall()}>
+      <Show when={mem.enabled() && expanded() && (turnCapture() || turnRecall())}>
+        <MemoryDetails capture={turnCapture()} recall={turnRecall()} />
+      </Show>
+      <Show when={fallbackRecall()}>
         {(item) => (
-          <Tooltip value={tip(item())} placement="top">
+          <Tooltip
+            value={
+              <div data-slot="memory-recall-tip">
+                <MemoryRecall item={item()} />
+              </div>
+            }
+            placement="top"
+          >
             <div data-component="assistant-memory-badge">
               {language.t("chat.memory.badge.recalled")} ·{" "}
               {language.t("chat.memory.badge.items", { count: count(item()) })}
@@ -559,9 +578,7 @@ export const AssistantMessage: Component<AssistantMessageProps> = (props) => {
           </Tooltip>
         )}
       </Show>
-      <Show when={mem.enabled() && props.last && mem.captures()?.[props.message.id]}>
-        {(capture) => <MemoryCaptureLine capture={capture()} />}
-      </Show>
+      <Show when={fallbackCapture()}>{(capture) => <MemoryLine capture={capture()} />}</Show>
       {/* fork_change end */}
     </>
   )
