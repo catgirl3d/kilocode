@@ -8,6 +8,17 @@ import { cleanup, createManager, createTempRepo, gitExec, tempDirs } from "../he
 
 afterEach(cleanup)
 
+/** Commit a file whose required smudge filter runs `smudge`, so its checkout fails after `worktree add -b` created the branch. */
+async function failCheckout(root: string, smudge = "false") {
+  gitExec(["git", "-C", root, "config", "filter.fail.clean", "cat"])
+  gitExec(["git", "-C", root, "config", "filter.fail.smudge", smudge])
+  gitExec(["git", "-C", root, "config", "filter.fail.required", "true"])
+  await fs.writeFile(path.join(root, ".gitattributes"), "data.txt filter=fail\n")
+  await fs.writeFile(path.join(root, "data.txt"), "data")
+  gitExec(["git", "-C", root, "add", "."])
+  gitExec(["git", "-C", root, "commit", "-m", "add filtered file"])
+}
+
 // ---------------------------------------------------------------------------
 // WorktreeManager -- createWorktree
 // ---------------------------------------------------------------------------
@@ -25,6 +36,142 @@ describe("WorktreeManager.createWorktree", () => {
     expect(path.dirname(result.path)).toBe(path.join(root, ".kilo", "worktrees"))
     expect(path.basename(result.path)).toMatch(/^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/)
     expect(path.basename(result.path)).not.toBe("CON")
+  })
+
+  it.each([
+    ["a new slash branch", "feat/vscode-collapse-long-user-messages", false, "feat-vscode-collapse-long-user-messages"],
+    ["a new long flat branch", `release-${"a".repeat(60)}`, false, `release-${"a".repeat(32)}`],
+    ["a branch whose folder would be a reserved Windows name", "+con", false, "con-branch"],
+    [
+      "an existing slash branch",
+      "feat/vscode-collapse-long-user-messages",
+      true,
+      "feat-vscode-collapse-long-user-messages",
+    ],
+    [
+      "a pull request branch from a fork",
+      "contributor/feat/vscode-collapse-long-user-messages",
+      true,
+      "contributor-feat-vscode-collapse-long-us",
+    ],
+  ])("uses a short readable folder for %s", async (_, branch, existing, folder) => {
+    const root = await createTempRepo()
+    if (existing) gitExec(["git", "-C", root, "branch", branch])
+
+    const result = await createManager(root).createWorktree(
+      existing ? { existingBranch: branch } : { branchName: branch },
+    )
+
+    expect(result.branch).toBe(branch)
+    expect((await simpleGit(result.path).raw(["symbolic-ref", "--short", "HEAD"])).trim()).toBe(branch)
+    expect(path.basename(result.path)).toBe(folder)
+  })
+
+  it.each([
+    ["slash branch", { branchName: "feat/filtered" }],
+    ["flat branch", { branchName: "filtered" }],
+    ["generated branch", { prompt: "filtered task" }],
+  ])("deletes the new %s when its checkout fails", async (_, params) => {
+    const root = await createTempRepo()
+    await failCheckout(root)
+
+    await expect(createManager(root).createWorktree(params)).rejects.toThrow("Failed to create worktree")
+
+    expect((await simpleGit(root).branch()).all).toEqual(["main"])
+    expect((await simpleGit(root).raw(["worktree", "list", "--porcelain"])).match(/^worktree /gm)).toHaveLength(1)
+  })
+
+  it("keeps an existing branch when its checkout fails", async () => {
+    const root = await createTempRepo()
+    await failCheckout(root)
+    gitExec(["git", "-C", root, "branch", "keep"])
+
+    await expect(createManager(root).createWorktree({ existingBranch: "keep" })).rejects.toThrow(
+      "Failed to create worktree",
+    )
+
+    expect((await simpleGit(root).branch()).all.sort()).toEqual(["keep", "main"])
+  })
+
+  it("keeps a new branch that moved to another commit before its checkout failed", async () => {
+    const root = await createTempRepo()
+    const other = (await simpleGit(root).revparse(["HEAD"])).trim()
+    // The filter points the new branch elsewhere, as another process could, then fails the checkout.
+    await failCheckout(root, `git update-ref refs/heads/filtered ${other} && false`)
+
+    await expect(createManager(root).createWorktree({ branchName: "filtered" })).rejects.toThrow(
+      "Failed to create worktree",
+    )
+
+    expect((await simpleGit(root).revparse(["filtered"])).trim()).toBe(other)
+  })
+
+  it("suffixes a requested branch that appears just before checkout", async () => {
+    const root = await createTempRepo()
+    const result = await createManager(root).createWorktree({
+      branchName: "raced",
+      onProgress: (step) => {
+        if (step === "creating") gitExec(["git", "-C", root, "branch", "raced"])
+      },
+    })
+
+    expect(result.branch).toBe("raced-2")
+    expect((await simpleGit(result.path).raw(["symbolic-ref", "--short", "HEAD"])).trim()).toBe("raced-2")
+    expect((await simpleGit(root).branch()).all).toContain("raced")
+  })
+
+  it("deletes only the retried branch when its checkout fails after a branch race", async () => {
+    const root = await createTempRepo()
+    await failCheckout(root)
+
+    await expect(
+      createManager(root).createWorktree({
+        branchName: "raced",
+        onProgress: (step) => {
+          if (step === "creating") gitExec(["git", "-C", root, "branch", "raced"])
+        },
+      }),
+    ).rejects.toThrow("smudge filter")
+
+    expect((await simpleGit(root).branch()).all.sort()).toEqual(["main", "raced"])
+  })
+
+  it.each([
+    [
+      "two long branches with the same first 40 characters",
+      "feat/vscode-collapse-long-user-messages",
+      "feat/vscode-collapse-long-user-messages-v2",
+    ],
+    ["a slash branch and its flat twin", "feat/folder", "feat-folder"],
+  ])("keeps the requested name and suffixes the folder for %s", async (_, first, second) => {
+    const root = await createTempRepo()
+    const manager = createManager(root)
+    const taken = await manager.createWorktree({ branchName: first })
+
+    const result = await manager.createWorktree({ branchName: second })
+
+    expect(result.branch).toBe(second)
+    expect(result.path).toBe(`${taken.path}-2`)
+    expect((await simpleGit(result.path).raw(["symbolic-ref", "--short", "HEAD"])).trim()).toBe(second)
+    expect((await simpleGit(taken.path).raw(["symbolic-ref", "--short", "HEAD"])).trim()).toBe(first)
+  })
+
+  it("gives a branch retried after a race a free folder", async () => {
+    const root = await createTempRepo()
+    const leftover = path.join(root, ".kilo", "worktrees", "raced-2")
+    await fs.mkdir(leftover, { recursive: true })
+    await fs.writeFile(path.join(leftover, "keep.txt"), "keep")
+
+    const result = await createManager(root).createWorktree({
+      branchName: "raced",
+      onProgress: (step) => {
+        if (step === "creating") gitExec(["git", "-C", root, "branch", "raced"])
+      },
+    })
+
+    expect(result.branch).toBe("raced-2")
+    expect(path.basename(result.path)).toBe("raced-2-2")
+    expect(await fs.readFile(path.join(leftover, "keep.txt"), "utf8")).toBe("keep")
   })
 
   it.each(["../escape", "bad name", "bad..name", "bad.lock", "-option", "@{-1}", "HEAD", ""])(

@@ -8,7 +8,7 @@
 
 import * as path from "path"
 import * as fs from "fs"
-import { createHash, randomUUID } from "crypto"
+import { randomUUID } from "crypto" // fork_change
 import { simpleGit, type SimpleGit } from "simple-git"
 import { generateBranchName, sanitizeBranchName } from "./branch-name"
 import { type GitOps, isKiloOwnedSshCommand, nonInteractiveEnv } from "./GitOps"
@@ -42,16 +42,16 @@ const NO_COMMITS_MESSAGE = "This repository has no commits yet. Create an initia
 
 function directory(branch: string): string {
   // Keep ordinary directory names, but isolate refs that need filesystem escaping.
+  // fork_change start - at most 40 characters and no hash, so worktree paths stay under Windows limits
   if (
-    /^[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99}$/.test(branch) &&
+    /^[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,39}$/.test(branch) &&
     !/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(branch)
   ) {
     return branch
   }
-  // Hash the original ref to distinguish names that produce the same shortened slug.
-  const slug = sanitizeBranchName(branch) || "branch"
-  const hash = createHash("sha256").update(branch).digest("hex").slice(0, 16)
-  return `${slug}-${hash}`
+  const slug = sanitizeBranchName(branch, 40) || "branch"
+  return /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(slug) ? `${slug}-branch` : slug
+  // fork_change end
 }
 
 /** Why a directory under `.kilo/worktrees/` could not be used as a worktree. */
@@ -493,16 +493,23 @@ export class WorktreeManager {
         throw new Error(`Branch "${branch}" is already checked out in worktree at: ${loc}`)
       }
       if (!msg.includes("already exists") || params.existingBranch) {
+        if (startRef) await this.dropBranch(branch, startRef) // fork_change
         throw new Error(`Failed to create worktree: ${msg}`)
       }
       // Another process may create the branch after resolveBranch checks it.
       branch = await this.resolveBranch(params)
       const retryDir = directory(branch)
-      worktreePath = path.join(this.dir, retryDir)
+      worktreePath = await this.prepareWorktreePath(path.join(this.dir, retryDir)) // fork_change
       const retryArgs = params.existingBranch
         ? ["worktree", "add", worktreePath, branch]
         : ["worktree", "add", "-b", branch, worktreePath, startRef!]
-      await this.runWorktreeAdd(retryArgs, worktreePath)
+      // fork_change start - a failed retry checkout leaves its new branch behind too
+      await this.runWorktreeAdd(retryArgs, worktreePath).catch(async (failure: unknown) => {
+        const reason = failure instanceof Error ? failure.message : String(failure)
+        if (startRef && !reason.includes("already exists")) await this.dropBranch(branch, startRef)
+        throw failure
+      })
+      // fork_change end
     }
 
     this.log(
@@ -517,6 +524,19 @@ export class WorktreeManager {
       startPointWarning: startPoint.warning,
     }
   }
+
+  // fork_change start - delete the branch a failed checkout left behind
+  /** Delete a branch that a failed `worktree add -b` left at the start commit; a branch with other commits stays. */
+  private async dropBranch(branch: string, start: string): Promise<void> {
+    const resolve = (ref: string) =>
+      this.git.raw(["rev-parse", "--verify", "--quiet", ref]).then(
+        (out) => out.trim(),
+        () => "",
+      )
+    const [tip, base] = await Promise.all([resolve(`refs/heads/${branch}`), resolve(start)])
+    if (tip && tip === base) await this.deleteBranch(branch)
+  }
+  // fork_change end
 
   private async renameBranchImpl(worktreePath: string, current: string, requested: string): Promise<string> {
     if (!this.isManagedPath(worktreePath)) throw new Error("Worktree is not managed by Agent Manager")
@@ -552,7 +572,6 @@ export class WorktreeManager {
 
   private async prepareWorktreePath(worktreePath: string, branch?: string): Promise<string> {
     if (!fs.existsSync(worktreePath)) return worktreePath
-    if (!branch) throw new Error(`Worktree path already exists: ${worktreePath}`)
     const entries = parseWorktreeList(await this.git.raw(["worktree", "list", "--porcelain"]))
     // pathKey, not a lexical compare: git reports realpaths, and on a case-insensitive filesystem a
     // registration only differing in case would read as "this path is free" — then `worktree add`
@@ -560,8 +579,9 @@ export class WorktreeManager {
     const registered = new Set(entries.map((entry) => pathKey(entry.path)))
     const canonical = pathKey(worktreePath)
     const entry = entries.find((entry) => pathKey(entry.path) === canonical)
-    if (entry && (entry.branch !== branch || entry.detached || entry.bare)) {
-      // A literal branch can match another ref's hashed directory name.
+    // fork_change start - short folder names can collide, so a new branch takes the next free folder
+    if (!branch || (entry && (entry.branch !== branch || entry.detached || entry.bare))) {
+      // fork_change end
       const parent = await fs.promises.realpath(path.dirname(worktreePath))
       for (let suffix = 2; ; suffix++) {
         const candidate = `${worktreePath}-${suffix}`
@@ -596,10 +616,7 @@ export class WorktreeManager {
 
   private availableBranch(base: string, existing: string[]): string {
     const branches = new Set(existing)
-    const available = (branch: string) => {
-      const dir = path.join(this.dir, directory(branch))
-      return !branches.has(branch) && !fs.existsSync(dir)
-    }
+    const available = (branch: string) => !branches.has(branch) // fork_change - a taken folder gets a suffix instead
     if (available(base)) return base
     for (let suffix = 2; ; suffix++) {
       const branch = `${base}-${suffix}`
