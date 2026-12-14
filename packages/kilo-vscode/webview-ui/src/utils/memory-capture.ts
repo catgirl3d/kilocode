@@ -3,7 +3,6 @@ import type { MemoryCaptureOutcome } from "../types/messages/memory"
 
 export type MemoryCaptureTranslate = (key: string, params?: Record<string, string | number>) => string
 
-type CaptureItem = MemoryCaptureOutcome["items"][number]
 type CaptureSkip = MemoryCaptureOutcome["skipped"][number]
 
 const reasons: Record<string, string> = {
@@ -44,22 +43,10 @@ function duplicateKey(value: string) {
   return value.slice(value.lastIndexOf(":") + 1)
 }
 
-export function captureItemText(item: CaptureItem | CaptureSkip, t: MemoryCaptureTranslate): string {
-  if ("action" in item) {
-    return t(`chat.memory.capture.item.${item.action}`, {
-      file: item.file,
-      section: item.section,
-      key: item.key,
-      value: item.text,
-    })
-  }
-
+export function captureSkipLabel(item: CaptureSkip, t: MemoryCaptureTranslate): string {
   const reason = skipReason(item.reason, t)
   const duplicate = item.duplicateOf ? t("chat.memory.capture.duplicate", { key: duplicateKey(item.duplicateOf) }) : ""
-  if (item.reason === "secret" || !item.text) {
-    return t("chat.memory.capture.item.skippedNoText", { reason, duplicate })
-  }
-  return t("chat.memory.capture.item.skipped", { reason, duplicate, value: item.text })
+  return `${reason}${duplicate}`
 }
 
 export function captureBudgetText(capture: MemoryCaptureOutcome, t: MemoryCaptureTranslate): string | undefined {
@@ -90,6 +77,25 @@ export function captureSummary(capture: MemoryCaptureOutcome, t: MemoryCaptureTr
   const summary =
     parts.length === 0 ? t("chat.memory.capture.empty") : t("chat.memory.capture.done", { summary: parts.join(" · ") })
   return `${summary}${suffix}`
+}
+
+function captureBody(capture: MemoryCaptureOutcome, t: MemoryCaptureTranslate): string {
+  const prefix = t("chat.memory.capture.done", { summary: "" })
+  const full = captureSummary(capture, t)
+  return full.startsWith(prefix) ? full.slice(prefix.length) : full
+}
+
+export function memorySummary(
+  capture: MemoryCaptureOutcome | undefined,
+  recalled: number | undefined,
+  t: MemoryCaptureTranslate,
+): string {
+  const prefix = t("chat.memory.capture.done", { summary: "" }).trim()
+  const recall = recalled === undefined ? undefined : t("chat.memory.capture.recalled", { count: recalled })
+  if (!capture) return recall ? `${prefix} ${recall}` : ""
+  if (recall === undefined) return captureSummary(capture, t)
+  const body = captureBody(capture, t)
+  return body ? `${prefix} ${recall} · ${body}` : `${prefix} ${recall}`
 }
 
 export function lastChunk(start: number, size: number, total: number): boolean {

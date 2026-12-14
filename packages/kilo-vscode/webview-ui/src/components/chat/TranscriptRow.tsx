@@ -44,7 +44,12 @@ export const TranscriptRowView: Component<TranscriptRowViewProps> = (props) => {
   // fork_change start
   createEffect(() => {
     const row = props.row
-    const ids = row.type === "diff" ? [row.message.id, ...(row.assistantIDs ?? [])] : [row.message.id]
+    const ids =
+      row.type === "diff"
+        ? [row.message.id, ...(row.assistantIDs ?? [])]
+        : row.type === "assistant" && row.status
+          ? [row.message.id, ...row.status.ids]
+          : [row.message.id]
     session.hydrateParts([...new Set(ids)])
   })
   // fork_change end
@@ -126,6 +131,7 @@ export const TranscriptRowView: Component<TranscriptRowViewProps> = (props) => {
               message={row().message as unknown as SDKAssistantMessage}
               parts={row().parts as unknown as SDKPart[]}
               last={row().last} // fork_change
+              status={row().status} // fork_change
               showAssistantCopyPartID={row().copy}
               timing={row().timing}
               highlight={props.highlight}
