@@ -554,6 +554,89 @@ describe("transcriptRows", () => {
 
     expect(rows.find((row) => row.type === "assistant")?.timing).toBeUndefined()
   })
+
+  it("moves an idle turn snapshot onto the copy row and drops the empty diff row", () => {
+    const u1 = user("u1")
+    const a1 = assistant("a1", "u1")
+    const start: Part = { id: "start", messageID: "a1", type: "step-start", snapshot: "base" }
+    const finish: Part = { id: "finish", messageID: "a1", type: "step-finish", snapshot: "final" }
+    const rows = transcriptRows(messageTurns([u1, a1]), lookup({ a1: [start, part("p1", "a1"), finish] }))
+    const owner = rows.find((row) => row.type === "assistant" && row.message.id === "a1")
+
+    expect(rows.some((row) => row.type === "diff")).toBe(false)
+    expect(owner).toMatchObject({
+      status: {
+        ids: ["a1"],
+        snapshot: {
+          running: false,
+          events: [
+            { phase: "baseline", hash: "base" },
+            { phase: "final", hash: "final" },
+          ],
+        },
+      },
+    })
+  })
+
+  it("keeps the snapshot on the diff row while the turn is live", () => {
+    const u1 = user("u1")
+    const a1 = assistant("a1", "u1")
+    const start: Part = { id: "start", messageID: "a1", type: "step-start", snapshot: "base" }
+    const rows = transcriptRows(messageTurns([u1, a1]), lookup({ a1: [start, part("p1", "a1")] }), {
+      live: new Set(["u1"]),
+    })
+    const diff = rows.find((row) => row.type === "diff")
+
+    expect(diff).toMatchObject({ snapshot: { running: false, events: [{ phase: "baseline", hash: "base" }] } })
+    expect(rows.some((row) => row.type === "assistant" && row.status)).toBe(false)
+  })
+
+  it("keeps a diff row without a snapshot when the turn advertises changes", () => {
+    const u1 = user("u1", { summary: { diffs: [{ file: "a.ts" }] } })
+    const a1 = assistant("a1", "u1")
+    const finish: Part = { id: "finish", messageID: "a1", type: "step-finish", snapshot: "final" }
+    const rows = transcriptRows(messageTurns([u1, a1]), lookup({ a1: [part("p1", "a1"), finish] }))
+    const owner = rows.find((row) => row.type === "assistant" && row.message.id === "a1")
+    const diff = rows.find((row) => row.type === "diff")
+
+    expect(owner).toMatchObject({ status: { ids: ["a1"], snapshot: { events: [{ phase: "final", hash: "final" }] } } })
+    expect(diff).toMatchObject({
+      diffs: [{ file: "a.ts" }],
+      assistantIDs: ["a1"],
+      snapshot: undefined,
+    })
+  })
+
+  it("attaches the turn status to the row whose part carries the copy button", () => {
+    const u1 = user("u1")
+    const a1 = assistant("a1", "u1")
+    const a2 = assistant("a2", "u1")
+    const rows = transcriptRows(messageTurns([u1, a1, a2]), lookup({ a1: [part("p1", "a1")], a2: [tool("t1", "a2")] }))
+    const first = rows.find((row) => row.type === "assistant" && row.message.id === "a1")
+    const second = rows.find((row) => row.type === "assistant" && row.message.id === "a2")
+
+    expect(first).toMatchObject({ copy: "p1", status: { ids: ["a1", "a2"], snapshot: undefined } })
+    expect(second?.status).toBeUndefined()
+  })
+
+  it("replaces the copy row when only the turn snapshot status changed", () => {
+    const u1 = user("u1")
+    const a1 = assistant("a1", "u1")
+    const a2 = assistant("a2", "u1")
+    const text = part("p1", "a1")
+    const bash = tool("t1", "a2")
+    const finish = (hash: string): Part => ({ id: "finish", messageID: "a2", type: "step-finish", snapshot: hash })
+    const turns = messageTurns([u1, a1, a2])
+    const first = transcriptRows(turns, lookup({ a1: [text], a2: [bash, finish("one")] }))
+    const second = transcriptRows(turns, lookup({ a1: [text], a2: [bash, finish("two")] }), {}, first)
+    const third = transcriptRows(turns, lookup({ a1: [text], a2: [bash, finish("two")] }), {}, second)
+    const owner = (rows: typeof first) => rows.find((row) => row.type === "assistant" && row.message.id === "a1")
+
+    expect(owner(first)).toMatchObject({ status: { snapshot: { events: [{ hash: "one" }] } } })
+    expect(owner(second)).toMatchObject({ status: { snapshot: { events: [{ hash: "two" }] } } })
+    expect(owner(second)).not.toBe(owner(first))
+    expect(owner(third)).toBe(owner(second))
+  })
 })
 
 describe("retainTurn", () => {
