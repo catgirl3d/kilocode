@@ -3,11 +3,12 @@ import { skipReasons } from "@kilocode/kilo-memory/capture"
 import type { MemoryCaptureOutcome } from "../../webview-ui/src/types/messages/memory"
 import { dict } from "../../webview-ui/src/i18n/en"
 import {
-  captureItemText,
   captureReasonLabel,
+  captureSkipLabel,
   captureSummary,
   dropChecking,
   lastChunk,
+  memorySummary,
   storeCapture,
 } from "../../webview-ui/src/utils/memory-capture"
 
@@ -58,9 +59,12 @@ describe("memory capture formatting", () => {
     )
   })
 
-  it("renders secret skips without their text and appends the budget suffix", () => {
+  it("labels skipped records and keeps duplicate wording visible", () => {
     const secret = { reason: "secret" as const, text: "do not render this" }
-    expect(captureItemText(secret, translate)).toBe("skipped (secret)")
+    expect(captureSkipLabel(secret, translate)).toBe("secret")
+    expect(
+      captureSkipLabel({ reason: "duplicate", duplicateOf: "project.md:Facts:known", text: "Duplicate" }, translate),
+    ).toBe("duplicate, same as known")
     expect(
       captureSummary(
         base({
@@ -76,37 +80,36 @@ describe("memory capture formatting", () => {
     expect(captureReasonLabel("request_id=14290", translate)).toBe("request_id=14290")
     expect(captureReasonLabel("timeout_disabled", translate)).toBe("timeout_disabled")
     expect(captureReasonLabel("corporate limits", translate)).toBe("corporate limits")
-    expect(
-      captureItemText({ reason: "duplicate", duplicateOf: "project.md:Facts:known", text: "Duplicate" }, translate),
-    ).toBe("skipped (duplicate, same as known) — Duplicate")
   })
 
   it("uses specific labels for capture skip reasons", () => {
-    expect(captureItemText({ reason: "transient", text: "Detail" }, translate)).toBe(
-      "skipped (short-lived detail) — Detail",
+    expect(captureSkipLabel({ reason: "transient", text: "Detail" }, translate)).toBe("short-lived detail")
+    expect(captureSkipLabel({ reason: "in_progress", text: "Detail" }, translate)).toBe("current work in progress")
+    expect(captureSkipLabel({ reason: "unsupported", text: "Detail" }, translate)).toBe(
+      "not supported by the conversation",
     )
-    expect(captureItemText({ reason: "in_progress", text: "Detail" }, translate)).toBe(
-      "skipped (current work in progress) — Detail",
-    )
-    expect(captureItemText({ reason: "unsupported", text: "Detail" }, translate)).toBe(
-      "skipped (not supported by the conversation) — Detail",
-    )
-    expect(captureItemText({ reason: "quota_guard", text: "Detail" }, translate)).toBe(
-      "skipped (saving quota) — Detail",
-    )
-    expect(captureItemText({ reason: "rate_limit_guard", text: "Detail" }, translate)).toBe(
-      "skipped (saving rate limit) — Detail",
-    )
+    expect(captureSkipLabel({ reason: "quota_guard", text: "Detail" }, translate)).toBe("saving quota")
+    expect(captureSkipLabel({ reason: "rate_limit_guard", text: "Detail" }, translate)).toBe("saving rate limit")
 
     for (const reason of skipReasons) {
       const keys: string[] = []
-      const line = captureItemText({ reason, text: "Detail" }, (key, params) => {
+      const line = captureSkipLabel({ reason, text: "Detail" }, (key, params) => {
         keys.push(key)
         return translate(key, params)
       })
       expect(keys.filter((key) => key.startsWith("chat.memory.capture.reason.") && key in dict)).toHaveLength(1)
       expect(line).not.toContain("{{")
     }
+  })
+
+  it("combines recall and capture into one turn memory summary", () => {
+    const saved = base({ items: [{ action: "saved", file: "project.md", section: "Facts", key: "one", text: "One" }] })
+
+    expect(memorySummary(undefined, 3, translate)).toBe("Memory · recalled 3")
+    expect(memorySummary(saved, undefined, translate)).toBe(captureSummary(saved, translate))
+    expect(memorySummary(saved, 3, translate)).toBe("Memory · recalled 3 · saved 1")
+    expect(memorySummary(base(), 3, translate)).toBe("Memory · recalled 3 · checked, nothing new")
+    expect(memorySummary(base({ status: "checking" }), 2, translate)).toBe("Memory · recalled 2 · checking…")
   })
 
   it("maps only the server error codes and shows other reasons as received", () => {
