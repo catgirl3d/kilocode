@@ -26,7 +26,7 @@ export const SnapshotBadge: Component<{ status: SnapshotStatus }> = (props) => {
   return (
     <Tooltip value={tooltip()} placement="top">
       <span class="snapshot-badge" data-running={props.status.running ? "" : undefined} aria-label="Snapshot">
-        <Show when={props.status.running} fallback={<Icon name="layers" size="small" />}>
+        <Show when={props.status.running} fallback={<Icon name="reset" size="small" />}>
           <Spinner />
         </Show>
         <Show when={!props.status.running}>
