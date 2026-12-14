@@ -28,6 +28,13 @@ export interface TurnTiming {
   durationMs?: number
 }
 
+// fork_change start - turn status shown in the copy row
+export interface TurnStatus {
+  ids: string[] // all assistant message ids of the turn, oldest first
+  snapshot?: SnapshotStatus
+}
+// fork_change end
+
 export interface TranscriptAssistantRow extends TranscriptMeta {
   type: "assistant"
   key: string
@@ -36,6 +43,7 @@ export interface TranscriptAssistantRow extends TranscriptMeta {
   copy?: string
   timing?: TurnTiming
   last?: true // fork_change
+  status?: TurnStatus // fork_change
 }
 
 export interface TranscriptDiffRow extends TranscriptMeta {
@@ -133,6 +141,12 @@ function snapshotEqual(a: SnapshotStatus | undefined, b: SnapshotStatus | undefi
   )
 }
 
+function statusEqual(a: TurnStatus | undefined, b: TurnStatus | undefined) {
+  if (!a && !b) return true
+  if (!a || !b) return false
+  return same(a.ids, b.ids) && snapshotEqual(a.snapshot, b.snapshot)
+}
+
 function diffEqual(a: TranscriptDiffRow, b: TranscriptDiffRow) {
   return (
     a.message === b.message &&
@@ -142,6 +156,16 @@ function diffEqual(a: TranscriptDiffRow, b: TranscriptDiffRow) {
   )
 }
 
+function assistantEqual(a: TranscriptAssistantRow, b: TranscriptAssistantRow) {
+  return (
+    a.message === b.message &&
+    same(a.parts, b.parts) &&
+    a.copy === b.copy &&
+    a.last === b.last &&
+    sameTiming(a.timing, b.timing) &&
+    statusEqual(a.status, b.status)
+  )
+}
 // fork_change end
 function equal(a: TranscriptRow, b: TranscriptRow) {
   if (a.type !== b.type || !meta(a, b)) return false
@@ -151,15 +175,7 @@ function equal(a: TranscriptRow, b: TranscriptRow) {
     )
   }
   if (a.type === "assistant" && b.type === "assistant") {
-    // fork_change start - compare the final visible chunk marker
-    return (
-      a.message === b.message &&
-      same(a.parts, b.parts) &&
-      a.copy === b.copy &&
-      a.last === b.last &&
-      sameTiming(a.timing, b.timing)
-    )
-    // fork_change end
+    return assistantEqual(a, b) // fork_change
   }
   if (a.type === "diff" && b.type === "diff") {
     return diffEqual(a, b) // fork_change
@@ -285,6 +301,32 @@ function markLastCompaction(rows: TranscriptRow[], revert: TranscriptOptions["re
 }
 // fork_change end
 
+// fork_change start - the diff row also carries turn status when no copy row exists
+function snapshotRow(
+  meta: TranscriptMeta,
+  turn: MessageTurn,
+  assistant: TranscriptAssistantRow[],
+  copied: string | undefined,
+  parts: (id: string) => Part[],
+): TranscriptDiffRow | undefined {
+  const changes = diffs(turn.user)
+  const assistantIDs = turn.assistant.map((msg) => msg.id)
+  const snapshot = snapshotStatus(assistantIDs.flatMap((id) => parts(id)))
+  const owner = copied ? assistant.find((row) => row.parts.some((item) => item.id === copied)) : undefined
+  if (owner) owner.status = { ids: assistantIDs, snapshot }
+  if (changes.length === 0 && (!snapshot || owner)) return undefined
+  return {
+    ...meta,
+    type: "diff",
+    key: `${turn.id}:diff`,
+    message: turn.user,
+    diffs: changes,
+    assistantIDs,
+    snapshot: owner ? undefined : snapshot,
+  }
+}
+// fork_change end
+
 export function transcriptRows(
   turns: MessageTurn[],
   getParts: (id: string) => Part[],
@@ -349,21 +391,9 @@ export function transcriptRows(
 
     attachTiming(assistant, copied, turnTiming(turn))
 
-    const changes = diffs(turn.user)
     // fork_change start
-    const assistantIDs = turn.assistant.map((msg) => msg.id)
-    const snapshot = snapshotStatus(assistantIDs.flatMap((id) => parts(id)))
-    if (changes.length > 0 || snapshot) {
-      rows.push({
-        ...meta,
-        type: "diff",
-        key: `${turn.id}:diff`,
-        message: turn.user,
-        diffs: changes,
-        assistantIDs,
-        snapshot,
-      })
-    }
+    const diff = snapshotRow(meta, turn, assistant, copied, parts)
+    if (diff) rows.push(diff)
     // fork_change end
 
     const failed = turn.assistant.find(
