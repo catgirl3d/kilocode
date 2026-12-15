@@ -7,6 +7,7 @@ const core = require("@babel/core")
 const solid = require("babel-preset-solid")
 const ts = require("@babel/preset-typescript")
 const playwright = require("./script/playwright-runtime")
+const { spriteModule } = require("./script/svg-sprite") // fork_change
 
 const production = process.argv.includes("--production")
 const watch = process.argv.includes("--watch")
@@ -381,26 +382,12 @@ const shikiWorkerEntryPlugin = {
 }
 
 const svgSpritePlugin = {
-  name: "svg-sprite-inline",
+  name: "svg-sprite-symbols", // fork_change - insert symbols on first use, not the whole sprite
   setup(build) {
     build.onLoad({ filter: /sprite\.svg$/ }, (args) => {
       const content = fs.readFileSync(args.path, "utf8")
       return {
-        contents: `
-          const svg = ${JSON.stringify(content)};
-          const inject = () => {
-            if (!document.getElementById("kilo-sprite")) {
-              const el = document.createElement("div");
-              el.id = "kilo-sprite";
-              el.style.display = "none";
-              el.innerHTML = svg;
-              document.body.appendChild(el);
-            }
-          };
-          if (document.body) inject();
-          else document.addEventListener("DOMContentLoaded", inject);
-          export default "";
-        `,
+        contents: spriteModule(args.path, content), // fork_change
         loader: "js",
       }
     })

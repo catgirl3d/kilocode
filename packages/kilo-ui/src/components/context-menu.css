@@ -25,3 +25,11 @@
     margin: 4px -4px;
   }
 }
+
+/* fork_change start - catches clicks outside an open menu, right below the menu's z-index of 100 */
+[data-component="context-menu-backdrop"] {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+}
+/* fork_change end */
