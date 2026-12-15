@@ -1737,7 +1737,9 @@ export const BackgroundAgentPanel: Story = {
       <StoryProviders sessionID={SESSION_ID} noPadding>
         <SessionContext.Provider value={session as unknown as SessionContextValue}>
           <div style={{ padding: "160px 12px 12px" }}>
-            <Stack />
+            <ServerContext.Provider value={mockServer as any}>
+              <Stack />
+            </ServerContext.Provider>
           </div>
         </SessionContext.Provider>
       </StoryProviders>
