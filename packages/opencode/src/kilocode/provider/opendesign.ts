@@ -60,9 +60,11 @@ const COSTS: Record<string, Model["cost"]> = {
   "deepseek-v4-flash-vision-exp": { input: 0.44, output: 1.32, cache_read: 0.014 },
   "deepseek-v4-pro": { input: 1.6, output: 3.2, cache_read: 0.135 },
   "deepseek-v4.1-flash": { input: 0.3, output: 1.2, cache_read: 0.006 },
+  "deepseek-v4.1-flash-1214": { input: 0.3, output: 1.2, cache_read: 0.006 },
   "deepseek-v4.1-flash-eco": { input: 0.3, output: 1.2, cache_read: 0.006 },
   "glm-5.3-flash": { input: 0.15, output: 0.5, cache_read: 0.03 },
   "glm-5.3-flashx": { input: 0.37, output: 1.25, cache_read: 0.075 },
+  "glm-5.4": { input: 1.4, output: 4.4, cache_read: 0.26 },
   "gpt-6-luna": {
     input: 0.1,
     output: 0.5,
@@ -83,6 +85,7 @@ const COSTS: Record<string, Model["cost"]> = {
   "mimo-v2.6-flash": { input: 0.1, output: 0.28, cache_read: 0.0028 },
   "mimo-v2.6-pro": { input: 0.435, output: 0.87, cache_read: 0.004 },
   "minimax-m3.1-flash": { input: 0.15, output: 0.6, cache_read: 0.015 },
+  "minimax-m4": { input: 0.8, output: 3.1, cache_read: 0.05 },
 }
 
 const OpenDesignCostTier = Schema.Struct({
