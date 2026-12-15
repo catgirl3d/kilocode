@@ -671,6 +671,37 @@ export const UserMessagePushMixed: Story = {
   render: () => <InjectedStory text={`${PUSH_INSTRUCTION}\n\nPlease also rename the helper.`} />,
 }
 
+function longMessage(count: number) {
+  const id = `long-user-message-${count}`
+  const message: Message = {
+    id,
+    sessionID: SESSION_ID,
+    role: "user",
+    createdAt: new Date(0).toISOString(),
+    time: { created: 0 },
+  }
+  const parts: Part[] = [
+    {
+      id: `${id}-part`,
+      sessionID: SESSION_ID,
+      messageID: id,
+      type: "text",
+      text: Array.from({ length: count }, (_, index) => `Message line ${index + 1}`).join("\n"),
+    },
+  ]
+  return <VscodeUserMessage message={message} parts={parts} />
+}
+
+export const UserMessageLong: Story = {
+  name: "User message — long text",
+  render: () => (
+    <StoryProviders sessionID={SESSION_ID} status="idle">
+      <div data-lines={10}>{longMessage(10)}</div>
+      <div data-lines={11}>{longMessage(11)}</div>
+    </StoryProviders>
+  ),
+}
+
 /**
  * ChatView with a pending question tool call and an empty input.
  *
