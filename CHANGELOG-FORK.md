@@ -85,6 +85,7 @@
 
 ### Fixes & Enhancements
 
+- Finish VS Code actions when the connection to the CLI drops for a moment in the middle: deleting or creating a session, resuming, undoing a compaction, and saving settings no longer fail with "Cannot read properties of null", and an unsent message returns with a readable reason. One slow health check no longer drops the connection: it takes three failed checks in a row, and each logs its network cause. An outage is reported only after the event stream fails to reopen three times. Background-job polling stops while disconnected and in cloud session previews.
 - Keep Agent Manager worktree folder names readable and at most 40 characters long for every branch, without a hash, so worktrees no longer fail on long Windows paths.
 - Remove the new branch again when Agent Manager cannot check out its worktree, instead of leaving it behind.
 - Keep most task details out of automatic project memory: the memory model is now asked to save at most two records per turn and to treat relayed agent reports, specs, reviews, and plans as task material, keeping only standing rules and task-independent facts from them. Far fewer commit hashes, renamed tests, branch states, and report contents end up in memory. Facts mentioned only inside a long relayed report are saved less often.
