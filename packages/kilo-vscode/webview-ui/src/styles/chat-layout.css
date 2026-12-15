@@ -503,6 +503,90 @@
   width: 100%;
 }
 
+/* fork_change start - collapse long user messages */
+[data-slot="user-message-collapsible"] {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Before measurement the text is clamped at the fold, so a message that stays
+   open never changes height. */
+[data-slot="user-message-collapsible"]:not([data-expanded]):not([data-injected]) [data-slot="user-message-content"] {
+  max-height: var(--kilo-user-message-fold, 10lh);
+  overflow: hidden;
+}
+
+/* The mask sits on the text only, so the bubble keeps its background. */
+[data-slot="user-message-collapsible"][data-collapsed]:not([data-injected]) [data-slot="user-message-content"] {
+  max-height: calc(var(--kilo-user-message-preview, 8lh) + 0.5lh);
+  mask-image: linear-gradient(to bottom, black var(--kilo-user-message-preview, 8lh), rgba(0, 0, 0, 0.25) 100%);
+}
+
+[data-slot="user-message-collapsible"] [data-slot="user-message-body"] {
+  position: relative;
+}
+
+/* Room for the lower half of the arrow's target above the action row, whose
+   24px buttons stick out 2px above the 20px row. */
+[data-slot="user-message-collapsible"]:is([data-collapsed], [data-expanded]) [data-slot="user-message-body"] {
+  margin-bottom: 6px;
+}
+
+[data-slot="user-message-collapse"] {
+  position: absolute;
+  right: 8px;
+  bottom: -12px;
+}
+
+[data-slot="user-message-collapse-toggle"],
+[data-slot="user-message-collapse-pill"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+}
+
+[data-slot="user-message-collapse-toggle"] {
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+[data-slot="user-message-collapse-pill"] {
+  height: 16px;
+  border: 1px solid var(--border-weak-base);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text-base) 7%, var(--surface-base));
+  color: var(--text-base);
+}
+
+[data-slot="user-message-collapse-pill"] [data-component="icon"] {
+  width: 12px;
+  height: 12px;
+}
+
+[data-slot="user-message-collapse-toggle"][aria-expanded="true"] [data-component="icon"] {
+  transform: rotate(180deg);
+}
+
+[data-slot="user-message-collapse-toggle"]:hover [data-slot="user-message-collapse-pill"] {
+  border-color: var(--border-strong-base);
+}
+
+[data-slot="user-message-collapse-toggle"]:focus-visible {
+  outline: none;
+}
+
+[data-slot="user-message-collapse-toggle"]:focus-visible [data-slot="user-message-collapse-pill"] {
+  outline: 1px solid var(--vscode-focusBorder, var(--border-strong-base));
+  color: var(--text-base);
+}
+/* fork_change end */
+
 .vscode-session-turn-assistant {
   display: flex;
   flex-direction: column;
