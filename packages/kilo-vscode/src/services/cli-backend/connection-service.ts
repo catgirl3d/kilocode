@@ -5,6 +5,7 @@ import { SdkSSEAdapter, type SSEPayload } from "./sdk-sse-adapter"
 import type { ServerConfig } from "./types"
 import { createDuplicateEventFilter, resolveEventSessionId as resolveEventSessionIdPure } from "./connection-utils"
 import { createProviderFetch } from "./provider-fetch" // fork_change
+import { failureReason } from "./failure-reason" // fork_change
 import { onAccountScopeChanged } from "../../kilo-provider/account-generation" // fork_change
 import { SandboxPreference } from "../sandbox-preference"
 import { ExplicitAbortState } from "./explicit-abort"
@@ -70,6 +71,13 @@ function sameSet(a: Set<string>, b: Set<string>): boolean {
 // Poll /global/health every 10 seconds.
 // This provides a second detection channel for server death independent of the SSE heartbeat.
 const HEALTH_POLL_INTERVAL_MS = 10_000
+// fork_change start
+/** One slow reply from a busy CLI is not an outage, so only a run of failed checks reopens the stream. */
+const HEALTH_FAILURE_LIMIT = 3
+const HEALTH_TIMEOUT_MS = 3_000
+/** Failed attempts to reopen a dropped event stream before the drop is reported as an outage. */
+const REOPEN_FAILURE_LIMIT = 3
+// fork_change end
 const PERMISSION_RESPONSE_TTL_MS = 60_000
 const PERMISSION_RESPONSE_LIMIT = 256
 
@@ -102,6 +110,7 @@ export class KiloConnectionService {
   private readonly unsubAccountScope = onAccountScopeChanged(() => this.providerFetch.reset()) // fork_change
   private healthPollTimer: ReturnType<typeof setInterval> | null = null
   private suspended = false // fork_change - [fork] manual disconnect holds reconnects until resume()
+  private reopening = false // fork_change - the event stream dropped, but the CLI and its client still work
 
   private readonly eventListeners: Set<SSEEventListener> = new Set()
   private readonly filteredListeners = new Set<{ filter: SSEEventFilter; listener: SSEEventListener }>()
@@ -194,9 +203,11 @@ export class KiloConnectionService {
     if (this.connectPromise) {
       return this.connectPromise
     }
-    if (this.state === "connected") {
+    // fork_change start - a reopening stream keeps its connection; rebuilding it would drop the working client
+    if (this.usable()) {
       return
     }
+    // fork_change end
 
     // Mark as connecting early so concurrent callers won't start another connection attempt.
     this.setState("connecting")
@@ -217,11 +228,20 @@ export class KiloConnectionService {
     }
   }
 
+  // fork_change start
+  /** Whether the client can serve requests: connected, or only its event stream is reopening. */
+  private usable(): boolean {
+    return this.state === "connected" || this.reopening
+  }
+  // fork_change end
+
   /**
    * Get the shared SDK client. Throws if not connected.
    */
   getClient(): KiloClient {
-    if (!this.client || this.state !== "connected") {
+    // fork_change start
+    if (!this.client || !this.usable()) {
+      // fork_change end
       throw new Error("Not connected — call connect() first")
     }
     return this.client
@@ -239,7 +259,7 @@ export class KiloConnectionService {
    */
   async getClientAsync(dir?: string): Promise<KiloClient> {
     if (dir) this.trackDirectory(dir)
-    if (this.client && this.state === "connected") return this.client
+    if (this.client && this.usable()) return this.client // fork_change
     const root = dir ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
     if (!root) throw new Error("No workspace folder open")
     this.trackDirectory(root)
@@ -928,6 +948,7 @@ export class KiloConnectionService {
     this.unsubRemote = null
     this.client = null
     this.sseClient = null
+    this.reopening = false // fork_change
     this.config = null
     this.info = null
     this.state = "disconnected"
@@ -942,24 +963,37 @@ export class KiloConnectionService {
     }
   }
 
+  // fork_change start
   /**
    * Start polling GET /global/health every 10 seconds.
    * Provides a second detection channel for server death independent of the SSE heartbeat.
-   * If the health check fails while we believe we are connected, the SSE client is
+   * If several checks in a row fail while we believe we are connected, the SSE client is
    * disconnected so its reconnect loop kicks in immediately.
    */
+  // fork_change end
   private startHealthPoll(baseUrl: string, password: string): void {
     this.stopHealthPoll()
 
+    let failures = 0 // fork_change
     this.healthPollTimer = setInterval(async () => {
       if (this.state !== "connected") {
+        failures = 0 // fork_change
         return
       }
-      const healthy = await this.checkHealth(baseUrl, password)
-      if (!healthy && this.state === "connected") {
-        console.warn("[Kilo New] ConnectionService: ❤️‍🩹 Health check failed — forcing SSE reconnect")
-        this.sseClient?.reconnect()
+      // fork_change start
+      const reason = await this.checkHealth(baseUrl, password)
+      if (reason === undefined || this.state !== "connected") {
+        failures = 0
+        return
       }
+      failures++
+      console.warn(
+        `[Kilo New] ConnectionService: ❤️‍🩹 Health check failed (${failures}/${HEALTH_FAILURE_LIMIT}): ${reason}`,
+      )
+      if (failures < HEALTH_FAILURE_LIMIT) return
+      failures = 0
+      this.sseClient?.reconnect()
+      // fork_change end
     }, HEALTH_POLL_INTERVAL_MS)
 
     // Don't keep the extension host alive just for the health poll
@@ -973,25 +1007,31 @@ export class KiloConnectionService {
     }
   }
 
-  private async checkHealth(baseUrl: string, password: string): Promise<boolean> {
+  // fork_change start
+  /** Why the CLI failed its health check, or undefined when it is healthy. */
+  private async checkHealth(baseUrl: string, password: string): Promise<string | undefined> {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS)
     try {
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 3000)
       const res = await fetch(`${baseUrl}/global/health`, {
         headers: { Authorization: `Basic ${Buffer.from(`kilo:${password}`).toString("base64")}` },
         signal: controller.signal,
       })
+      return res.ok ? undefined : `HTTP ${res.status}`
+    } catch (error) {
+      if (controller.signal.aborted) return `no reply within ${HEALTH_TIMEOUT_MS} ms`
+      return failureReason(error)
+    } finally {
       clearTimeout(timer)
-      return res.ok
-    } catch {
-      return false
     }
   }
+  // fork_change end
 
   private resetConnection(): void {
     this.stopHealthPoll()
     this.stopCheckin()
     const sse = this.sseClient
+    this.reopening = false // fork_change
     this.explicitAborts.clear()
     this.sseClient = null
     sse?.disconnect()
@@ -1056,6 +1096,11 @@ export class KiloConnectionService {
     })
 
     let didConnect = false
+    // fork_change start
+    /** Stream drops since the last event: the first is the drop itself, the rest are failed attempts to reopen it. */
+    let drops = 0
+    let failure: Error | undefined
+    // fork_change end
 
     // Wire SSE events → broadcast to all registered listeners
     sse.onEvent((event, directory) => {
@@ -1067,6 +1112,13 @@ export class KiloConnectionService {
 
     sse.onError((error) => {
       if (this.sseClient !== sse) return
+      // fork_change start - the adapter reopens a working stream by itself, so one failure is not an outage
+      if (didConnect) {
+        failure = error
+        console.warn(`[Kilo New] ConnectionService: event stream failed: ${failureReason(error)}`)
+        return
+      }
+      // fork_change end
       this.setState("error", error)
     })
 
@@ -1081,6 +1133,24 @@ export class KiloConnectionService {
         return
       }
 
+      // fork_change start
+      if (sseState === "connecting" && didConnect) {
+        drops++
+        this.reopening = drops <= REOPEN_FAILURE_LIMIT
+        if (!this.reopening) {
+          // Keep the outage reported until an event arrives instead of returning to "connecting" on each attempt.
+          if (this.state !== "error") {
+            this.setState("error", failure ?? new Error("The CLI event stream does not reopen. Retry to reconnect."))
+          }
+          return
+        }
+      }
+      if (sseState === "connected") {
+        drops = 0
+        failure = undefined
+        this.reopening = false
+      }
+      // fork_change end
       this.setState(sseState)
 
       if (sseState === "connected") {
