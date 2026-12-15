@@ -14121,6 +14121,10 @@
                         }
                       ]
                     },
+                    "balanceScope": {
+                      "type": "string",
+                      "enum": ["personal", "organization"]
+                    },
                     "kiloPass": {
                       "anyOf": [
                         {
@@ -34399,6 +34403,9 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 600
+          },
+          "message": {
+            "type": "string"
           }
         },
         "required": ["error"],

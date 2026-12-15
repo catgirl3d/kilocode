@@ -203,6 +203,7 @@ export type KiloManagedAccountError = {
     | "reconnect_required"
     | "pending"
   retryAfterSeconds?: number
+  message?: string
 }
 
 export type MoveSessionError = {
@@ -15648,6 +15649,7 @@ export type KiloProfileResponses = {
     balance: {
       balance: number
     } | null
+    balanceScope?: "personal" | "organization"
     kiloPass: {
       currentPeriodBaseCreditsUsd: number
       currentPeriodUsageUsd: number
