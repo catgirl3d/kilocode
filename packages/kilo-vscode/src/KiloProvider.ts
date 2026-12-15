@@ -1107,6 +1107,15 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     }
   }
 
+  // fork_change start
+  /** The client for a step that runs after an await, when the connection may already be gone. */
+  private requireClient(): KiloClient {
+    const client = this.client
+    if (!client) throw new Error("Not connected to CLI backend")
+    return client
+  }
+  // fork_change end
+
   private postConnectionState(error = this.connectionService.getConnectionError()): void {
     this.postMessage({
       type: "connectionState",
@@ -2696,7 +2705,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
   }
 
   private async handleCreateSession(): Promise<void> {
-    if (!this.client) {
+    // fork_change start - the connection can go away between the requests below
+    const client = this.client
+    if (!client) {
+      // fork_change end
       this.postMessage({
         type: "error",
         message: "Not connected to CLI backend",
@@ -2707,11 +2719,13 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     try {
       const workspaceDir = this.getContextDirectory()
       const project = this.opts.projectQualifier?.()?.projectId
-      const metadata = await sandboxSessionMetadata(this.connectionService.sandboxPreference, this.client, workspaceDir)
-      const { data: session } = await this.client.session.create(
+      // fork_change start
+      const metadata = await sandboxSessionMetadata(this.connectionService.sandboxPreference, client, workspaceDir)
+      const { data: session } = await client.session.create(
         { directory: workspaceDir, platform: this.opts.platform, metadata },
         { throwOnError: true },
       )
+      // fork_change end
       if (project === this.opts.projectQualifier?.()?.projectId) {
         // fork_change start - adopt the backend project ID from the first created session
         if (!this.projectID && session.projectID) {
@@ -3338,7 +3352,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
    * Handle deleting a session.
    */
   private async handleDeleteSession(sessionID: string): Promise<void> {
-    if (!this.client) {
+    // fork_change start - the connection can go away between the requests below
+    const client = this.client
+    if (!client) {
+      // fork_change end
       this.postMessage({ type: "error", message: "Not connected to CLI backend" })
       return
     }
@@ -3353,8 +3370,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         sessionID,
         this.currentSession?.id === sessionID ? this.currentSession : undefined,
       )
-      await stopSessionProcesses(this.client, sessionID, workspaceDir)
-      await this.client.session.delete({ sessionID, directory: workspaceDir }, { throwOnError: true })
+      // fork_change start
+      await stopSessionProcesses(client, sessionID, workspaceDir)
+      await client.session.delete({ sessionID, directory: workspaceDir }, { throwOnError: true })
+      // fork_change end
       this.pruneDeletedSession(sessionID)
       if (this.currentSession?.id === sessionID) {
         this.contextSessionID = undefined
@@ -4870,7 +4889,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     projectBindingId?: string,
     requestId?: string,
   ): Promise<void> {
-    if (!this.client || this.connectionState !== "connected") {
+    // fork_change start - the connection can go away between the requests below
+    const client = this.client
+    if (!client || this.connectionState !== "connected") {
+      // fork_change end
       this.postMessage({
         type: "configUpdateFailed",
         message: "Not connected to CLI backend",
@@ -4932,8 +4954,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     try {
       await this.connectionService.drainPendingPrompts()
       if (hasGlobal) {
-        const result = await this.client.config.overlayUpdate(
+        // fork_change start
+        const result = await client.config.overlayUpdate(
           {
+            // fork_change end
             scope: "global",
             set: partial,
             unset: globalUnset,
@@ -4949,8 +4973,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         completed.push("global")
       }
       if (hasProject) {
-        const result = await this.client.config.overlayUpdate(
+        // fork_change start
+        const result = await client.config.overlayUpdate(
           {
+            // fork_change end
             scope: "project",
             set: project,
             unset: projectUnset,
@@ -4978,7 +5004,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
 
     try {
       if (!snapshot) throw new Error("Config update returned no authoritative snapshot")
-      const features = configFeatures(snapshot.effective, await serverFeatures(this.client, dir))
+      const features = configFeatures(snapshot.effective, await serverFeatures(client, dir)) // fork_change
       // Issue bindings after async reads so a concurrent refresh cannot expire them before publication.
       const bindings = this.bindingsFor(dir, snapshot.targets)
       const global = snapshot.targets.global.raw as Config
@@ -5162,13 +5188,16 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       if (pending) return pending
       if (draftID) this.creatingDrafts.add(draftID)
       const creation = (async () => {
-        const metadata = await sandboxSessionMetadata(this.connectionService.sandboxPreference, this.client!, dir)
-        const { data: session } = await this.client!.session.create(
+        // fork_change start
+        const client = this.requireClient()
+        const metadata = await sandboxSessionMetadata(this.connectionService.sandboxPreference, client, dir)
+        const { data: session } = await client.session.create(
           { directory: dir, platform: this.opts.platform, metadata },
           { throwOnError: true },
         )
+        // fork_change end
         if (draftID && this.closedDrafts.delete(draftID)) {
-          await this.client!.session.delete({ sessionID: session.id, directory: dir }, { throwOnError: true })
+          await client.session.delete({ sessionID: session.id, directory: dir }, { throwOnError: true }) // fork_change
           return undefined
         }
         if (project === this.opts.projectQualifier?.()?.projectId) {
@@ -5225,6 +5254,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           return
         }
 
+        this.requireClient() // fork_change - a lost connection fails the send with a readable reason
         const result = await fn()
         if (!result.error) return
         if (this.confirmations.has(messageID)) return
@@ -5806,6 +5836,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         })
       await runWithMessageConfirmation(this.confirmations, messageID, "KiloProvider: Command request", async () => {
         if (command !== "goal") return this.withRetry(send, sid, messageID)
+        this.requireClient() // fork_change - same check as withRetry
         const result = await send()
         if (result.error) throw result.error
         if (args.trim()) return
@@ -5882,13 +5913,15 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
 
   private async handleResumeSession(sessionID: string, messageID: string, requestID: string): Promise<void> {
     try {
-      if (!this.client) throw new Error("Not connected to CLI backend")
+      const client = this.requireClient() // fork_change
       const directory = this.getWorkspaceDirectory(sessionID)
       await this.checkpoints.get(sessionID)
-      await this.client.kilocode.resumeSession(
+      // fork_change start
+      await client.kilocode.resumeSession(
         { sessionID, messageID, directory, snapshotInitialization: this.opts.snapshotInitialization },
         { throwOnError: true },
       )
+      // fork_change end
       this.postMessage({ type: "sessionResumeResult", sessionID, requestID })
     } catch (error) {
       console.error("[Kilo New] Failed to resume session:", error)
@@ -6017,7 +6050,8 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
    * history without touching any other message.
    */
   private async handleUndoCompact(sessionID: string, messageID: string): Promise<void> {
-    if (!this.client) {
+    const client = this.client
+    if (!client) {
       this.postMessage({ type: "error", message: "Not connected to CLI backend", sessionID })
       return
     }
@@ -6026,7 +6060,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
 
     try {
       const workspaceDir = this.getWorkspaceDirectory(sessionID)
-      const result = await this.client.session.messages(
+      const result = await client.session.messages(
         { sessionID, directory: workspaceDir, limit: 0 },
         { throwOnError: true },
       )
@@ -6036,7 +6070,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         return
       }
       if (pair.summaryID) {
-        const summary = await this.client.session.deleteMessage(
+        const summary = await client.session.deleteMessage(
           { sessionID, messageID: pair.summaryID, directory: workspaceDir },
           { throwOnError: true },
         )
@@ -6045,7 +6079,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
           return
         }
       }
-      const marker = await this.client.session.deleteMessage(
+      const marker = await client.session.deleteMessage(
         { sessionID, messageID: pair.markerID, directory: workspaceDir },
         { throwOnError: true },
       )
