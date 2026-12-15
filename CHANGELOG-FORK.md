@@ -85,6 +85,7 @@
 
 ### Fixes & Enhancements
 
+- Open the right-click menus of worktrees, sections, tabs, and history rows without a stall in long chats: opening a menu no longer restyles the whole page. A click outside still only closes the menu. File and provider icons are now added to the page only when they are shown, instead of a whole icon set at once.
 - Finish VS Code actions when the connection to the CLI drops for a moment in the middle: deleting or creating a session, resuming, undoing a compaction, and saving settings no longer fail with "Cannot read properties of null", and an unsent message returns with a readable reason. One slow health check no longer drops the connection: it takes three failed checks in a row, and each logs its network cause. An outage is reported only after the event stream fails to reopen three times. Background-job polling stops while disconnected and in cloud session previews.
 - Keep Agent Manager worktree folder names readable and at most 40 characters long for every branch, without a hash, so worktrees no longer fail on long Windows paths.
 - Remove the new branch again when Agent Manager cannot check out its worktree, instead of leaving it behind.
