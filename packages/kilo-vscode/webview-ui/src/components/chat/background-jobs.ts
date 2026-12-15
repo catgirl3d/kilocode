@@ -8,6 +8,7 @@
 
 import { createComputed, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
+import { useServer } from "../../context/server" // fork_change
 import { useSession } from "../../context/session"
 import { useVSCode } from "../../context/vscode"
 import type { BackgroundJobInfo } from "../../types/messages"
@@ -16,6 +17,7 @@ import { backgroundAgents, backgroundJobAgents, showBackgroundAgent, type Backgr
 /** Polls the job list of the current session while the view is mounted. */
 export function pollBackgroundJobs() {
   const session = useSession()
+  const server = useServer() // fork_change
   const vscode = useVSCode()
   let pending: string | undefined
   let revision = 0
@@ -23,6 +25,7 @@ export function pollBackgroundJobs() {
   const request = () => {
     const id = session.currentSessionID()
     if (!id || pending) return
+    if (!server.isConnected() || id.startsWith("cloud:")) return // fork_change - the CLI has no jobs for a cloud preview
     pending = `${id}:${++revision}`
     vscode.postMessage({ type: "requestBackgroundJobs", sessionID: id, requestID: pending })
   }
