@@ -179,6 +179,16 @@ describe("OpenDesign model list", () => {
     expect(models["minimax-m3.1-flash"]?.cost).toEqual({ input: 0.15, output: 0.6, cache_read: 0.015 })
   })
 
+  test("prices newly added gateway models from the public catalog", () => {
+    expect(openDesignModel({ id: "deepseek-v4.1-flash-1214" }).cost).toEqual({
+      input: 0.3,
+      output: 1.2,
+      cache_read: 0.006,
+    })
+    expect(openDesignModel({ id: "glm-5.4" }).cost).toEqual({ input: 1.4, output: 4.4, cache_read: 0.26 })
+    expect(openDesignModel({ id: "minimax-m4" }).cost).toEqual({ input: 0.8, output: 3.1, cache_read: 0.05 })
+  })
+
   test("applies context tiers for models priced by input size", () => {
     expect(models["claude-haiku-5.5"]?.cost).toEqual({
       input: 0.1,
@@ -268,9 +278,9 @@ describe("OpenDesign model list", () => {
         cost: { input: 9, output: 10, cache_read: null, cache_write: null },
       }).cost,
     ).toEqual({ input: 9, output: 10, cache_read: 0.01, cache_write: 0.125 })
-    expect(
-      openDesignModel({ id: "deepseek-v4-flash", cost: { input: 9, output: 10, cache_read: null } }).cost,
-    ).toEqual({ input: 9, output: 10, cache_read: 0.028 })
+    expect(openDesignModel({ id: "deepseek-v4-flash", cost: { input: 9, output: 10, cache_read: null } }).cost).toEqual(
+      { input: 9, output: 10, cache_read: 0.028 },
+    )
   })
 
   test("drops gateway tiers that are not usable context tiers", () => {

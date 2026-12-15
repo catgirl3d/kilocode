@@ -108,7 +108,7 @@
 - Keep the active task timeline bar pulsing while a reply streams instead of restarting its animation on every streaming update, which also saves a compositing update each time.
 - Show queued prompts from the server's own queue instead of inferring them from the message history, so the transcript's queued badges match what will actually run even while earlier messages are being removed.
 - Show the full context window reported by OpenDesign for each model instead of the gateway's smaller working budget, so models such as DeepSeek V4.1 Flash use their 1M-token window rather than 328K.
-- Estimate OpenDesign session cost from the public list prices of the underlying models instead of always showing zero, since the gateway reports only a low/medium/high cost category.
+- Estimate OpenDesign session cost from the public list prices of the underlying models instead of always showing zero, since the gateway reports only a low/medium/high cost category, including the newer DeepSeek V4.1 Flash 1214, GLM 5.4, and MiniMax M4 models.
 - Keep `kilo.jsonc` valid when removing the last remaining key of an object that ends with a trailing comma: deleting a provider, agent, or setting no longer fails with `ValueExpected`, agent removal and unset propagation can no longer write a broken config file, and config parse errors show only the failing line instead of the whole file.
 - Give every fork VSIX build its own version (`<upstream version>-fork.<run number>`) and its own GitHub Release instead of replacing the previous release and tag, and list only the changes since the previous release in the release notes.
 - Keep internal compaction reasoning out of chats and session history: the summarizer's thinking no longer appears as a Reasoning block.
