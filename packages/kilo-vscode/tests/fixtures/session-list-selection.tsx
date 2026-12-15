@@ -115,8 +115,22 @@ async function menu(id: string) {
   const trigger = item(id)?.parentElement
   assert(trigger, `row ${id} exposes a context-menu trigger`)
   const before = new Set(document.querySelectorAll<HTMLElement>(".session-list-menu"))
+  const bodyBefore = document.body.getAttribute("style") ?? ""
+  const htmlBefore = document.documentElement.getAttribute("style") ?? ""
   trigger.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
   await settle()
+  const bodyAfter = document.body.getAttribute("style") ?? ""
+  const htmlAfter = document.documentElement.getAttribute("style") ?? ""
+  assert.equal(
+    bodyAfter.includes("pointer-events: none") && !bodyBefore.includes("pointer-events: none"),
+    false,
+    "context menu must not block body pointer events",
+  )
+  assert.equal(
+    htmlAfter.includes("overflow: hidden") && !htmlBefore.includes("overflow: hidden"),
+    false,
+    "context menu must not lock document scroll",
+  )
   const value =
     [...document.querySelectorAll<HTMLElement>(".session-list-menu")].find((entry) => !before.has(entry)) ??
     document.querySelector<HTMLElement>('.session-list-menu[data-expanded="true"]')

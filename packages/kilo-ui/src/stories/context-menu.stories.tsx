@@ -1,6 +1,8 @@
 /** @jsxImportSource solid-js */
 import type { Meta, StoryObj } from "storybook-solidjs-vite"
+import { createSignal, For } from "solid-js"
 import { ContextMenu } from "@opencode-ai/ui/context-menu"
+import { ContextMenu as KiloContextMenu } from "../components/context-menu"
 
 const meta: Meta = {
   title: "Components/ContextMenu",
@@ -74,4 +76,45 @@ export const WithGroups: Story = {
       </ContextMenu.Portal>
     </ContextMenu>
   ),
+}
+
+export const Dismiss: Story = {
+  render: () => {
+    const [log, setLog] = createSignal<string[]>([])
+    const add = (entry: string) => setLog((prev) => [...prev, entry])
+    return (
+      <div>
+        <For each={["one", "two"]}>
+          {(id) => (
+            <div onMouseDown={() => add(`press ${id}`)}>
+              <KiloContextMenu>
+                <KiloContextMenu.Trigger as="div" style={{ display: "contents" }}>
+                  <button
+                    style={{ display: "block", width: "320px", height: "40px" }}
+                    onClick={() => add(`open ${id}`)}
+                  >
+                    Session {id}
+                  </button>
+                </KiloContextMenu.Trigger>
+                <KiloContextMenu.Portal>
+                  <KiloContextMenu.Content data-testid={`menu-${id}`}>
+                    <KiloContextMenu.Item onSelect={() => add(`rename ${id}`)}>Rename</KiloContextMenu.Item>
+                    <KiloContextMenu.Sub>
+                      <KiloContextMenu.SubTrigger>Color</KiloContextMenu.SubTrigger>
+                      <KiloContextMenu.Portal>
+                        <KiloContextMenu.SubContent>
+                          <KiloContextMenu.Item onSelect={() => add(`red ${id}`)}>Red</KiloContextMenu.Item>
+                        </KiloContextMenu.SubContent>
+                      </KiloContextMenu.Portal>
+                    </KiloContextMenu.Sub>
+                  </KiloContextMenu.Content>
+                </KiloContextMenu.Portal>
+              </KiloContextMenu>
+            </div>
+          )}
+        </For>
+        <output data-testid="log">{log().join(", ")}</output>
+      </div>
+    )
+  },
 }
