@@ -2,7 +2,7 @@
 // kilocode_change - new file
 
 import type { SuggestionRequest } from "@kilocode/sdk/v2"
-import { createMemo, createSignal, For } from "solid-js"
+import { createMemo, createSignal, For, Show } from "solid-js" // fork_change
 import { useSDK } from "@tui/context/sdk"
 import { selectedForeground, useTheme } from "@tui/context/theme"
 
@@ -39,7 +39,14 @@ export function SuggestBar(props: { request: SuggestionRequest }) {
     >
       <box flexDirection="row" gap={1} flexShrink={1}>
         <text fg={theme.secondary}>→</text>
-        <text fg={theme.text}>{props.request.text}</text>
+        {/* fork_change start */}
+        <box flexShrink={1}>
+          <text fg={theme.text}>{props.request.text}</text>
+          <Show when={props.request.tracks}>
+            {(tracks) => <text fg={theme.textMuted}>Tracks: {tracks().join(", ")}</text>}
+          </Show>
+        </box>
+        {/* fork_change end */}
       </box>
       <box flexDirection="row" gap={1} flexShrink={0}>
         <For each={options()}>
