@@ -1528,3 +1528,41 @@ export const QuestionResolveStability: Story = {
     )
   },
 }
+
+/**
+ * A running sub-agent with many tool calls. The card shows a short scroll box
+ * over the whole list. Geometry fixture for transcript-render-cost.spec.ts.
+ */
+export const LongSubagentCard: Story = {
+  render: () => {
+    const child = "matrix-long-subagent"
+    const tools = Array.from({ length: 120 }, (_, i) =>
+      done(`long-task-${i}`, "bash", { command: `echo ${i}` }, `Step ${i}`, "ok"),
+    )
+    const part: ToolPart = {
+      id: "matrix-long-subagent-part",
+      sessionID: SID,
+      messageID: MID,
+      type: "tool",
+      callID: "matrix-call-long-subagent",
+      tool: "task",
+      state: running({ description: "Find auth usage", subagent_type: "explore" }, "Find auth usage", {
+        sessionId: child,
+      }),
+    }
+    const session = {
+      ...mockSessionValue({ id: SID, status: "busy" }),
+      messages: () => [base],
+      closeReasonFor: () => undefined,
+      getSessionToolParts: (id: string) => (id === child ? tools : []),
+      getSessionToolCount: (id: string) => (id === child ? tools.length : 0),
+    }
+    return (
+      <StoryProviders data={defaultMockData} sessionID={SID} status="busy">
+        <SessionContext.Provider value={session as any}>
+          <AssistantMessage message={base} parts={[part]} />
+        </SessionContext.Provider>
+      </StoryProviders>
+    )
+  },
+}
