@@ -9,6 +9,7 @@ import type {
   WebviewMessage,
 } from "../../webview-ui/src/types/messages"
 import { post } from "../../webview-ui/src/utils/webview-message"
+import { idle, OnScreenObserver } from "./on-screen"
 
 const window = new Window({ url: "http://localhost" })
 window.document.write("<!doctype html><html><head></head><body></body></html>")
@@ -62,7 +63,8 @@ Object.assign(globalThis, {
   HTMLTextAreaElement: window.HTMLTextAreaElement,
   SVGElement: window.SVGElement,
   MutationObserver: window.MutationObserver,
-  IntersectionObserver: window.IntersectionObserver,
+  IntersectionObserver: OnScreenObserver,
+  ...idle,
   ResizeObserver: window.ResizeObserver,
   CustomEvent: window.CustomEvent,
   customElements: window.customElements,
