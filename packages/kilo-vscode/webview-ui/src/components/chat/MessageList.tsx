@@ -93,6 +93,16 @@ interface MessageListProps {
   sessionID?: Accessor<string | undefined>
 }
 
+// fork_change start
+/**
+ * Virtua sets `pointer-events: none` on its container while the list scrolls.
+ * The value inherits, so every scroll start and stop restyles all mounted rows.
+ * Keep this out of the JSX: Solid sets literal style keys apart from a spread,
+ * so the spread value would win.
+ */
+const interactive = (style?: JSX.CSSProperties) => ({ ...style, "pointer-events": undefined })
+// fork_change end
+
 /**
  * Container for Virtua rows. Virtua sizes it from cached row heights and places
  * rows absolutely inside it. A row that mounts taller than its cached height
@@ -107,9 +117,11 @@ const VirtualBox: Component<{
   style?: JSX.CSSProperties
   children?: JSX.Element
 }> = (box) => (
-  <div ref={box.ref} style={box.style} data-slot="message-list-virtual">
+  // fork_change start
+  <div ref={box.ref} style={interactive(box.style)} data-slot="message-list-virtual">
     {box.children}
   </div>
+  // fork_change end
 )
 
 export const MessageList: Component<MessageListProps> = (props) => {
