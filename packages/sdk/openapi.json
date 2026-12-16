@@ -25814,6 +25814,20 @@
                     "type": "integer",
                     "minimum": 0,
                     "description": "Zero-based action index to accept"
+                  },
+                  "tracks": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "business logic",
+                        "duplication and dead code",
+                        "performance",
+                        "security",
+                        "deploy safety"
+                      ]
+                    },
+                    "minItems": 1
                   }
                 },
                 "required": ["index"],
@@ -34576,6 +34590,14 @@
             },
             "minItems": 1,
             "maxItems": 2
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["business logic", "duplication and dead code", "performance", "security", "deploy safety"]
+            },
+            "minItems": 1
           },
           "blocking": {
             "type": "boolean"

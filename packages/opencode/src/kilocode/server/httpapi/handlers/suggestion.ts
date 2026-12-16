@@ -18,9 +18,7 @@ export const suggestionHandlers = HttpApiBuilder.group(InstanceHttpApi, "suggest
       params: { requestID: string }
       payload: typeof SuggestionAcceptPayload.Type
     }) {
-      const ok = yield* Effect.promise(() =>
-        Suggestion.accept({ requestID: ctx.params.requestID, index: ctx.payload.index }),
-      )
+      const ok = yield* Effect.promise(() => Suggestion.accept({ requestID: ctx.params.requestID, ...ctx.payload })) // fork_change
       if (!ok) return yield* new HttpApiError.NotFound({})
       return true
     })
