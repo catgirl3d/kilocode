@@ -1,7 +1,8 @@
 import { Command } from "../../command"
 import * as Log from "@opencode-ai/core/util/log"
 import { Effect, Schema } from "effect"
-import DESCRIPTION from "./tool.txt"
+import TEXT from "./tool.txt" // fork_change
+import { TRACKS, withTriggers } from "../review/tracks" // fork_change
 import { Tool } from "../../tool/tool"
 import { Suggestion } from "./index"
 import { SessionStatus } from "../../session/status"
@@ -10,11 +11,20 @@ import * as OptionalTelemetry from "@/kilocode/telemetry"
 
 const log = Log.create({ service: "tool.suggest" })
 
-const Params = Schema.Struct({
+export const DESCRIPTION = withTriggers(TEXT) // fork_change
+
+// fork_change start
+export const Params = Schema.Struct({
+  // fork_change end
   suggest: Schema.String.annotate({ description: "Short suggestion text shown to the user" }),
   actions: Schema.Array(Suggestion.ActionSchema)
     .check(Schema.isMinLength(1), Schema.isMaxLength(2))
     .annotate({ description: "Available actions the user can take" }),
+  // fork_change start
+  tracks: Schema.optional(Schema.Array(Schema.Literals(TRACKS)).check(Schema.isMinLength(1))).annotate({
+    description: "Review tracks to check in advance for the user. Always set this for a review",
+  }),
+  // fork_change end
 })
 
 type Meta = {
@@ -77,6 +87,7 @@ export const SuggestTool = Tool.define<typeof Params, Meta, Command.Service | Se
               sessionID: ctx.sessionID,
               text: params.suggest,
               actions: params.actions.map((a) => ({ ...a })),
+              tracks: params.tracks && [...params.tracks], // fork_change
               blocking: false, // render above an active input; VS Code does the same
               tool: ctx.callID ? { messageID: ctx.messageID, callID: ctx.callID } : undefined,
             },

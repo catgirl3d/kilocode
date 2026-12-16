@@ -14,6 +14,14 @@ Guidelines:
 - Make each action prompt self-contained so it can be injected as a synthetic user message
 - If you need a real answer from the user, use the `question` tool instead
 
+Choosing the review tracks:
+- Always set `tracks` to the review tracks this work needs. The user sees every track as a checkbox with yours already checked, and can change them before the review starts
+- Do not repeat the tracks in the suggestion text or in the action prompt
+- You made the change, so choose from what it does, never from its size, using this table as guidance:
+
+$TRACKS
+- Business logic alone is usually enough for test-only or documentation changes
+
 When to suggest a review:
 - Suggest review after completed, non-trivial file-changing work when another independent pass could meaningfully catch issues
 - Do not withhold review solely because the work was reactive, fixed CI/lint failures, touched docs/config, or happened around commit/push work

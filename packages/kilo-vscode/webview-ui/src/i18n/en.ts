@@ -162,6 +162,14 @@ export const dict = {
     "Cleared {{parts}} tool calls across {{turns}} turns ({{tokens}} tokens).",
   "command.session.toolClear.success": "Cleared {{parts}} tool outputs across {{turns}} turns ({{tokens}} tokens).",
   // fork_change end
+  // fork_change start - review tracks on a review suggestion
+  "suggest.tracks": "Review tracks",
+  "suggest.track.logic": "Logic",
+  "suggest.track.cleanup": "Duplicates and dead code",
+  "suggest.track.performance": "Performance",
+  "suggest.track.security": "Security",
+  "suggest.track.deploy": "Deploy safety",
+  // fork_change end
   // fork_change start - undo compaction
   "compaction.divider.label": "Session compacted",
   "compaction.undo.label": "Undo compaction",

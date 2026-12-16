@@ -1,3 +1,5 @@
+import type { ReviewTrack } from "../../utils/suggest-tracks" // fork_change
+
 // Todo item. The backend sends no ID, so items are identified by their text.
 export interface TodoItem {
   content: string
@@ -53,6 +55,7 @@ export interface SuggestionRequest {
   sessionID: string
   text: string
   actions: SuggestionAction[]
+  tracks?: ReviewTrack[] // fork_change
   blocking?: boolean
   tool?: {
     messageID: string

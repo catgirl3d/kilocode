@@ -111,6 +111,13 @@ const reviewSuggestion: SuggestionRequest = {
   tool: { messageID: "asst-msg-002", callID: "call-suggest-001" },
 }
 
+const trackSuggestion: SuggestionRequest = {
+  ...reviewSuggestion,
+  id: "s-review-002",
+  text: "Review the settings form changes?",
+  tracks: ["business logic", "duplication and dead code"],
+}
+
 const policyMessage =
   "No endpoints found matching your data policy (Free model training). Configure: https://openrouter.ai/settings/privacy"
 
@@ -804,6 +811,17 @@ export const SuggestBarReview: Story = {
     <StoryProviders sessionID={SESSION_ID} suggestions={[reviewSuggestion]}>
       <div style={{ width: "100%" }}>
         <SuggestBar request={reviewSuggestion} />
+      </div>
+    </StoryProviders>
+  ),
+}
+
+export const SuggestBarReviewTracks: Story = {
+  name: "SuggestBar — review tracks",
+  render: () => (
+    <StoryProviders sessionID={SESSION_ID} suggestions={[trackSuggestion]}>
+      <div style={{ width: "100%" }}>
+        <SuggestBar request={trackSuggestion} />
       </div>
     </StoryProviders>
   ),
