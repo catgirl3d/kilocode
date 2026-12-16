@@ -8,6 +8,7 @@ const solid = require("babel-preset-solid")
 const ts = require("@babel/preset-typescript")
 const playwright = require("./script/playwright-runtime")
 const { spriteModule } = require("./script/svg-sprite") // fork_change
+const bundles = require("./script/webview-bundles") // fork_change
 
 const production = process.argv.includes("--production")
 const watch = process.argv.includes("--watch")
@@ -434,13 +435,11 @@ function getExtensionConfig() {
 function getWebviewsConfig() {
   return {
     entryPoints: {
-      "agent-manager": "webview-ui/agent-manager/index.tsx",
       marketplace: "webview-ui/marketplace/index.tsx",
       "diff-viewer": "webview-ui/diff-viewer/index.tsx",
       documents: "webview-ui/documents/index.tsx",
       "browser-tab": "webview-ui/browser-tab/index.tsx",
       "diff-virtual": "webview-ui/diff-virtual/index.tsx",
-      webview: "webview-ui/src/index.tsx",
     },
     outdir: "dist",
     bundle: true,
@@ -527,66 +526,25 @@ function wasm() {
 async function main() {
   notices()
   wasm()
-  // Chunk hashes change between builds. Do not package stale Settings chunks.
-  fs.rmSync(path.join(__dirname, "dist", "settings"), { recursive: true, force: true })
+  // fork_change start - clean generated chunk directories once at startup, not on watch rebuilds
+  const outdir = path.join(__dirname, "dist")
+  bundles.clean(outdir)
+  // fork_change end
   const extensionConfig = getExtensionConfig()
   const webviewsConfig = getWebviewsConfig()
-  const settingsConfig = {
-    ...webviewsConfig,
-    entryPoints: { settings: "webview-ui/settings/index.tsx" },
-    format: "esm",
-    splitting: true,
-    chunkNames: "settings/[name]-[hash]",
-    metafile: true,
-    plugins: [
-      ...webviewsConfig.plugins,
-      {
-        name: "settings-preload",
-        setup(build) {
-          build.onEnd((result) => {
-            if (result.errors.length || !result.metafile) return
-            const files = new Set(["dist/settings.js"])
-            for (const file of files) {
-              for (const item of result.metafile.outputs[file]?.imports ?? []) {
-                if (item.kind === "import-statement") files.add(item.path)
-              }
-            }
-            fs.writeFileSync(
-              path.join(__dirname, "dist", "settings-preload.json"),
-              JSON.stringify([...files].filter((file) => file !== "dist/settings.js").map((file) => file.slice(5))),
-            )
-          })
-        },
-      },
-    ],
-  }
+  const bundleConfigs = bundles.configs({ ...webviewsConfig, absWorkingDir: __dirname, outdir }) // fork_change
   const shikiWorkerConfig = getShikiWorkerConfig()
   const markdownShikiWorkerConfig = getMarkdownShikiWorkerConfig()
 
-  if (watch) {
-    const [extensionCtx, webviewsCtx, settingsCtx, shikiWorkerCtx, markdownShikiWorkerCtx] = await Promise.all([
-      esbuild.context(extensionConfig),
-      esbuild.context(webviewsConfig),
-      esbuild.context(settingsConfig),
-      esbuild.context(shikiWorkerConfig),
-      esbuild.context(markdownShikiWorkerConfig),
-    ])
+  const configs = [extensionConfig, webviewsConfig, ...bundleConfigs, shikiWorkerConfig, markdownShikiWorkerConfig] // fork_change
 
-    await Promise.all([
-      extensionCtx.watch(),
-      webviewsCtx.watch(),
-      settingsCtx.watch(),
-      shikiWorkerCtx.watch(),
-      markdownShikiWorkerCtx.watch(),
-    ])
+  if (watch) {
+    // fork_change start - watch all configs, including the three module bundles
+    const contexts = await Promise.all(configs.map((config) => esbuild.context(config)))
+    await Promise.all(contexts.map((context) => context.watch()))
+    // fork_change end
   } else {
-    await Promise.all([
-      esbuild.build(extensionConfig),
-      esbuild.build(webviewsConfig),
-      esbuild.build(settingsConfig),
-      esbuild.build(shikiWorkerConfig),
-      esbuild.build(markdownShikiWorkerConfig),
-    ])
+    await Promise.all(configs.map((config) => esbuild.build(config))) // fork_change
   }
 }
 

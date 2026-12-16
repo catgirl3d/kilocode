@@ -20,7 +20,7 @@ import { PLATFORM, SNAPSHOT_INITIALIZATION } from "./constants"
 import { keybindings, watchKeybindings } from "../kilo-provider/shortcut-context"
 import { buildChatSettingsMessage } from "../kilo-provider/chat-settings"
 import { DiffVirtualProvider } from "../DiffVirtualProvider"
-import { buildWebviewHtml } from "../utils"
+import { buildWebviewHtml, webviewPreloads } from "../utils" // fork_change
 import { openFileInEditor, getWorkspaceRoot } from "../review-utils"
 import { isWebLink } from "../browser-links"
 import { TelemetryProxy } from "../services/telemetry"
@@ -132,6 +132,10 @@ export class VscodeHost implements Host {
       introDismissed: this.context.globalState.get<boolean>(INTRO_KEY) === true,
       splashFolded: this.context.globalState.get<boolean>(SPLASH_KEY),
       frameSrc: ["localhost", "127.0.0.1"].map((host) => `http://${host}:*`).join(" "),
+      // fork_change start
+      module: true,
+      preloads: webviewPreloads(panel.webview, this.extensionUri, "agent-manager"),
+      // fork_change end
     })
 
     const provider = new KiloProvider(this.extensionUri, this.connectionService, this.context, {

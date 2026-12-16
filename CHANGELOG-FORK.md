@@ -4,6 +4,7 @@
 
 ### Features & Improvements
 
+- Open the VS Code chat sidebar, chat tabs, and Agent Manager faster.
 - Show the review tracks as checkboxes on the review suggestion card in VS Code. The agent checks the tracks its change needs, you can change them, and one click starts exactly those tracks without the extra question. The terminal shows the agent's choice as text. A manual `/review` still asks which tracks to run.
 - Let the agent choose `/review` tracks by what the diff changes instead of its size: security and deploy safety start only when the agent can name the change that calls for them, so ordinary frontend work gets neither, and guidance such as `/review skip security` is followed. Small diffs now also go to a separate sub-agent, so the agent that wrote the code does not review itself. Before starting review sub-agents it shows the chosen tracks and lets you start, skip one, or type another set; duplication and dead code share one sub-agent; `deep` still runs all six tracks, and `quick` still starts none. The review summary names the tracks that ran (#28).
 - Collapse user messages longer than ten lines in the VS Code chat transcript to eight lines with a fade, and expand or collapse them with an arrow on the bubble edge.
