@@ -591,6 +591,7 @@ export type WebviewMessage =
         sessionID: string
         text: string
         actions: unknown[]
+        tracks?: unknown[] // fork_change
         blocking?: boolean
         tool?: unknown
       }
@@ -771,6 +772,7 @@ export function mapSSEEventToWebviewMessage(event: StreamEvent, sessionID: strin
           sessionID: event.properties.sessionID,
           text: event.properties.text,
           actions: event.properties.actions,
+          tracks: event.properties.tracks, // fork_change
           blocking: event.properties.blocking,
           tool: event.properties.tool,
         },

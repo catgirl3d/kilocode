@@ -11171,6 +11171,7 @@ export class Suggestion extends HeyApiClient {
       directory?: string
       workspace?: string
       index: number
+      tracks?: Array<"business logic" | "duplication and dead code" | "performance" | "security" | "deploy safety">
     },
     options?: Options<never, ThrowOnError>,
   ) {
@@ -11183,6 +11184,7 @@ export class Suggestion extends HeyApiClient {
             { in: "query", key: "directory" },
             { in: "query", key: "workspace" },
             { in: "body", key: "index" },
+            { in: "body", key: "tracks" },
           ],
         },
       ],
