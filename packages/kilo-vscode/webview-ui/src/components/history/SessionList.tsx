@@ -39,8 +39,9 @@ import { formatRelativeDate } from "../../utils/date"
 import { DATE_GROUP_KEYS, dateGroupKey } from "../../utils/date" // fork_change
 import type { SessionInfo } from "../../types/messages"
 import { SessionRenameEditor } from "../shared/SessionRenameEditor"
-import { SessionTags, useSessionTagsDialog } from "../shared/SessionTags" // fork_change
+import { SessionTags, focusRow, useSessionTagsDialog } from "../shared/SessionTags" // fork_change
 import { SessionColorStripe } from "../shared/SessionColorStripe" // fork_change
+import { createOnScreen } from "./on-screen" // fork_change
 
 interface SessionListProps {
   onSelectSession: (id: string) => void
@@ -83,6 +84,10 @@ const SessionList: Component<SessionListProps> = (props) => {
   const [notice, setNotice] = createSignal("")
   // fork_change start - selected history tag filters
   const [chosenTags, setChosenTags] = createSignal<Set<string>>(new Set())
+  // fork_change end
+  // fork_change start - rows mount their action buttons once they are on screen, so a long list opens fast
+  const onScreen = createOnScreen()
+  const seen = new Set<string>()
   // fork_change end
   let seq = 0
 
@@ -327,18 +332,26 @@ const SessionList: Component<SessionListProps> = (props) => {
         </Dialog>
       ),
       () => {
-        queueMicrotask(() => {
-          if (restore?.isConnected) restore.focus()
-        })
+        queueMicrotask(() => focusRow(s.id, restore)) // fork_change
       },
     )
   }
 
   function wrapItem(item: SessionInfo, node: JSX.Element): JSX.Element {
-    let trigger: HTMLButtonElement | undefined // fork_change
+    // fork_change start - a row that a refresh rebuilds keeps its buttons
+    let trigger: HTMLButtonElement | undefined
+    const [shown, setShown] = createSignal(seen.has(item.id))
+    const watch = (el: Element) => {
+      if (shown()) return
+      onScreen(el, () => {
+        seen.add(item.id)
+        setShown(true)
+      })
+    }
+    // fork_change end
     return (
       <ContextMenu>
-        <ContextMenu.Trigger as="div" class="session-row">
+        <ContextMenu.Trigger as="div" class="session-row" ref={watch} /* fork_change */>
           <Show
             when={renamingId() === item.id}
             fallback={
@@ -354,68 +367,72 @@ const SessionList: Component<SessionListProps> = (props) => {
                 </Show>
                 {/* fork_change end */}
                 {/* fork_change start - overlay the hover actions instead of reserving row space */}
-                <div data-slot="session-row-actions">
-                  <IconButton
-                    data-slot="session-row-action"
-                    icon="edit"
-                    size="small"
-                    variant="ghost"
-                    aria-label={label(language.t("common.rename"), item)}
-                    onClick={() => startRename(item)}
-                  />
-                  {/* keep the tag action outside the List button */}
-                  <IconButton
-                    ref={(el) => {
-                      trigger = el
-                    }}
-                    data-slot="session-row-action"
-                    class="session-tags-button"
-                    icon="bullet-list"
-                    size="small"
-                    variant="ghost"
-                    disabled={!tags.ready()}
-                    aria-label={label(language.t("session.tags.manage"), item)}
-                    title={language.t("session.tags.manage")}
-                    onClick={(event) => openTags(item.id, event.currentTarget)}
-                  />
-                  {/* toggle local session favorites from history rows */}
-                  <IconButton
-                    data-slot="session-row-action"
-                    class="session-favorite-button"
-                    icon={favorites.isFavorite(item.id) ? "star-filled" : "star"}
-                    size="small"
-                    variant="ghost"
-                    disabled={!favorites.ready() || pending().has(item.id)}
-                    aria-pressed={favorites.isFavorite(item.id)}
-                    aria-label={label(
-                      language.t(favorites.isFavorite(item.id) ? "session.favorites.remove" : "session.favorites.add"),
-                      item,
-                    )}
-                    title={language.t(
-                      favorites.isFavorite(item.id) ? "session.favorites.remove" : "session.favorites.add",
-                    )}
-                    onClick={() => toggleFavorite(item)}
-                  />
-                  <IconButton
-                    data-slot="session-row-action"
-                    class="session-select-button"
-                    icon="checklist"
-                    size="small"
-                    variant="ghost"
-                    aria-label={label(language.t("session.select.enter"), item)}
-                    title={language.t("session.select.enter")}
-                    onClick={() => startSelect(item.id)}
-                  />
-                  <IconButton
-                    data-slot="session-row-action"
-                    icon="trash"
-                    size="small"
-                    variant="ghost"
-                    aria-label={label(language.t("session.delete.title"), item)}
-                    onClick={(event) => confirmDelete(item, event.currentTarget)}
-                  />
-                  <Show when={props.rowActions}>{props.rowActions?.(item)}</Show>
-                </div>
+                <Show when={shown()}>
+                  <div data-slot="session-row-actions">
+                    <IconButton
+                      data-slot="session-row-action"
+                      icon="edit"
+                      size="small"
+                      variant="ghost"
+                      aria-label={label(language.t("common.rename"), item)}
+                      onClick={() => startRename(item)}
+                    />
+                    {/* keep the tag action outside the List button */}
+                    <IconButton
+                      ref={(el) => {
+                        trigger = el
+                      }}
+                      data-slot="session-row-action"
+                      class="session-tags-button"
+                      icon="bullet-list"
+                      size="small"
+                      variant="ghost"
+                      disabled={!tags.ready()}
+                      aria-label={label(language.t("session.tags.manage"), item)}
+                      title={language.t("session.tags.manage")}
+                      onClick={(event) => openTags(item.id, event.currentTarget)}
+                    />
+                    {/* toggle local session favorites from history rows */}
+                    <IconButton
+                      data-slot="session-row-action"
+                      class="session-favorite-button"
+                      icon={favorites.isFavorite(item.id) ? "star-filled" : "star"}
+                      size="small"
+                      variant="ghost"
+                      disabled={!favorites.ready() || pending().has(item.id)}
+                      aria-pressed={favorites.isFavorite(item.id)}
+                      aria-label={label(
+                        language.t(
+                          favorites.isFavorite(item.id) ? "session.favorites.remove" : "session.favorites.add",
+                        ),
+                        item,
+                      )}
+                      title={language.t(
+                        favorites.isFavorite(item.id) ? "session.favorites.remove" : "session.favorites.add",
+                      )}
+                      onClick={() => toggleFavorite(item)}
+                    />
+                    <IconButton
+                      data-slot="session-row-action"
+                      class="session-select-button"
+                      icon="checklist"
+                      size="small"
+                      variant="ghost"
+                      aria-label={label(language.t("session.select.enter"), item)}
+                      title={language.t("session.select.enter")}
+                      onClick={() => startSelect(item.id)}
+                    />
+                    <IconButton
+                      data-slot="session-row-action"
+                      icon="trash"
+                      size="small"
+                      variant="ghost"
+                      aria-label={label(language.t("session.delete.title"), item)}
+                      onClick={(event) => confirmDelete(item, event.currentTarget)}
+                    />
+                    <Show when={props.rowActions}>{props.rowActions?.(item)}</Show>
+                  </div>
+                </Show>
                 {/* fork_change end */}
               </>
             }
