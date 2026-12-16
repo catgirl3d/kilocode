@@ -127,10 +127,11 @@ Extension (Node.js)                          CLI Backend (child process)
 
 ### Builds
 
-Two separate esbuild builds in [`esbuild.js`](esbuild.js):
+[`esbuild.js`](esbuild.js) builds the extension and webviews separately:
 
 - **Extension** (Node/CJS): `src/extension.ts` → `dist/extension.js`
-- **Webview** (browser/IIFE): `webview-ui/src/index.tsx` → `dist/webview.js` AND `webview-ui/agent-manager/index.tsx` → `dist/agent-manager.js`
+- **Chat, Agent Manager, and Settings** (browser/ESM): [`script/webview-bundles.js`](script/webview-bundles.js) builds `webview`, `agent-manager`, and `settings` independently. Each `dist/<name>.js` imports chunks from `dist/<name>/`. The host preloads only the static imports listed in `dist/<name>-preload.json`.
+- **Other webviews** (browser/IIFE): `getWebviewsConfig()` in `esbuild.js`.
 
 ### Non-Obvious Details
 
