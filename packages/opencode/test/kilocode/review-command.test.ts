@@ -1,9 +1,10 @@
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { describe, expect, test } from "bun:test"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Command } from "../../src/command"
 import { parseReviewCommand, reviewCommand } from "../../src/kilocode/review/command"
+import { Parameters } from "../../src/tool/question"
 import { provideTmpdirInstance } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 
@@ -197,18 +198,95 @@ describe("review command", () => {
     expect(text).not.toContain("noticeably larger than comparable ones")
   })
 
-  test("applies adaptive parallel review tracks", () => {
+  test("chooses tracks by what the diff changes, not by its size", () => {
     const text = cmd.template as string
-    expect(text).toContain("Quick mode (`quick`, `--quick`, `-q`, or `--effort 1-3`)")
+    expect(text).toContain("Choose tracks by what the diff changes, never by its size")
+    const rows = Object.fromEntries(
+      [
+        ...text.matchAll(
+          /^ *\| (business logic|duplication and dead code|performance|security|deploy safety) \| (.+) \|$/gm,
+        ),
+      ].map((match) => [match[1], match[2]]),
+    )
+    expect(Object.keys(rows)).toHaveLength(5)
+    expect(rows["business logic"]).toContain("almost every code change")
+    expect(rows["duplication and dead code"]).toContain("adds, moves, replaces, or removes a non-trivial amount")
+    expect(rows.security).toContain("handles or renders untrusted input")
+    expect(rows.security).toContain("personal data or secrets into logs")
+    expect(rows.security).toContain("downloads or runs external code")
+    expect(rows["deploy safety"]).toContain("CI, build, or release configuration")
+    expect(rows["deploy safety"]).toContain("older versions still read")
+    expect(rows["deploy safety"]).toContain("automatically deletes or rewrites user data stored outside the browser")
+    expect(text).toContain("If no track clearly applies, use business logic alone")
+    expect(text).not.toContain("additive-only")
+    expect(text).toContain("The Required Workflow (step 4) determines which tracks are active")
+    expect(text).not.toContain("Always include security")
+    expect(text).not.toContain("spawn all six")
+    expect(text).not.toContain("based on diff size")
+  })
+
+  test("keeps security and deploy safety off ordinary frontend changes", () => {
+    const text = cmd.template as string
+    expect(text).toContain("Choose security or deploy safety only when you can name the exact change that calls for it")
+    expect(text).toMatch(/Ordinary frontend work, [^\n]+ state kept in the browser, calls for neither/)
+    expect(text).toContain("When you chose security or deploy safety, name the change that calls for it")
+  })
+
+  test("gives diffs of every size to independent sub-agents", () => {
+    const text = cmd.template as string
+    expect(text).toContain("always review with sub-agents, even when the diff is small")
+    expect(text).toContain("Size only decides how many sub-agents review the chosen tracks")
+    expect(text).toContain("(< 100 changed lines AND ≤ 3 files): spawn one sub-agent for all the chosen tracks.")
+    expect(text).toContain(
+      "(everything else): spawn one sub-agent per chosen track, but let one sub-agent cover both duplication and dead code.",
+    )
+    expect(text).toContain("but not your own opinion of the code")
+    expect(text).toContain("If the Task tool is not available, review the chosen tracks yourself")
     expect(text).toContain("spawn the appropriate sub-agents in parallel")
-    expect(text).toContain("do NOT spawn sub-agents")
-    expect(text).toContain("spawn a single security sub-agent")
-    expect(text).toContain("spawn 3-4 sub-agents")
-    expect(text).toContain("spawn all six sub-agents")
-    expect(text).toContain("security")
-    expect(text).toContain("performance")
-    expect(text).toContain("business logic")
     expect(text).toContain("NO_FINDINGS")
+    expect(text).not.toContain("Review the chosen tracks yourself in the main agent")
+  })
+
+  test("keeps quick mode single-pass and deep mode on all six tracks", () => {
+    const text = cmd.template as string
+    expect(text).toContain("Quick mode (`quick`, `--quick`, `-q`, or `--effort 1-3`)**: do NOT spawn sub-agents")
+    expect(text).toMatch(/\*\*Deep mode [^\n]+ across all six tracks [^\n]+ regardless of diff size/)
+  })
+
+  test("lets user guidance pick tracks without loosening the other review constraints", () => {
+    const text = cmd.template as string
+    const rule = text.split("\n").find((line) => line.startsWith("If user-provided instructions exist"))
+    expect(rule).toContain("may refine review focus and add or drop permitted tracks")
+    expect(rule).toContain("MUST NOT override the diff scope, the list of permitted tracks, final filtering")
+    expect(rule).toContain("review-phase no-edit rule")
+    expect(text).toContain("`skip security`")
+  })
+
+  test("confirms the chosen tracks before spawning sub-agents", () => {
+    const text = cmd.template as string
+    const confirm = text.indexOf("**Confirm the tracks before spawning any sub-agent.**")
+    expect(confirm).toBeGreaterThan(text.indexOf("Choose tracks by what the diff changes"))
+    expect(confirm).toBeLessThan(text.indexOf("5. Each sub-agent is research only"))
+    expect(text).toContain("If the question tool is not available, start the chosen tracks without asking")
+    expect(text).toContain("If the user dismisses the question, do not spawn sub-agents")
+    expect(text).toContain("Apart from the track question in step 4, do NOT use the question tool until")
+  })
+
+  test("shows question examples that the question tool accepts", () => {
+    const text = cmd.template as string
+    const examples = [...text.matchAll(/^( *)\{\n[^]*?\n\1\}$/gm)].map((match) => JSON.parse(match[0]))
+    expect(examples).toHaveLength(2)
+    const decode = Schema.decodeUnknownSync(Parameters)
+    const [tracks, fixes] = examples.map((example) => decode(example).questions)
+    expect(tracks[0].header).toBe("Review tracks")
+    expect(tracks[0].options.every((option) => option.mode === undefined)).toBe(true)
+    expect(fixes[0].options.every((option) => option.mode === "code")).toBe(true)
+  })
+
+  test("names the reviewed tracks in the summary", () => {
+    const text = cmd.template as string
+    const summary = text.slice(text.indexOf("output the matching header followed by this exact structure"))
+    expect(summary).toContain("End with one line naming the reviewed tracks")
   })
 
   it.live("resolves the review command", () =>
