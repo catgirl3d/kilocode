@@ -259,6 +259,7 @@ export type SuggestionRequest = {
      */
     prompt: string
   }>
+  tracks?: Array<"business logic" | "duplication and dead code" | "performance" | "security" | "deploy safety">
   blocking?: boolean
   tool?: {
     messageID: string
@@ -20066,6 +20067,7 @@ export type SuggestionAcceptData = {
      * Zero-based action index to accept
      */
     index: number
+    tracks?: Array<"business logic" | "duplication and dead code" | "performance" | "security" | "deploy safety">
   }
   path: {
     requestID: string

@@ -10,6 +10,7 @@ import { Schema } from "effect"
 import { KiloSessionPromptQueue } from "../session/prompt-queue"
 import { Instance } from "../instance"
 import { parseReviewCommand } from "../review/command"
+import { TRACKS, narrow, type Track } from "../review/tracks" // fork_change
 
 export namespace Suggestion {
   const log = Log.create({ service: "suggestion" })
@@ -43,6 +44,9 @@ export namespace Suggestion {
     .object({
       text: z.string().describe("Suggestion text shown to the user"),
       actions: z.array(Action).min(1).max(2).describe("Available actions the user can take"),
+      // fork_change start
+      tracks: z.array(z.enum(TRACKS)).min(1).optional().describe("Review tracks to check in advance for the user"),
+      // fork_change end
     })
     .meta({
       ref: "SuggestionInfo",
@@ -55,6 +59,9 @@ export namespace Suggestion {
       sessionID: SessionIDZod,
       text: z.string().describe("Suggestion text shown to the user"),
       actions: z.array(Action).min(1).max(2).describe("Available actions the user can take"),
+      // fork_change start
+      tracks: z.array(z.enum(TRACKS)).min(1).optional().describe("Review tracks to check in advance for the user"),
+      // fork_change end
       blocking: z
         .boolean()
         .optional()
@@ -78,6 +85,7 @@ export namespace Suggestion {
     sessionID: SessionID,
     text: Schema.String,
     actions: Schema.Array(ActionSchema).check(Schema.isMinLength(1), Schema.isMaxLength(2)),
+    tracks: Schema.optional(Schema.Array(Schema.Literals(TRACKS)).check(Schema.isMinLength(1))), // fork_change
     blocking: Schema.optional(Schema.Boolean),
     tool: Schema.optional(
       Schema.Struct({
@@ -128,6 +136,7 @@ export namespace Suggestion {
       sessionID: string
       text: string
       actions: Action[]
+      tracks?: Track[] // fork_change
       blocking?: boolean
       tool?: { messageID: string; callID: string }
     },
@@ -158,6 +167,7 @@ export namespace Suggestion {
         sessionID: SessionID.make(input.sessionID),
         text: input.text,
         actions: input.actions,
+        tracks: input.tracks, // fork_change
         blocking: input.blocking,
         tool: input.tool,
       }
@@ -186,7 +196,13 @@ export namespace Suggestion {
     })
   }
 
-  export async function accept(input: { requestID: string; index: number }): Promise<boolean> {
+  // fork_change start
+  export async function accept(input: {
+    requestID: string
+    index: number
+    tracks?: readonly Track[]
+  }): Promise<boolean> {
+    // fork_change end
     const s = { pending }
     const existing = s.pending[input.requestID]
     if (!existing) {
@@ -194,7 +210,12 @@ export namespace Suggestion {
       return false
     }
 
-    const action = existing.info.actions[input.index]
+    // fork_change start
+    const base = existing.info.actions[input.index]
+    const tracks = input.tracks ?? existing.info.tracks
+    const action =
+      base && tracks && parseReviewCommand(base.prompt) ? { ...base, prompt: narrow(base.prompt, tracks) } : base
+    // fork_change end
     if (!action) {
       log.warn("accept for invalid action index", { requestID: input.requestID, index: input.index })
       delete s.pending[input.requestID]

@@ -188,15 +188,7 @@ Rules for the dead code track (apply only when this track is active):
 
    **Choose tracks by what the diff changes, never by its size.** Use your own judgment; this table is guidance, not a keyword match:
 
-   | Track | Choose it when the diff |
-   |---|---|
-   | business logic | changes what the code does, or moves or rewrites code that must keep behaving the same; this fits almost every code change |
-   | duplication and dead code | adds, moves, replaces, or removes a non-trivial amount of production code; choose these two together |
-   | performance | changes code that runs on every frame, keystroke, scroll, list item, or request, changes a query, or adds a queue, cache, or transfer without a limit |
-   | security | touches authentication, access control, or secrets, handles or renders untrusted input, puts personal data or secrets into logs, URLs, or responses, opens an endpoint or IPC channel, or downloads or runs external code |
-   | deploy safety | touches migrations, backfills, or historical data, changes server, CI, build, or release configuration, changes a data or API format that older versions still read, or automatically deletes or rewrites user data stored outside the browser |
-
-   - Choose security or deploy safety only when you can name the exact change that calls for it. Ordinary frontend work, such as layout, styles, texts, forms, or state kept in the browser, calls for neither.
+   $TRACKS
    - If no track clearly applies, use business logic alone. It is usually enough for test-only or documentation changes too.
    - In every mode, follow user guidance that adds or drops tracks, such as `skip security` or `only duplication`.
 
