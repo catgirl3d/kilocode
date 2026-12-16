@@ -9,6 +9,7 @@ import type { KiloClient, SuggestionRequest } from "@kilocode/sdk/v2/client"
 import { recoveryDirs } from "./permission-handler"
 
 export type RecoverableSuggestion = SuggestionRequest
+type Tracks = SuggestionRequest["tracks"] // fork_change
 
 export interface SuggestionContext {
   readonly client: KiloClient | null
@@ -33,11 +34,11 @@ export function recoverableSuggestions(items: RecoverableSuggestion[], tracked: 
  */
 export async function routeSuggestionWebviewMessage(
   ctx: SuggestionContext,
-  message: { type: string; requestID?: string; sessionID?: string; index?: number },
+  message: { type: string; requestID?: string; sessionID?: string; index?: number; tracks?: Tracks }, // fork_change
 ): Promise<void> {
   switch (message.type) {
     case "suggestionAccept":
-      await handleSuggestionAccept(ctx, message.requestID!, message.index!, message.sessionID)
+      await handleSuggestionAccept(ctx, message.requestID!, message.index!, message.sessionID, message.tracks) // fork_change
       break
     case "suggestionDismiss":
       await handleSuggestionDismiss(ctx, message.requestID!, message.sessionID)
@@ -52,6 +53,7 @@ export async function handleSuggestionAccept(
   requestID: string,
   index: number,
   sessionID?: string,
+  tracks?: Tracks, // fork_change
 ): Promise<void> {
   if (!ctx.client) {
     ctx.postMessage({ type: "suggestionError", requestID })
@@ -60,7 +62,7 @@ export async function handleSuggestionAccept(
 
   try {
     await ctx.client.suggestion.accept(
-      { requestID, index, directory: ctx.getWorkspaceDirectory(sessionID ?? ctx.currentSessionId) },
+      { requestID, index, tracks, directory: ctx.getWorkspaceDirectory(sessionID ?? ctx.currentSessionId) }, // fork_change
       { throwOnError: true },
     )
   } catch (error) {
