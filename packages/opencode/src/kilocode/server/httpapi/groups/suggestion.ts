@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
 import { Suggestion } from "@/kilocode/suggestion"
+import { TRACKS } from "@/kilocode/review/tracks" // fork_change
 import { Authorization } from "@/server/routes/instance/httpapi/middleware/authorization"
 import { InstanceContextMiddleware } from "@/server/routes/instance/httpapi/middleware/instance-context"
 import {
@@ -17,6 +18,11 @@ export const SuggestionAcceptPayload = Schema.Struct({
   index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
     description: "Zero-based action index to accept",
   }),
+  // fork_change start
+  tracks: Schema.optional(Schema.Array(Schema.Literals(TRACKS)).check(Schema.isMinLength(1))).annotate({
+    description: "Review tracks the user left checked. Defaults to the tracks the suggestion came with",
+  }),
+  // fork_change end
 })
 
 export const SuggestionPaths = {
