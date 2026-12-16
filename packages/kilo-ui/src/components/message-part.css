@@ -132,6 +132,11 @@
     align-items: center;
     gap: 8px;
     color: var(--text-weak);
+    /* fork_change start - a sub-agent can list hundreds of calls in a 200px box: skip the rows
+       outside it. The reserved height must match the row (icon or text line), or the box jumps. */
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto max(16px, calc(var(--font-size-small) * 1.5));
+    /* fork_change end */
 
     [data-slot="icon-svg"] {
       flex-shrink: 0;
