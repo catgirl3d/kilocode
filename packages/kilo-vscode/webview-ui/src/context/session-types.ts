@@ -32,6 +32,7 @@ import type { DeferredSend, DeferredSendInput } from "./session-deferred" // for
 import type { ReasoningState } from "./session-reasoning" // fork_change
 import type { ToolState } from "./session-tools" // fork_change
 import type { createSessionBtw } from "./session-btw" // fork_change
+import type { ReviewTrack } from "../utils/suggest-tracks" // fork_change
 
 export interface SessionContextValue {
   // Current session
@@ -266,7 +267,7 @@ export interface SessionContextValue {
   replyToQuestion: (requestID: string, answers: string[][]) => boolean
   rejectQuestion: (requestID: string) => boolean
   closeQuestion: (requestID: string) => void
-  acceptSuggestion: (requestID: string, index: number) => void
+  acceptSuggestion: (requestID: string, index: number, tracks?: ReviewTrack[]) => void // fork_change
   dismissSuggestion: (requestID: string) => void
   createSession: () => void
   clearCurrentSession: () => void

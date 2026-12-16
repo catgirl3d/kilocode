@@ -2699,12 +2699,14 @@ export const SessionProvider: ParentComponent = (props) => {
   }
 
   // Same rule as the replies above: look the record up, and use only its session.
-  function acceptSuggestion(requestID: string, index: number) {
+  // fork_change start
+  function acceptSuggestion(requestID: string, index: number, tracks?: SuggestionRequest["tracks"]) {
+    // fork_change end
     clearSuggestionError(requestID)
     const suggestion = suggestions().find((s) => s.id === requestID)
     if (!suggestion) return
     setRespondingSuggestions((prev) => new Set(prev).add(requestID))
-    vscode.postMessage({ type: "suggestionAccept", requestID, sessionID: suggestion.sessionID, index })
+    vscode.postMessage({ type: "suggestionAccept", requestID, sessionID: suggestion.sessionID, index, tracks }) // fork_change
   }
 
   function dismissSuggestion(requestID: string) {
