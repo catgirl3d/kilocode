@@ -9,6 +9,7 @@ import type {
   WebviewMessage,
 } from "../../webview-ui/src/types/messages"
 import { post } from "../../webview-ui/src/utils/webview-message"
+import { idle, OnScreenObserver } from "./on-screen"
 
 const window = new Window({ url: "http://localhost" })
 window.document.write("<!doctype html><html><head></head><body></body></html>")
@@ -83,7 +84,8 @@ Object.assign(globalThis, {
   HTMLTextAreaElement: window.HTMLTextAreaElement,
   SVGElement: window.SVGElement,
   MutationObserver: window.MutationObserver,
-  IntersectionObserver: window.IntersectionObserver,
+  IntersectionObserver: OnScreenObserver,
+  ...idle,
   ResizeObserver: window.ResizeObserver,
   CustomEvent: window.CustomEvent,
   customElements: window.customElements,
@@ -373,6 +375,8 @@ assert.equal(tags.ready(), true, "the provider catches a snapshot delivered sync
 assert.deepEqual(tags.state(), empty, "a loaded empty catalog differs from an unloaded catalog")
 assert(favorites, "the real favorites provider is available to its consumers")
 assert.equal(favoriteRequests, 1, "the real favorites provider requests one host snapshot")
+await settle()
+// the row buttons mount after the observer report and an idle callback
 await settle()
 assert.equal(favoriteButton("ses-home").disabled, true, "the favorite action stays disabled until its snapshot arrives")
 favoriteResponse?.()
@@ -1622,7 +1626,8 @@ const pinnedState: SessionTagsState = {
 }
 response(pinnedState)
 await settle()
-manage("ses-tagged").click()
+const opener = manage("ses-tagged")
+opener.click()
 await settle()
 const pinnedEditor = dialog()
 const pinnedNames = () =>
@@ -1661,6 +1666,16 @@ pinnedSearch.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "
 pinnedSearch.dispatchEvent(new Event("change", { bubbles: true }))
 await settle()
 assert.deepEqual(pinnedNames(), ["Beta", "Delta", "Alpha"], "search results keep the initially assigned tags first")
+
+// the tag changes rebuilt the row, so closing the editor returns focus to the row instead of the replaced button
+assert.equal(opener.isConnected, false, "premise: the tag changes replace the button that opened the editor")
+const close = [...pinnedEditor.querySelectorAll<HTMLButtonElement>("button")].find(
+  (button) => button.textContent?.trim() === "Close",
+)
+assert(close, "the tag editor exposes its close button")
+close.click()
+await settle()
+assert.equal(document.activeElement, item("ses-tagged"), "closing the tag editor returns focus to the refreshed row")
 
 assert.equal(
   item("ses-plain")?.querySelector('[data-slot="list-item-title"]')?.textContent,
