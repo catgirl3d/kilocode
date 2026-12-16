@@ -5,6 +5,7 @@ import type { PermissionFileDiff } from "./permissions"
 import type { ModelSelection, ProviderConfig } from "./providers"
 import type { Config } from "./config"
 import type { ModelAllocation, ReviewCommentEntry, TerminalDestination, TerminalPlacement } from "./agent-manager"
+import type { ReviewTrack } from "../../utils/suggest-tracks" // fork_change
 import type { PRReviewCommentData, ReviewMessageData } from "../../../../src/shared/review-comments"
 import type { BrowserFeedbackData, BrowserReference } from "../../../../src/shared/browser-feedback"
 import type { BrowserInteraction, BrowserViewport, BrowserViewIdentity } from "../../../../src/shared/browser-stream"
@@ -568,6 +569,7 @@ export interface SuggestionAcceptRequest {
   requestID: string
   sessionID: string
   index: number
+  tracks?: ReviewTrack[] // fork_change
 }
 
 export interface SuggestionDismissRequest {

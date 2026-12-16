@@ -8,6 +8,8 @@ import { Tool } from "../../../src/tool/tool"
 import { Truncate } from "../../../src/tool/truncate"
 import { Agent } from "../../../src/agent/agent"
 import { SessionStatus } from "../../../src/session/status"
+import { reviewCommand } from "../../../src/kilocode/review/command"
+import { provideTestInstance, tmpdir } from "../../fixture/fixture"
 import { testEffect } from "../../lib/effect"
 
 const cmds: Record<string, Command.Info> = {}
@@ -32,7 +34,9 @@ const status = Layer.succeed(
     set: (sessionID, value) => Effect.sync(() => statuses.push([sessionID, value])),
   }),
 )
-const it = testEffect(Layer.mergeAll(AppNodeBuilder.build(Truncate.node), AppNodeBuilder.build(Agent.node), command, status))
+const it = testEffect(
+  Layer.mergeAll(AppNodeBuilder.build(Truncate.node), AppNodeBuilder.build(Agent.node), command, status),
+)
 
 const init = Effect.fn("SuggestToolTest.init")(function* () {
   const info = yield* SuggestTool
@@ -285,6 +289,40 @@ describe("tool.suggest", () => {
       )
 
       expect(statuses.map(([, value]) => value.type)).toEqual(["idle", "busy"])
+    }),
+  )
+
+  it.live("starts the review with the tracks the user left checked", () =>
+    Effect.gen(function* () {
+      const tool = yield* init()
+      show.mockRestore()
+      cmds["review"] = reviewCommand()
+
+      const result = yield* Effect.promise(async () => {
+        await using tmp = await tmpdir({ git: true })
+        return await provideTestInstance({
+          directory: tmp.path,
+          fn: async () => {
+            const pending = Effect.runPromise(
+              tool.execute(
+                {
+                  suggest: "Review the changes?",
+                  actions: [{ label: "Start review", prompt: "/review uncommitted" }],
+                  tracks: ["business logic", "security"],
+                },
+                ctx as any,
+              ),
+            )
+            while (!(await Suggestion.list()).length) await Bun.sleep(1)
+            const item = (await Suggestion.list()).at(0)!
+            expect(item.tracks).toEqual(["business logic", "security"])
+            await Suggestion.accept({ requestID: item.id, index: 0, tracks: ["business logic"] })
+            return await pending
+          },
+        })
+      })
+
+      expect(result.output).toContain("## User Input\n\nuncommitted only business logic\n")
     }),
   )
 
