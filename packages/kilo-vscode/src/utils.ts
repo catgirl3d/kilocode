@@ -1,4 +1,6 @@
 import * as crypto from "crypto"
+import { readFileSync } from "node:fs" // fork_change
+import * as path from "node:path" // fork_change
 import * as vscode from "vscode"
 import { buildCspString } from "./webview-html-utils"
 
@@ -17,6 +19,39 @@ export function getWebviewFontSize(): number {
   const raw = vscode.workspace.getConfiguration("kilo-code.new").get<number>("fontSize", 13)
   return clamp(raw)
 }
+
+// fork_change start
+const PRELOAD_SEGMENT = /^[A-Za-z0-9._-]+$/
+
+function validPreload(entry: string, value: unknown): value is string {
+  if (typeof value !== "string" || !value.startsWith(`${entry}/`) || !value.endsWith(".js")) return false
+  return value.split("/").every((part) => part !== "." && part !== ".." && PRELOAD_SEGMENT.test(part))
+}
+
+function readPreloads(extensionUri: vscode.Uri, entry: string): string[] {
+  const file = path.join(extensionUri.fsPath, "dist", `${entry}-preload.json`)
+  try {
+    const value: unknown = JSON.parse(readFileSync(file, "utf8"))
+    if (!Array.isArray(value) || !value.every((item) => validPreload(entry, item))) return []
+    return [...new Set(value)]
+  } catch (err) {
+    const missing = typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT"
+    if (!missing)
+      console.warn("[Kilo New] Ignoring webview preload manifest:", file, err instanceof Error ? err.message : err)
+    return []
+  }
+}
+
+export function webviewPreloads(
+  webview: vscode.Webview,
+  extensionUri: vscode.Uri,
+  entry: "webview" | "agent-manager" | "settings",
+): vscode.Uri[] {
+  return readPreloads(extensionUri, entry).map((file) =>
+    webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, "dist", ...file.split("/"))),
+  )
+}
+// fork_change end
 
 /**
  * True when running inside Cursor rather than real VS Code (or another
