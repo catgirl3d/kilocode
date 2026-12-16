@@ -1,6 +1,6 @@
 import * as path from "path"
 import { homedir } from "node:os"
-import { existsSync, readFileSync } from "fs"
+import { existsSync } from "fs" // fork_change
 import * as vscode from "vscode"
 import { TRANSIENT as MEMORY_TRANSIENT } from "@kilocode/kilo-memory/schema"
 import type {
@@ -53,7 +53,7 @@ import { userRules } from "./services/attention/service"
 import type { EditorContext, IndexingStatus } from "./services/cli-backend/types"
 import { FileIgnoreController } from "./services/ignore/FileIgnoreController"
 import { notebookUri } from "./services/notebook/uri"
-import { buildWebviewHtml, getWebviewFontSize, isCursorHost } from "./utils"
+import { buildWebviewHtml, getWebviewFontSize, isCursorHost, webviewPreloads } from "./utils" // fork_change
 import { saveImage } from "./kilo-provider/save-image"
 import { handleEditorAction } from "./kilo-provider/editor-actions"
 import { exportTranscript } from "./kilo-provider/export-transcript"
@@ -8034,8 +8034,6 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
 
   private _getHtmlForWebview(webview: vscode.Webview, sidebar = false): string {
     const bundle = this.opts.settingsPanel ? "settings" : "webview"
-    const file = path.join(this.extensionUri.fsPath, "dist", "settings-preload.json")
-    const preloads: string[] = this.opts.settingsPanel && existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : []
     return buildWebviewHtml(webview, {
       // The rail follows the physical workbench edge. RTL text direction must not move it between chat and code.
       sidebar: sidebar
@@ -8057,8 +8055,10 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       topBarSurface: this.opts.topBarSurface === "tab" ? "tab_title" : "sidebar_title",
       agentManagerSettings: this.opts.agentManagerSettings !== undefined,
       settings: this.opts.settingsPanel?.(),
-      module: this.opts.settingsPanel !== undefined,
-      preloads: preloads.map((file) => webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, "dist", file))),
+      // fork_change start
+      module: true,
+      preloads: webviewPreloads(webview, this.extensionUri, bundle),
+      // fork_change end
     })
   }
 
