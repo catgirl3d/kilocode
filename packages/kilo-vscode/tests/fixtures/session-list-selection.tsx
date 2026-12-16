@@ -2,6 +2,7 @@
 import assert from "node:assert/strict"
 import { Window } from "happy-dom"
 import type { SessionInfo } from "../../webview-ui/src/types/messages"
+import { idle, OnScreenObserver } from "./on-screen"
 
 const window = new Window({ url: "http://localhost" })
 window.document.write("<!doctype html><html><head></head><body></body></html>")
@@ -29,7 +30,8 @@ Object.assign(globalThis, {
   HTMLTextAreaElement: window.HTMLTextAreaElement,
   SVGElement: window.SVGElement,
   MutationObserver: window.MutationObserver,
-  IntersectionObserver: window.IntersectionObserver,
+  IntersectionObserver: OnScreenObserver,
+  ...idle,
   ResizeObserver: window.ResizeObserver,
   CustomEvent: window.CustomEvent,
   customElements: window.customElements,
@@ -402,6 +404,30 @@ assert.equal(item("ses-three"), null, "the first chosen row stays gone")
 assert.equal(item("ses-four"), null, "the second chosen row stays gone")
 assert(item("ses-one"), "an unselected row stays")
 assert(item("ses-two"), "another unselected row stays")
+
+// cancelling a row delete returns focus to its button, or to the row when a refresh replaced that button
+setSessions([...items])
+await settle()
+filter("")
+await settle()
+async function trash() {
+  const value = item("ses-three")?.parentElement?.querySelector<HTMLButtonElement>('button[data-icon="trash"]')
+  assert(value, "the row has a delete action")
+  value.click()
+  await settle()
+  return value
+}
+const direct = await trash()
+dialogButtons()[0]!.click()
+await settle()
+assert.equal(document.activeElement, direct, "cancelling delete returns focus to the Delete button")
+const replaced = await trash()
+setSessions((prev) => prev.map((entry) => (entry.id === "ses-three" ? { ...entry, title: "Gamma renamed" } : entry)))
+await settle()
+assert.equal(replaced.isConnected, false, "premise: the refresh replaces the row")
+dialogButtons()[0]!.click()
+await settle()
+assert.equal(document.activeElement, item("ses-three"), "cancelling delete falls back to the refreshed row")
 
 dispose()
 assert.equal(root.childNodes.length, 0, "disposing the tree removes the list")

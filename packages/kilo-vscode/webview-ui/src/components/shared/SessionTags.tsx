@@ -102,6 +102,21 @@ export const SessionTagsButton: Component<{ sessionID: string }> = (props) => {
   )
 }
 
+// fork_change start - return focus to the row when a list refresh replaced the button that opened the dialog
+export function focusRow(id: string, fallback?: HTMLElement) {
+  if (fallback?.isConnected) {
+    fallback.focus()
+    return
+  }
+  const rows = document.querySelectorAll<HTMLElement>('[data-slot="list-item"][data-key]')
+  for (const row of rows) {
+    if (row.getAttribute("data-key") !== id) continue
+    row.focus()
+    return
+  }
+}
+// fork_change end
+
 export function useSessionTagsDialog() {
   const dialog = useDialog()
   const tags = useSessionTags()
@@ -125,9 +140,7 @@ export function useSessionTagsDialog() {
       () => {
         life.closed = true
         life.unsubscribe()
-        queueMicrotask(() => {
-          if (origin?.isConnected) origin.focus()
-        })
+        queueMicrotask(() => focusRow(sessionID, origin))
       },
     )
   }
