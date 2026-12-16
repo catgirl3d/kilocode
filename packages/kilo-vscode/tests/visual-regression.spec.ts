@@ -93,6 +93,8 @@ const SKIP = new Set<string>([
   "agentmanager--readable-chat-420",
   "chat--chat-view-session-dock-stability",
   "labs-tool-call-lab--question-resolve-stability",
+  // Geometry fixture for transcript-render-cost.spec.ts.
+  "labs-tool-call-lab--long-subagent-card",
   "agentmanager--diff-panel-cached-worktree-switch",
   "agentmanager--diff-panel-viewport-loading",
   "agentmanager--diff-panel-interrupted-loading",
