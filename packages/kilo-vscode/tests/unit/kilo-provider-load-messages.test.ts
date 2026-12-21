@@ -355,6 +355,14 @@ function makeProvider(
   return { provider, internal, sent, connection }
 }
 
+function makeAgentManagerProvider(client: ReturnType<typeof createClient>) {
+  return makeProvider(client, {
+    rootDirectory: () => "/repo",
+    routeService: new ProjectRouteService(),
+    projectQualifier: () => ({ projectId: "project" }),
+  })
+}
+
 function status(internal: ProviderInternals, type: "busy" | "idle", directory = "/repo", sessionID = "s1") {
   internal.handleEvent({ type: "session.status", properties: { sessionID, status: { type } } }, directory)
 }
@@ -551,6 +559,39 @@ describe("KiloProvider.handleAbort", () => {
     await provider.abortSessions(["pending:1"])
 
     expect(client.aborted).toEqual([])
+  })
+})
+
+describe("KiloProvider Agent Manager directory registration", () => {
+  it("does not start sandbox status for inactive Agent Manager sessions", () => {
+    const client = createClient()
+    const statuses: Record<string, unknown>[] = []
+    Object.assign(client.sandbox, {
+      status: async (params: Record<string, unknown>) => {
+        statuses.push(params)
+        return { data: { directory: params.directory, enabled: true, available: true, version: 1 } }
+      },
+    })
+    const { provider, internal } = makeProvider(client, {
+      routeService: new ProjectRouteService(),
+      projectQualifier: () => ({ projectId: "project" }),
+    })
+
+    const routes = Array.from({ length: 100 }, (_, index) => ({
+      sessionID: `background-${index}`,
+      directory: `/repo/background-${index}`,
+    }))
+    for (const route of routes) provider.setSessionDirectory(route.sessionID, route.directory)
+    expect(statuses).toEqual([])
+    expect(Array.from(provider.getSessionDirectories().entries())).toEqual(
+      routes.map((route) => [route.sessionID, route.directory]),
+    )
+
+    internal.contextSessionID = "active"
+    provider.setSessionDirectory("active", "/repo")
+    expect(statuses).toEqual([{ sessionID: "active", directory: "/repo" }])
+    expect(provider.getSessionDirectories().get("background-99")).toBe("/repo/background-99")
+    provider.dispose()
   })
 })
 
@@ -1898,6 +1939,261 @@ describe("KiloProvider.handleLoadMessages / cold tail", () => {
       provider.dispose()
     },
   )
+
+  it("publishes a confirmed Agent Manager tail before session metadata resolves", async () => {
+    const details = Promise.withResolvers<{ data: unknown }>()
+    const requested = Promise.withResolvers<void>()
+    const page = Promise.withResolvers<{ data: unknown[]; response: { headers: Headers } }>()
+    const client = createClient({ sessionGet: () => details.promise })
+    client.session.messages = async (params) => {
+      client.calls.push(params)
+      requested.resolve()
+      return page.promise
+    }
+    const { provider, internal, sent } = makeAgentManagerProvider(client)
+    const loadedPost = Promise.withResolvers<void>()
+    const updated = Promise.withResolvers<void>()
+    const webview = internal.webview!
+    const post = webview.postMessage
+    webview.postMessage = async (message) => {
+      if (typeof message === "object" && message !== null && "type" in message) {
+        if (message.type === "messagesLoaded") loadedPost.resolve()
+        if (message.type === "sessionUpdated") updated.resolve()
+      }
+      return post(message)
+    }
+
+    const load = internal.handleLoadMessages("s1")
+    await requested.promise
+    const headers = new Headers({
+      "X-Next-Cursor": "older",
+      "X-Kilo-Session-Tail": "1",
+    })
+    page.resolve({ data: items, response: { headers } })
+    await loadedPost.promise
+
+    const loaded = sent.find((msg) => (msg as { type: string }).type === "messagesLoaded") as {
+      messages: { id: string }[]
+      cursor?: string
+      hasMore: boolean
+    }
+    expect(loaded.messages.map((msg) => msg.id)).toEqual(["m2", "m3", "m4"])
+    expect(loaded.cursor).toBe("older")
+    expect(loaded.hasMore).toBe(true)
+    expect(client.gets).toHaveLength(1)
+    expect(client.calls.at(0)?.before).toBeUndefined()
+    expect(client.calls.at(0)?.limit).not.toBe(0)
+
+    details.resolve({ data: mkSession() })
+    await updated.promise
+    await load
+    expect(sent.filter((msg) => (msg as { type: string }).type === "messagesLoaded")).toHaveLength(1)
+    expect(sent.filter((msg) => (msg as { type: string }).type === "sessionUpdated")).toHaveLength(1)
+    provider.dispose()
+  })
+
+  it("keeps an assistant-only confirmed first page without backfill", async () => {
+    const details = Promise.withResolvers<{ data: unknown }>()
+    const many = Array.from({ length: 80 }, (_, index) =>
+      mkMessage(`a${index}`, "assistant", index, index === 0 ? undefined : `a${index - 1}`),
+    )
+    const client = createClient({ sessionGet: () => details.promise })
+    client.session.messages = async (params) => {
+      client.calls.push(params)
+      return {
+        data: many,
+        response: { headers: new Headers({ "X-Next-Cursor": "older", "X-Kilo-Session-Tail": "1" }) },
+      }
+    }
+    const { provider, internal, sent } = makeAgentManagerProvider(client)
+
+    await internal.handleLoadMessages("s1")
+    const loaded = sent.find((msg) => (msg as { type: string }).type === "messagesLoaded") as {
+      messages: { id: string }[]
+      cursor?: string
+    }
+    expect(loaded.messages.map((msg) => msg.id)).toEqual(many.map((msg) => msg.info.id))
+    expect(loaded.cursor).toBe("older")
+    expect(client.calls).toHaveLength(1)
+    provider.dispose()
+  })
+
+  it.each([
+    ["metadata-first", false],
+    ["metadata-first", true],
+    ["metadata-last", false],
+  ] as const)("keeps the old-server tail with %s metadata and proof=%s", async (order, proof) => {
+    const details = Promise.withResolvers<{ data: unknown }>()
+    const requested = Promise.withResolvers<void>()
+    const page = Promise.withResolvers<{ data: unknown[]; response: { headers: Headers } }>()
+    const client = createClient({ sessionGet: () => details.promise })
+    client.session.messages = async (params) => {
+      client.calls.push(params)
+      requested.resolve()
+      if (client.calls.length > 1) return mkResult([mkMessage("m1", "user", 10)])
+      return page.promise
+    }
+    const { provider, internal, sent } = makeAgentManagerProvider(client)
+
+    const load = internal.handleLoadMessages("s1")
+    if (order === "metadata-first") {
+      details.resolve({ data: mkSession() })
+      await Bun.sleep(0)
+    }
+    await requested.promise
+    page.resolve({
+      data: items,
+      response: {
+        headers: proof
+          ? new Headers({ "X-Next-Cursor": "older", "X-Kilo-Session-Tail": "1" })
+          : new Headers({ "X-Next-Cursor": "older" }),
+      },
+    })
+    if (order === "metadata-last") details.resolve({ data: mkSession() })
+    await load
+
+    const loaded = sent.find((msg) => (msg as { type: string }).type === "messagesLoaded") as {
+      messages: { id: string }[]
+    }
+    expect(loaded.messages.map((msg) => msg.id)).toEqual(["m3", "m4"])
+    expect(client.calls.filter((call) => call.limit !== 0)).toHaveLength(1)
+    provider.dispose()
+  })
+
+  it("does not refetch after a late revert of the full first page", async () => {
+    const details = Promise.withResolvers<{ data: unknown }>()
+    const requested = Promise.withResolvers<void>()
+    const page = Promise.withResolvers<{ data: unknown[]; response: { headers: Headers } }>()
+    const client = createClient({ sessionGet: () => details.promise })
+    client.session.messages = async (params) => {
+      client.calls.push(params)
+      requested.resolve()
+      return page.promise
+    }
+    const { provider, internal, sent } = makeAgentManagerProvider(client)
+
+    const load = internal.handleLoadMessages("s1")
+    await requested.promise
+    page.resolve({
+      data: items,
+      response: { headers: new Headers({ "X-Next-Cursor": "older", "X-Kilo-Session-Tail": "1" }) },
+    })
+    await load
+    details.resolve({ data: mkSession({ messageID: "m3" }) })
+    await Bun.sleep(0)
+
+    const loaded = sent.find((msg) => (msg as { type: string }).type === "messagesLoaded") as {
+      messages: { id: string }[]
+    }
+    expect(loaded.messages.map((msg) => msg.id)).toEqual(["m2", "m3", "m4"])
+    expect(sent.filter((msg) => (msg as { type: string }).type === "messagesLoaded")).toHaveLength(1)
+    expect(client.gets).toHaveLength(1)
+    expect(client.calls.filter((call) => call.limit !== 0)).toHaveLength(1)
+    provider.dispose()
+  })
+
+  it.each([
+    ["missing tail proof", new Headers({ "X-Next-Cursor": "older" })],
+    ["negative tail proof", new Headers({ "X-Next-Cursor": "older", "X-Kilo-Session-Tail": "0" })],
+    ["synthesized cursor", new Headers({ "X-Kilo-Session-Tail": "1" })],
+    ["empty server cursor", new Headers({ "X-Next-Cursor": "", "X-Kilo-Session-Tail": "1" })],
+  ] as const)("keeps the old metadata order with %s", async (_name, headers) => {
+    const details = Promise.withResolvers<{ data: unknown }>()
+    const requested = Promise.withResolvers<void>()
+    const page = Promise.withResolvers<{ data: unknown[]; response: { headers: Headers } }>()
+    const client = createClient({ sessionGet: () => details.promise })
+    client.session.messages = async (params) => {
+      client.calls.push(params)
+      requested.resolve()
+      return page.promise
+    }
+    const { provider, internal, sent } = makeAgentManagerProvider(client)
+    const loaded = Promise.withResolvers<void>()
+    const webview = internal.webview!
+    const post = webview.postMessage
+    webview.postMessage = async (message) => {
+      if (typeof message === "object" && message !== null && "type" in message && message.type === "messagesLoaded")
+        loaded.resolve()
+      return post(message)
+    }
+
+    const load = internal.handleLoadMessages("s1", { limit: items.length })
+    await requested.promise
+    page.resolve({ data: items, response: { headers } })
+    await Promise.resolve()
+    await Promise.resolve()
+    await Bun.sleep(0)
+    expect(sent.some((msg) => (msg as { type: string }).type === "messagesLoaded")).toBe(false)
+
+    details.resolve({ data: mkSession() })
+    await Bun.sleep(0)
+    expect(sent.some((msg) => (msg as { type: string }).type === "messagesLoaded")).toBe(true)
+    await loaded.promise
+    await load
+    const message = sent.find((msg) => (msg as { type: string }).type === "messagesLoaded") as {
+      messages: { id: string }[]
+    }
+    expect(message.messages.map((msg) => msg.id)).toEqual(["m3", "m4"])
+    expect(client.calls.filter((call) => call.limit !== 0)).toHaveLength(1)
+    provider.dispose()
+  })
+
+  it("publishes a full page when a newer metadata refresh precedes it", async () => {
+    const first = Promise.withResolvers<{ data: unknown }>()
+    const second = Promise.withResolvers<{ data: unknown }>()
+    const page = Promise.withResolvers<{ data: unknown[]; response: { headers: Headers } }>()
+    const gets = [first, second]
+    const client = createClient({ sessionGet: () => gets.shift()!.promise })
+    client.session.messages = async (params) => {
+      client.calls.push(params)
+      return params.before ? mkResult([mkMessage("m1", "user", 10)]) : page.promise
+    }
+    const { provider, internal, sent } = makeAgentManagerProvider(client)
+    const load = internal.handleLoadMessages("s1")
+    await Promise.resolve()
+    internal.refreshSessionDetails("s1", "/repo")
+    await Promise.resolve()
+    second.resolve({ data: mkSession() })
+    await Bun.sleep(0)
+    page.resolve({
+      data: items,
+      response: { headers: new Headers({ "X-Next-Cursor": "older", "X-Kilo-Session-Tail": "1" }) },
+    })
+    first.resolve({ data: mkSession() })
+    await load
+    const loaded = sent.find((msg) => (msg as { type: string }).type === "messagesLoaded") as {
+      messages: { id: string }[]
+    }
+    expect(loaded.messages.map((msg) => msg.id)).toEqual(["m2", "m3", "m4"])
+    expect(client.calls).toHaveLength(1)
+    provider.dispose()
+  })
+
+  it("drops a focused Agent Manager page after its directory changes", async () => {
+    const details = Promise.withResolvers<{ data: unknown }>()
+    const page = Promise.withResolvers<{ data: unknown[]; response: { headers: Headers } }>()
+    const client = createClient({ sessionGet: () => details.promise })
+    client.session.messages = async (params) => {
+      client.calls.push(params)
+      return params.before ? mkResult([mkMessage("m1", "user", 10)]) : page.promise
+    }
+    const { provider, internal, sent } = makeAgentManagerProvider(client)
+
+    const load = internal.handleLoadMessages("s1")
+    await Promise.resolve()
+    internal.sessionDirectories.set("s1", "/repo/next")
+    const refresh = internal.refreshSessionDetails("s1", "/repo")
+    page.resolve({
+      data: items,
+      response: { headers: new Headers({ "X-Next-Cursor": "older", "X-Kilo-Session-Tail": "1" }) },
+    })
+    details.resolve({ data: mkSession() })
+    await Promise.all([load, refresh])
+
+    expect(sent.some((msg) => (msg as { type: string }).type === "sessionUpdated")).toBe(false)
+    expect(sent.some((msg) => (msg as { type: string }).type === "messagesLoaded")).toBe(false)
+    provider.dispose()
+  })
 
   it("disables trimming for non-focused loads without fetching metadata", async () => {
     let gets = 0

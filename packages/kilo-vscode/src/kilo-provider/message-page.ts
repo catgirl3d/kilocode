@@ -24,11 +24,13 @@ export async function fetchMessagePage(
     limit: number
     before?: string
     signal?: AbortSignal
+    immediate?: () => boolean // fork_change
     tail?: boolean | (() => Promise<boolean>)
   },
 ) {
   // limit: 0 is the server contract for "return every message".
   const full = input.limit === 0
+  let immediate = false // fork_change
   const read = async (before?: string) => {
     const result = await retry(() =>
       client.session.messages(
@@ -43,6 +45,16 @@ export async function fetchMessagePage(
     // full loads — those return everything by contract.
     const items = result.data
     const header = result.response.headers.get("X-Next-Cursor")
+    // fork_change start - only real server headers can confirm the initial tail
+    if (
+      input.immediate &&
+      !full &&
+      before === undefined &&
+      header?.trim() &&
+      result.response.headers.get("X-Kilo-Session-Tail") === "1"
+    )
+      immediate = input.immediate()
+    // fork_change end
     const cursor = full
       ? undefined
       : (header ?? (items.length >= input.limit && items[0] ? synthesizeCursor(items[0]) : undefined))
@@ -74,5 +86,7 @@ export async function fetchMessagePage(
     return fill({ items, cursor: next.cursor }, depth + 1)
   }
 
-  return fill(await read(input.before))
+  const page = await read(input.before) // fork_change
+  if (immediate) return page // fork_change
+  return fill(page) // fork_change
 }
