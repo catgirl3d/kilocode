@@ -533,6 +533,7 @@ describe("session HttpApi", () => {
         const child = yield* createSession({ title: "child", parentID: parent.id })
         const message = yield* createTextMessage(parent.id, "hello")
         yield* createTextMessage(parent.id, "world")
+        yield* createTextMessage(parent.id, "again")
 
         const listed = yield* requestJson<Session.Info[]>(`${SessionPaths.list}?roots=true`, { headers })
         expect(listed.map((item) => item.id)).toContain(parent.id)
@@ -564,7 +565,39 @@ describe("session HttpApi", () => {
         const messagePage = yield* json<SessionV1.WithParts[]>(messages)
         const nextCursor = messages.headers["x-next-cursor"]
         expect(nextCursor).toBeTruthy()
+        expect(messages.headers["x-kilo-session-tail"]).toBe("1")
+        expect(messages.headers["access-control-expose-headers"]).toContain("X-Kilo-Session-Tail")
         expect(messagePage[0]?.parts[0]).toMatchObject({ type: "text" })
+
+        const nextPage = yield* request(
+          `${pathFor(SessionPaths.messages, { sessionID: parent.id })}?limit=1&before=${nextCursor}`,
+          { headers },
+        )
+        expect(nextPage.status).toBe(200)
+        expect(nextPage.headers["x-kilo-session-tail"]).toBeUndefined()
+        expect(nextPage.headers["x-next-cursor"]).toBeTruthy()
+        yield* json<SessionV1.WithParts[]>(nextPage)
+
+        const fullPage = yield* request(`${pathFor(SessionPaths.messages, { sessionID: parent.id })}?limit=3`, {
+          headers,
+        })
+        expect(fullPage.status).toBe(200)
+        expect(fullPage.headers["x-kilo-session-tail"]).toBeUndefined()
+        expect(fullPage.headers["x-next-cursor"]).toBeUndefined()
+        expect(yield* json<SessionV1.WithParts[]>(fullPage)).toHaveLength(3)
+
+        yield* Session.use.setRevert({
+          sessionID: parent.id,
+          revert: { messageID: message.info.id },
+          summary: undefined,
+        })
+        const revertedPage = yield* request(`${pathFor(SessionPaths.messages, { sessionID: parent.id })}?limit=1`, {
+          headers,
+        })
+        expect(revertedPage.status).toBe(200)
+        expect(revertedPage.headers["x-next-cursor"]).toBeTruthy()
+        expect(revertedPage.headers["x-kilo-session-tail"]).toBeUndefined()
+        yield* json<SessionV1.WithParts[]>(revertedPage)
 
         expect(
           (yield* request(`${pathFor(SessionPaths.messages, { sessionID: parent.id })}?before=${nextCursor}`, {
