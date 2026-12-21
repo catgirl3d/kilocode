@@ -198,3 +198,4 @@
 - Keep the remembered reasoning effort when reopening a session, starting a new chat, or reconnecting instead of resetting to Default.
 - Keep the selected reasoning effort when running a workflow slash command instead of switching the session to Default.
 - Run the CLI unit tests (`test-cli` workflow) on Linux automatically for pushes to `main` and pull requests that change CLI or shared packages, since the upstream `test` workflow does not run in this fork.
+- Open the active Agent Manager chat faster without waiting for checks on background chats.
