@@ -2546,7 +2546,7 @@ const AgentManagerContent: Component = () => {
   )
 }
 export const AgentManagerApp: Component = () => (
-  <ProviderShell.Root>
+  <ProviderShell.Root agentManager /* fork_change */>
     <ProviderShell.Session>
       <ProviderShell.Chat>
         <WorktreeModeProvider>
