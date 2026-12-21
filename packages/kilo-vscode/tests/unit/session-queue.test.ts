@@ -478,6 +478,41 @@ describe("messageTurns", () => {
     expect(messageTurns(messages, { messageID: "message_3" }).map((turn) => turn.user.id)).toEqual(["message_1"])
   })
 
+  it("hides a reverted tail until its missing parent is loaded", () => {
+    const old = user("message_0")
+    const reply = assistant("message_2", "message_1")
+    const next = user("message_3")
+    const nextReply = assistant("message_4", next.id)
+    const revert = { messageID: "message_1" }
+
+    expect(messageTurns([reply, next, nextReply], revert)).toEqual([])
+
+    const before = messageTurns([old, reply, next, nextReply], revert)
+    expect(before.map((turn) => ({ user: turn.user.id, assistant: turn.assistant.map((msg) => msg.id) }))).toEqual([
+      { user: old.id, assistant: [] },
+    ])
+
+    const after = messageTurns([old, user("message_1"), reply, next, nextReply], revert)
+    expect(after.map((turn) => ({ user: turn.user.id, assistant: turn.assistant.map((msg) => msg.id) }))).toEqual([
+      { user: old.id, assistant: [] },
+    ])
+  })
+
+  it("keeps messages when the first assistant has another parent or there is no revert", () => {
+    const revert = { messageID: "message_1" }
+    const other = messageTurns([assistant("message_2", "message_other"), user("message_3")], revert)
+    expect(other.map((turn) => turn.user.id)).toEqual(["message_other", "message_3"])
+
+    const later = messageTurns(
+      [assistant("message_2", "message_other"), assistant("message_4", "message_1"), user("message_3")],
+      revert,
+    )
+    expect(later.map((turn) => turn.user.id)).toEqual(["message_other", "message_1", "message_3"])
+
+    const none = messageTurns([assistant("message_2", "message_1"), user("message_3")])
+    expect(none.map((turn) => turn.user.id)).toEqual(["message_1", "message_3"])
+  })
+
   it("keeps the part-boundary assistant and hides later provider errors", () => {
     const messages = [
       user("message_1"),
