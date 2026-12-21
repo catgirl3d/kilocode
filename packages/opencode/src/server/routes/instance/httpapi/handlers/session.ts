@@ -166,9 +166,12 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       url.searchParams.set("before", page.cursor)
       return HttpServerResponse.jsonUnsafe(page.items, {
         headers: {
-          "Access-Control-Expose-Headers": "Link, X-Next-Cursor",
+          "Access-Control-Expose-Headers": "Link, X-Next-Cursor, X-Kilo-Session-Tail", // kilocode_change - [fork]
           Link: `<${url.toString()}>; rel="next"`,
           "X-Next-Cursor": page.cursor,
+          // kilocode_change start - [fork] advertise only a confirmed initial tail
+          ...(ctx.query.before === undefined && page.tail ? { "X-Kilo-Session-Tail": "1" } : {}),
+          // kilocode_change end
         },
       })
     })

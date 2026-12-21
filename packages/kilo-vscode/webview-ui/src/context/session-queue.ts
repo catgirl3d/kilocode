@@ -78,6 +78,12 @@ export function messageTurns(
   const projected = (msg: Message) => visibleParts(msg.id, parts?.(msg) ?? msg.parts ?? [], revert)
   // fork_change start
   const index = revert ? messages.findIndex((msg) => msg.id === revert.messageID) : -1
+  const cutoff = (() => {
+    if (!revert || revert.partID || index >= 0) return index
+    const first = messages.findIndex((msg) => msg.role === "assistant")
+    if (first < 0) return index
+    return messages.at(first)?.parentID === revert.messageID ? first : index
+  })()
   const boundary = revert?.partID ? messages[index] : undefined
   const items = revert?.partID
     ? messages.filter((msg) => {
@@ -87,9 +93,9 @@ export function messageTurns(
         const target = Date.parse(boundary.createdAt)
         return created < target || (created === target && msg.id < boundary.id)
       })
-    : index < 0
+    : cutoff < 0
       ? messages
-      : messages.slice(0, index)
+      : messages.slice(0, cutoff)
   // fork_change end
   let compact: { turn: MessageTurn; index: number } | undefined
 

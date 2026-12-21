@@ -159,8 +159,7 @@ export const SessionProvider: ParentComponent = (props) => {
 
   // Current session ID
   const [currentSessionID, setCurrentSessionID] = createSignal<string | undefined>()
-  // Pending "jump to latest" request from a notification-driven session open.
-  // Consumed once by MessageList's restore effect, then cleared.
+  // Pending jump-to-latest request; MessageList consumes and clears it. // fork_change
   const [scrollBottomID, setScrollBottomID] = createSignal<string>()
   const [agentProjectId, setAgentProjectId] = createSignal<string | undefined>()
   const [sessionsProject, setSessionsProject] = createSignal<string | undefined>()
@@ -1485,6 +1484,7 @@ export const SessionProvider: ParentComponent = (props) => {
         pendingCloudPrune.delete(sessionID)
       }
     })
+    if (!nested && mode === "replace") provider.notifyStartup?.({ type: "applied", sessionID }) // fork_change
     if (reset) requestAnimationFrame(() => patchPage(sessionID, { lastMutation: undefined }))
   }
 
@@ -2731,6 +2731,7 @@ export const SessionProvider: ParentComponent = (props) => {
   }
 
   function clearCurrentSession() {
+    if (!nested) provider.notifyStartup?.({ type: "selection" }) // fork_change
     agentDrafts.prune(draftSessionID())
     setUserClearedSession(true)
     setCurrentSessionID(undefined)
@@ -2767,8 +2768,7 @@ export const SessionProvider: ParentComponent = (props) => {
     return true
   }
 
-  // Session whose message fetch was deferred because the backend was offline at
-  // selection time. Replayed by the reconnect effect below.
+  // Offline message fetches replay on reconnect. // fork_change
   let deferredFetch: { id: string; focus: boolean } | undefined
 
   function selectSession(id: string, options: { focus?: boolean; scrollToBottom?: boolean } = {}) {
@@ -2781,6 +2781,7 @@ export const SessionProvider: ParentComponent = (props) => {
     // MessageList never got to consume, or it would fire on a future switch.
     setScrollBottomID(options.scrollToBottom ? id : undefined)
     releasedTranscripts.delete(id)
+    if (!nested) provider.notifyStartup?.({ type: "selection", sessionID: id }) // fork_change
     const ready = loaded().has(id)
     batch(() => {
       agentDrafts.prune(draftSessionID())

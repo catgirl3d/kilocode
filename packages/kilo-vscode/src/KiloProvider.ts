@@ -1378,6 +1378,15 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     return this.handleLoadMessages(sessionID, { preserveStream: true })
   }
 
+  // fork_change start - keep AM sandbox warming policy in one place
+  private shouldFetchSandboxStatus(sessionId: string): boolean {
+    return (
+      this.connectionState === "connected" &&
+      (!this.opts.routeService || this.contextSessionID === sessionId || this.currentSession?.id === sessionId)
+    )
+  }
+  // fork_change end
+
   /**
    * Register a directory override for a session (e.g., worktree path).
    * When set, all operations for this session use this directory instead of the workspace root.
@@ -1386,7 +1395,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     const current = this.sessionDirectories.get(sessionId) ?? this.getRootDirectory()
     this.aborts.preserve(sessionId, this.sessionStatusMap.get(sessionId), current)
     this.trackDirectory(sessionId, directory)
-    if (this.connectionState === "connected") void this.fetchAndSendSandboxStatus(sessionId)
+    if (this.shouldFetchSandboxStatus(sessionId)) void this.fetchAndSendSandboxStatus(sessionId) // fork_change
   }
 
   public clearSessionDirectory(sessionId: string): void {
@@ -1396,7 +1405,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
     this.sessionDirectories.delete(sessionId)
     this.changeDollarsRoute(sessionId, route)
     this.owners.delete(sessionId)
-    if (this.connectionState === "connected") void this.fetchAndSendSandboxStatus(sessionId)
+    if (this.shouldFetchSandboxStatus(sessionId)) void this.fetchAndSendSandboxStatus(sessionId) // fork_change
   }
 
   /** Exposes the session→directory map so callers outside the webview can resolve worktree paths. */
@@ -2779,6 +2788,7 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       .get({ sessionID, directory: dir })
       .then((r) => {
         if (!r.data || signal?.aborted || this.contextSessionID !== sessionID) return
+        if (this.opts.routeService && !sameDirectory(dir, this.getWorkspaceDirectory(sessionID))) return // fork_change
         if (this.refreshes.get(sessionID) !== refresh) {
           if (this.revisions.get(sessionID) !== revision) this.refreshSessionDetails(sessionID, dir, signal)
           return
@@ -2975,8 +2985,28 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
       this.loadMessagesAbort = abort
     }
     const revision = this.revisions.get(sessionID)
-    const details = abort ? this.refreshSessionDetails(sessionID, dir, abort.signal) : undefined
     const since = mode === "reconcile" ? Date.now() : undefined
+    // fork_change start - owner loss is the only discard condition
+    const owner = () =>
+      !abort?.signal.aborted &&
+      this.trackedSessionIds.has(sessionID) &&
+      (!this.opts.routeService ||
+        !abort ||
+        (this.contextSessionID === sessionID && sameDirectory(dir, this.getWorkspaceDirectory(sessionID))))
+    let detailsSettled = false
+    const details = abort
+      ? this.refreshSessionDetails(sessionID, dir, abort.signal).then(
+          (session) => {
+            detailsSettled = true
+            return session
+          },
+          () => {
+            detailsSettled = true
+            return undefined
+          },
+        )
+      : undefined
+    // fork_change end
     try {
       const page = await fetchMessagePage(this.client, {
         sessionID,
@@ -2984,17 +3014,22 @@ export class KiloProvider implements vscode.WebviewViewProvider, TelemetryProper
         limit: options.limit ?? MESSAGE_PAGE_LIMIT,
         before: options.before,
         signal: abort?.signal,
+        // fork_change start - a pending confirmed AM tail keeps the first page intact
+        immediate:
+          details && this.opts.routeService && mode === "replace" && options.focus !== false
+            ? () => !detailsSettled && owner() && !(this.currentSession?.id === sessionID && this.currentSession.revert)
+            : undefined,
+        // fork_change end
         tail:
           details &&
           (async () => {
+            if (this.opts.routeService && abort && !owner()) return false // fork_change
             const session = await details
+            if (this.opts.routeService && abort && !owner()) return false // fork_change
             return !!session && !session.revert && this.revisions.get(sessionID) === revision
           }),
       })
-      if (abort?.signal.aborted) return
-      // Drop results for a session deleted mid-fetch. Prepend/reconcile have
-      // no abort controller, so this guard prevents ghost entries.
-      if (!this.trackedSessionIds.has(sessionID)) return
+      if (!owner()) return // fork_change
       const messages = page.items.map((m) => ({
         ...this.slimInfo(m.info),
         ...(m.info.role === "assistant" ? { costRoute } : {}),

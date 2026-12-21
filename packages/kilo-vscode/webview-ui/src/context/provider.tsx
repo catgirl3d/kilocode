@@ -15,6 +15,12 @@ import { KILO_AUTO } from "../../../src/shared/provider-model"
 
 export type EnrichedModel = ProviderModel & { providerID: string; providerName: string }
 
+// fork_change start - keep the restore signal in the existing provider context
+type ProviderStartupEvent = { type: "selection"; sessionID?: string } | { type: "applied"; sessionID: string }
+
+export const AgentManagerContext = createContext(false)
+// fork_change end
+
 interface ProviderContextValue {
   providers: Accessor<Record<string, Provider>>
   connected: Accessor<string[]>
@@ -36,6 +42,7 @@ interface ProviderContextValue {
   loadFailed: Accessor<boolean>
   /** Registers the calling provider dialog, so a project switch closes it with that project's state. */
   trackDialog: () => void
+  notifyStartup?: (event: ProviderStartupEvent) => void // fork_change
 }
 
 export const ProviderContext = createContext<ProviderContextValue>()
@@ -43,6 +50,20 @@ export const ProviderContext = createContext<ProviderContextValue>()
 export const ProviderProvider: ParentComponent = (props) => {
   const vscode = useVSCode()
   const dialog = useDialog()
+  // fork_change start - the provider owns the AM-only initial request phase
+  const agentManager = useContext(AgentManagerContext)
+  let phase: "initial" | "waiting" | "open" = agentManager ? "initial" : "open"
+  let projectID: string | undefined
+  let sessionID: string | undefined
+  const release = () => {
+    if (phase === "open") return false
+    phase = "open"
+    projectID = undefined
+    sessionID = undefined
+    request()
+    return true
+  }
+  // fork_change end
 
   const [providers, setProviders] = createSignal<Record<string, Provider>>({})
   const [connected, setConnected] = createSignal<string[]>([])
@@ -82,9 +103,62 @@ export const ProviderProvider: ParentComponent = (props) => {
     return isValid(providers(), connected(), selection)
   }
 
+  // fork_change start - send the initial catalog request only after AM restore is resolved
+  const request = () => {
+    if (agentManager && loaded()) return
+    vscode.postMessage({ type: "requestProviders" })
+  }
+  // fork_change end
+
+  // fork_change start - keep message routing separate from provider loading
+  const restore = (message: Extract<ExtensionMessage, { type: "agentManager.state" }>) => {
+    const target = message.activeTarget
+    if (
+      target?.kind !== "session" ||
+      target.projectId !== message.projectId ||
+      !message.sessions.some((item) => item.id === target.sessionId && item.worktreeId === null)
+    ) {
+      release()
+      return
+    }
+    if (phase === "waiting") {
+      if (target.projectId !== projectID || target.sessionId !== sessionID) release()
+      return
+    }
+    if (phase !== "initial") return
+    phase = "waiting"
+    projectID = target.projectId
+    sessionID = target.sessionId
+  }
+
+  const cancel = (message: ExtensionMessage) => {
+    if (phase !== "waiting") return
+    if (message.type === "agentManager.revealSession") {
+      if (message.sessionId !== sessionID) release()
+      return
+    }
+    if (
+      message.type !== "sessionError" &&
+      message.type !== "error" &&
+      message.type !== "sessionTurnClosed" &&
+      message.type !== "sessionDeleted"
+    )
+      return
+    if (!("sessionID" in message) || message.sessionID !== sessionID) return
+    release()
+  }
+  // fork_change end
+
   // Register handler immediately (not in onMount) so we never miss
   // a providersLoaded message that arrives before the DOM mount.
   const unsubscribe = vscode.onMessage((message: ExtensionMessage) => {
+    // fork_change start - resolve AM restore decisions from existing messages
+    if (agentManager && message.type === "agentManager.state") {
+      restore(message)
+      return
+    }
+    if (agentManager) cancel(message)
+    // fork_change end
     if (message.type === "providersReset") {
       // A different project is shown now, so no row from the previous read may survive.
       batch(() => {
@@ -105,6 +179,7 @@ export const ProviderProvider: ParentComponent = (props) => {
         // an unrelated settings dialog stays open.
         if (dialogs() > 0 && dialog.active) dialog.close()
       })
+      if (phase === "waiting") release() // fork_change
       return
     }
     if (message.type === "providersLoading") {
@@ -152,21 +227,22 @@ export const ProviderProvider: ParentComponent = (props) => {
 
   onCleanup(unsubscribe)
 
-  // Request providers immediately; if the extension's httpClient is not yet ready,
-  // extensionDataReady will fire once initialization completes and we retry once.
-  vscode.postMessage({ type: "requestProviders" })
+  // fork_change start
+  if (phase === "open") request()
+  // fork_change end
 
   const fallback = setTimeout(() => {
     // fork_change start
     if (!loaded()) {
       // fork_change end
-      vscode.postMessage({ type: "requestProviders" })
+      if (!release()) request() // fork_change
     }
   }, 3000)
 
   const unsubReady = vscode.onMessage((message: ExtensionMessage) => {
     if (message.type !== "extensionDataReady") return
     unsubReady()
+    if (phase !== "open") return // fork_change
     clearTimeout(fallback)
     // fork_change start
     if (!loaded()) {
@@ -176,6 +252,7 @@ export const ProviderProvider: ParentComponent = (props) => {
   })
 
   onCleanup(() => {
+    phase = "open" // fork_change
     unsubReady()
     clearTimeout(fallback)
   })
@@ -197,6 +274,16 @@ export const ProviderProvider: ParentComponent = (props) => {
     failures,
     loadFailed,
     trackDialog,
+    // fork_change start
+    notifyStartup(event) {
+      if (!agentManager || phase === "open") return
+      if (event.type === "applied") {
+        if (phase === "waiting" && event.sessionID === sessionID) release()
+        return
+      }
+      if (phase === "waiting" && event.sessionID !== sessionID) release()
+    },
+    // fork_change end
   }
 
   return <ProviderContext.Provider value={value}>{props.children}</ProviderContext.Provider>

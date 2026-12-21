@@ -28,6 +28,8 @@ import { eq } from "drizzle-orm"
 import { inArray } from "drizzle-orm"
 import { lt } from "drizzle-orm"
 import { or } from "drizzle-orm"
+import { sql } from "drizzle-orm" // kilocode_change - [fork] read revert state with the message page
+import { getTableColumns } from "drizzle-orm/utils" // kilocode_change - [fork] preserve the MessageTable projection
 import { MessageTable, PartTable, SessionTable } from "@opencode-ai/core/session/sql"
 import { ProviderError } from "@/provider/error"
 import { iife } from "@/util/iife"
@@ -599,14 +601,20 @@ export const page = Effect.fn("MessageV2.page")(function* (input: {
   const where = before
     ? and(eq(MessageTable.session_id, input.sessionID), older(before))
     : eq(MessageTable.session_id, input.sessionID)
+  // kilocode_change start - [fork] keep the revert check in the same SQL snapshot as the page rows
   const rows = yield* db
-    .select()
+    .select({
+      ...getTableColumns(MessageTable),
+      hasNoRevert: sql<number>`CASE WHEN ${SessionTable.revert} IS NULL THEN 1 ELSE 0 END`,
+    })
     .from(MessageTable)
+    .innerJoin(SessionTable, eq(MessageTable.session_id, SessionTable.id))
     .where(where)
     .orderBy(desc(MessageTable.time_created), desc(MessageTable.id))
     .limit(input.limit + 1)
     .all()
     .pipe(Effect.orDie)
+  // kilocode_change end
   if (rows.length === 0) {
     const row = yield* db
       .select({ id: SessionTable.id })
@@ -622,6 +630,7 @@ export const page = Effect.fn("MessageV2.page")(function* (input: {
   }
 
   const more = rows.length > input.limit
+  const signal = input.before === undefined && more && rows.at(0)?.hasNoRevert === 1 // kilocode_change - [fork]
   const slice = more ? rows.slice(0, input.limit) : rows
   const items = yield* hydrate(db, slice)
   items.reverse()
@@ -630,6 +639,7 @@ export const page = Effect.fn("MessageV2.page")(function* (input: {
     items,
     more,
     cursor: more && tail ? cursor.encode({ id: tail.id, time: tail.time_created }) : undefined,
+    tail: signal, // kilocode_change - [fork] internal proof for the initial message page
   }
 })
 
