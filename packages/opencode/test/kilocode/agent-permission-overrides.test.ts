@@ -110,6 +110,41 @@ test("read-only agents still honor a user MCP deny", async () => {
   })
 })
 
+// `mcp` starts a configured server, so read-only modes ask for it just like for the tools
+// of that server, and a top-level rule cannot raise that ceiling either.
+const docs = { type: "local" as const, command: ["docs-mcp"], on_demand: true }
+
+for (const name of ["ask", "plan"] as const) {
+  for (const [label, permission] of [
+    ["no permission config", {}],
+    ["a global catch-all allow", { "*": "allow" }],
+    ["a global mcp allow", { mcp: "allow" }],
+    ["a global allow for that server", { mcp: { docs: "allow" } }],
+  ] as const) {
+    test(`${name} mode asks before connecting an on-demand server under ${label}`, async () => {
+      const agent = await get({ mcp: { docs }, permission }, name)
+      expect(Permission.evaluate("mcp", "docs", agent!.permission).action).toBe("ask")
+      expect(Permission.disabled(["mcp"], agent!.permission)).toEqual(new Set())
+    })
+  }
+
+  test(`${name} mode honors a global mcp deny`, async () => {
+    const agent = await get({ mcp: { docs }, permission: { "*": "allow", mcp: "deny" } }, name)
+    expect(Permission.disabled(["mcp"], agent!.permission)).toEqual(new Set(["mcp"]))
+  })
+
+  test(`${name} mode honors its own mcp allow`, async () => {
+    const agent = await get({ mcp: { docs }, agent: { [name]: { permission: { mcp: "allow" } } } }, name)
+    expect(Permission.evaluate("mcp", "docs", agent!.permission).action).toBe("allow")
+  })
+
+  test(`${name} mode keeps mcp denied without a server it could connect`, async () => {
+    const { on_demand: _, ...steady } = docs
+    const agent = await get({ mcp: { steady, off: { ...docs, enabled: false } }, permission: { "*": "allow" } }, name)
+    expect(Permission.disabled(["mcp"], agent!.permission)).toEqual(new Set(["mcp"]))
+  })
+}
+
 // Reapplying the guard's catch-all deny must not strand the read-only allowlist it sits
 // in front of. Without this, Ask cannot read a file and Plan cannot leave plan mode —
 // and every other test here still passes, because none of them exercises a safe tool.
