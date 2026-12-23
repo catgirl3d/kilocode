@@ -88,6 +88,7 @@
 
 ### Fixes & Enhancements
 
+- Keep the model's prompt cache when `AGENTS.md` or another instruction file changes during a chat, for example in a rebase: the chat keeps the rules it started with until it is compacted, and your next message tells the agent which files changed so it can read them again (#90).
 - Keep the model's prompt cache when the date changes during a chat: the system prompt no longer carries today's date, and the model reads it from the time of your messages, now shown in your local time (#91).
 - Open the right-click menus of worktrees, sections, tabs, and history rows without a stall in long chats: opening a menu no longer restyles the whole page. A click outside still only closes the menu. File and provider icons are now added to the page only when they are shown, instead of a whole icon set at once.
 - Open a long session history faster: rows add their action buttons when they come on screen instead of all rows adding them at once. When the list refreshes while a delete or tag dialog is open, closing the dialog returns focus to the session's row.
