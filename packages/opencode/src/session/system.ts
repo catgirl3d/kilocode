@@ -178,8 +178,15 @@ const layer = Layer.effect(
         networkRestricted?: boolean,
       ) {
         const ruleset = Permission.merge(agent.permission, permission ?? [])
+        // [fork] listed whether connected or not; their instructions are in the connect result
+        const listed =
+          networkRestricted || Permission.disabled(["mcp"], ruleset).has("mcp")
+            ? []
+            : McpOnDemand.entries(yield* config.get())
         const instructions = (yield* mcp.instructions()).filter(
-          (item) => item.tools.length === 0 || Permission.disabled(item.tools, ruleset).size < item.tools.length,
+          (item) =>
+            !listed.some((entry) => entry.name === item.name) && // [fork]
+            (item.tools.length === 0 || Permission.disabled(item.tools, ruleset).size < item.tools.length),
         )
 
         const instructionsBlock =
@@ -194,10 +201,7 @@ const layer = Layer.effect(
                 ]),
                 "</mcp_instructions>",
               ].join("\n")
-        const catalog =
-          networkRestricted || Permission.disabled(["mcp"], ruleset).has("mcp")
-            ? undefined
-            : McpOnDemand.prompt(McpOnDemand.entries(yield* config.get(), yield* mcp.status()))
+        const catalog = McpOnDemand.prompt(listed) // [fork]
         const blocks = [instructionsBlock, catalog].filter((part): part is string => part !== undefined)
         if (blocks.length === 0) return
         return blocks.join("\n")

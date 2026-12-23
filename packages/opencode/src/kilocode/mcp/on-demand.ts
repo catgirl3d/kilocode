@@ -1,8 +1,8 @@
 // fork_change - new file
 import type { Config } from "@/config/config"
 
-export type ServerStatus = { status: string }
 export type Entry = { name: string; description?: string }
+export type Listed = { name: string; description?: string; inputSchema: Record<string, unknown> }
 
 export type McpEntry = {
   type?: unknown
@@ -30,11 +30,10 @@ function description(value: unknown) {
   return text || undefined
 }
 
-export function entries(cfg: Config.Info, status: Record<string, ServerStatus>): Entry[] {
+/** Lists connected servers too: the catalog sits in the cached prompt prefix and must not follow their status. */
+export function entries(cfg: Config.Info): Entry[] {
   return Object.entries(cfg.mcp ?? {})
-    .filter(([name, value]) => {
-      return isEligible(value) && status[name]?.status !== "connected"
-    })
+    .filter(([, value]) => isEligible(value))
     .map(([name, value]) => {
       const desc = description(value.description)
       return desc === undefined ? { name } : { name, description: desc }
@@ -52,6 +51,24 @@ function escape(value: string) {
     if (char === "\t") return "&#9;"
     return "&quot;"
   })
+}
+
+/** What the agent needs to call a connected server's tools; it goes into the `connect` result. */
+export function manual(name: string, tools: Listed[], instructions?: string): string {
+  if (tools.length === 0) return "It has no tools this agent may call."
+  return [
+    `Call its tools with { "action": "call", "name": ${JSON.stringify(name)}, "tool": "<tool>", "arguments": { ... } }.`,
+    ...(instructions ? ["<mcp_instructions>", instructions, "</mcp_instructions>"] : []),
+    ...tools.flatMap((item) => {
+      const { $schema: _, ...schema } = item.inputSchema
+      return [
+        `<tool name="${escape(item.name)}">`,
+        ...(item.description ? [item.description] : []),
+        JSON.stringify(schema),
+        "</tool>",
+      ]
+    }),
+  ].join("\n")
 }
 
 export function prompt(list: Entry[]): string | undefined {

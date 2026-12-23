@@ -1,39 +1,81 @@
 // fork_change - new file
+import { Agent } from "@/agent/agent"
 import { Config } from "@/config/config"
 import { MCP } from "@/mcp"
+import { Permission } from "@/permission"
+import { Session } from "@/session/session"
 import * as McpOnDemand from "@/kilocode/mcp/on-demand"
 import { Tool } from "@/tool/tool"
 import { KeyedMutex } from "@opencode-ai/core/effect/keyed-mutex"
 import { Effect, Schema } from "effect"
 
 const Params = Schema.Struct({
-  action: Schema.Literals(["list", "connect", "disconnect"]).annotate({
-    description: "List servers, connect an on-demand server, or disconnect one.",
+  action: Schema.Literals(["list", "connect", "call", "disconnect"]).annotate({
+    description: "List servers, connect an on-demand server, call one of its tools, or disconnect it.",
   }),
-  name: Schema.optional(Schema.String.annotate({ description: "The MCP server name for connect or disconnect." })),
+  name: Schema.optional(
+    Schema.String.annotate({ description: "The MCP server name for connect, call or disconnect." }),
+  ),
+  tool: Schema.optional(Schema.String.annotate({ description: "The tool to call, as named in the connect result." })),
+  arguments: Schema.optional(
+    Schema.Record(Schema.String, Schema.Unknown).annotate({
+      description: "The input for the called tool, matching its schema.",
+    }),
+  ),
 })
 
 type Meta = {
-  action: "list" | "connect" | "disconnect"
+  action: "list" | "connect" | "call" | "disconnect"
   ok: boolean
   server?: string
   status?: string
+  truncated?: boolean
 }
 
-export const McpTool = Tool.define<typeof Params, Meta, MCP.Service | Config.Service, "mcp">(
+export const McpTool = Tool.define<
+  typeof Params,
+  Meta,
+  MCP.Service | Config.Service | Agent.Service | Session.Service,
+  "mcp"
+>(
   "mcp",
   Effect.gen(function* () {
     const mcp = yield* MCP.Service
     const config = yield* Config.Service
+    const agents = yield* Agent.Service
+    const sessions = yield* Session.Service
     const locks = KeyedMutex.makeUnsafe<string>()
+
+    const connected = Effect.fn("McpTool.connected")(function* (
+      ctx: Tool.Context,
+      name: string,
+      state: "connected" | "already connected",
+    ) {
+      const agent = yield* agents.get(ctx.agent)
+      const session = yield* sessions.get(ctx.sessionID).pipe(Effect.orDie)
+      const ruleset = Permission.merge(agent.permission, session.permission ?? [])
+      const tools = Object.values(Permission.visibleTools(yield* mcp.tools(), ruleset))
+        .filter((item) => item.clientName === name)
+        .map((item) => ({ name: item.def.name, description: item.def.description, inputSchema: item.def.inputSchema }))
+      const instructions = (yield* mcp.instructions()).find((item) => item.name === name)?.instructions
+      return {
+        title: `MCP ${state}`,
+        output: `MCP server "${name}" is ${state}.\n${McpOnDemand.manual(name, tools, instructions)}`,
+        // The schemas must reach the agent whole, so the generic output limit is skipped.
+        metadata: { action: "connect", ok: true, server: name, status: "connected", truncated: false } satisfies Meta,
+      }
+    })
 
     return {
       description:
-        "Use list to report every known MCP server and its status. Use connect only for servers configured with on_demand: true. After a successful connect, inspect the next step's available tools: use `execute` to discover and call this server's permitted tools when offered, otherwise use only directly exposed MCP tools. Use disconnect to release a connected on-demand server and remove its tools from later steps. Unknown, incomplete, disabled, or non-on-demand servers return clear errors.",
+        "Manage on-demand MCP servers and call their tools. Use list to report every known MCP server and its status. Use connect to start a server configured with on_demand: true: the result shows its instructions and the input schema of every tool you may call. Use call to run one of those tools, with the server in `name`, the tool in `tool` and its input in `arguments`. These tools never appear as separate tools. If their schemas are no longer visible in the conversation, use connect again to see them. Use disconnect to release a connected server. Unknown, incomplete, disabled, or non-on-demand servers return clear errors.",
       parameters: Params,
       execute: (params, ctx) =>
         Effect.gen(function* () {
           const cfg = yield* config.get()
+          // Sessions run calls in kilocode/mcp/routed.ts, which reaches the wrapped tools directly.
+          if (params.action === "call")
+            return yield* Effect.die(new Error("MCP tools can only be called from a chat session."))
           if (params.action === "list") {
             const statuses = yield* mcp.status()
             const names = new Set([
@@ -137,11 +179,7 @@ export const McpTool = Tool.define<typeof Params, Meta, MCP.Service | Config.Ser
 
               const statuses = yield* mcp.status()
               if (statuses[name]?.status === "connected") {
-                return {
-                  title: "MCP already connected",
-                  output: `MCP server "${name}" is already connected.`,
-                  metadata: { action: "connect", ok: true, server: name, status: "connected" } satisfies Meta,
-                }
+                return yield* connected(ctx, name, "already connected")
               }
 
               yield* ctx.ask({
@@ -159,11 +197,7 @@ export const McpTool = Tool.define<typeof Params, Meta, MCP.Service | Config.Ser
                 )
               const current = (yield* mcp.status())[name] ?? { status: "disabled" as const }
               if (current.status === "connected") {
-                return {
-                  title: "MCP connected",
-                  output: `MCP server "${name}" status: connected. Check the next step for tools from this server.`,
-                  metadata: { action: "connect", ok: true, server: name, status: "connected" } satisfies Meta,
-                }
+                return yield* connected(ctx, name, "connected")
               }
               if (current.status === "needs_auth") {
                 return {

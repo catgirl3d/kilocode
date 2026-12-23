@@ -260,7 +260,7 @@ Remote servers use this same config format. Kilo Code connects with Streamable H
 
 ## On-demand servers
 
-Set `on_demand` to `true` to keep a server stopped at session initialization and avoid loading its tools until the agent needs it. Add `description` to give the agent a short summary in the on-demand server catalog. The agent uses the `mcp` tool with the `list` and `connect` actions; after `connect`, the server starts and its native tools become available on the next step.
+Set `on_demand` to `true` to keep a server stopped at session initialization and avoid loading its tools until the agent needs it. Add `description` to give the agent a short summary in the on-demand server catalog. The agent uses the `mcp` tool: `connect` starts the server and shows the agent its tools, `call` runs one of them, and `disconnect` stops the server. The tools of an on-demand server never join the agent's own tool list, so connecting or disconnecting it keeps the model's prompt cache. Each tool still uses its own `{server}_{tool}` permission. Agents that may not use `mcp`, such as Ask and Plan by default, see the tools of a connected on-demand server directly.
 
 Setting `enabled` to `false` takes precedence over `on_demand`: the server is excluded from the catalog and cannot be connected through the tool. In network-restricted (sandboxed) sessions, the on-demand catalog and the `mcp` tool are hidden.
 

@@ -6,6 +6,8 @@ import { Agent } from "@/agent/agent"
 import { Effect, Layer } from "effect"
 import { MCP } from "@/mcp"
 import { Config } from "@/config/config"
+import { Session } from "@/session/session"
+import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { Truncate } from "@/tool/truncate"
 import { McpTool } from "@/kilocode/tool/mcp"
 import type { Tool } from "@/tool/tool"
@@ -15,15 +17,16 @@ const it = testEffect(
   Layer.mergeAll(
     LayerNode.compile(MCP.node),
     LayerNode.compile(Config.node),
+    LayerNode.compile(LayerNode.group([Session.node, SessionProjector.node])),
     AppNodeBuilder.build(Agent.node),
     AppNodeBuilder.build(Truncate.node),
   ),
 )
 const stdioFixture = path.join(import.meta.dir, "../../fixture/mcp-lifecycle-stdio.ts")
 const server = { type: "local" as const, command: [process.execPath, stdioFixture], on_demand: true }
-function context(asks: Parameters<Tool.Context["ask"]>[0][]): Tool.Context {
+function context(asks: Parameters<Tool.Context["ask"]>[0][], sessionID = SessionID.make("ses_mcp_tool")): Tool.Context {
   return {
-    sessionID: SessionID.make("ses_mcp_tool"),
+    sessionID,
     messageID: MessageID.make("msg_mcp_tool"),
     callID: "call_mcp_tool",
     agent: "code",
@@ -71,18 +74,45 @@ it.instance(
   () =>
     Effect.gen(function* () {
       const asks: Parameters<Tool.Context["ask"]>[0][] = []
+      const sessions = yield* Session.Service
+      const session = yield* sessions.create({ title: "MCP tool" })
       const tool = yield* McpTool.pipe(Effect.flatMap((info) => info.init()))
-      expect(tool.description).toContain("use `execute`")
-      expect(tool.description).toContain("directly exposed MCP tools")
+      expect(tool.description).toContain("Use call to run one of those tools")
+      expect(tool.description).toContain("These tools never appear as separate tools.")
       expect(tool.description).not.toContain("native tools")
-      const result = yield* tool.execute({ action: "connect", name: "server" }, context(asks))
+      const result = yield* tool.execute({ action: "connect", name: "server" }, context(asks, session.id))
       expect(asks).toHaveLength(1)
       expect(asks[0]).toMatchObject({ permission: "mcp", patterns: ["server"], always: ["server"] })
-      expect(result.output).toContain("Check the next step for tools from this server.")
+      expect(result.output).toContain('MCP server "server" is connected.')
+      expect(result.output).toContain('{ "action": "call", "name": "server", "tool": "<tool>"')
+      expect(result.output).toContain('<tool name="current_directory">')
+      expect(result.output).not.toContain("Check the next step")
       expect(result.output).not.toContain("native tools")
-      expect(result.metadata).toMatchObject({ ok: true, status: "connected" })
+      expect(result.metadata).toMatchObject({ ok: true, status: "connected", truncated: false })
     }),
   { config: { mcp: { server } } },
+)
+it.instance(
+  "returns tool schemas whole when they exceed the output limit",
+  () =>
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const session = yield* sessions.create({ title: "MCP tool" })
+      const tool = yield* McpTool.pipe(Effect.flatMap((info) => info.init()))
+      const result = yield* tool.execute({ action: "connect", name: "server" }, context([], session.id))
+      expect(result.output).toContain("x".repeat(60_000))
+      expect(result.output.endsWith("</tool>")).toBe(true)
+    }),
+  {
+    config: {
+      mcp: {
+        server: {
+          ...server,
+          command: [process.execPath, path.join(import.meta.dir, "../fixture/mcp-on-demand-stdio.ts"), "--large"],
+        },
+      },
+    },
+  },
 )
 it.instance(
   "does not ask or reconnect already connected server",
@@ -90,11 +120,14 @@ it.instance(
     Effect.gen(function* () {
       const asks: Parameters<Tool.Context["ask"]>[0][] = []
       const mcp = yield* MCP.Service
+      const sessions = yield* Session.Service
+      const session = yield* sessions.create({ title: "MCP tool" })
       const tool = yield* McpTool.pipe(Effect.flatMap((info) => info.init()))
-      yield* tool.execute({ action: "connect", name: "server" }, context(asks))
-      const result = yield* tool.execute({ action: "connect", name: "server" }, context(asks))
+      yield* tool.execute({ action: "connect", name: "server" }, context(asks, session.id))
+      const result = yield* tool.execute({ action: "connect", name: "server" }, context(asks, session.id))
       expect(asks).toHaveLength(1)
-      expect(result.output).toContain("already connected")
+      expect(result.output).toContain('MCP server "server" is already connected.')
+      expect(result.output).toContain('<tool name="current_directory">')
       expect((yield* mcp.status()).server?.status).toBe("connected")
     }),
   { config: { mcp: { server } } },
@@ -110,7 +143,7 @@ it.instance(
       expect(result.metadata.ok).toBe(false)
       expect(result.output).toContain('MCP server "server"')
       expect(result.output).toContain("failed")
-      expect(result.output).not.toContain("Check the next step for tools from this server.")
+      expect(result.output).not.toContain("<tool ")
     }),
   {
     config: {
@@ -134,6 +167,7 @@ const authIt = testEffect(
     Layer.mock(Config.Service, {
       get: () => Effect.succeed({ mcp: { auth: { type: "remote", url: "https://example.invalid", on_demand: true } } }),
     }),
+    Layer.mock(Session.Service, { get: () => Effect.succeed({ permission: [] } as never) }),
     AppNodeBuilder.build(Agent.node),
     AppNodeBuilder.build(Truncate.node),
   ),
@@ -149,7 +183,7 @@ authIt.instance(
       expect(result.title).toBe("MCP connect failed")
       expect(result.metadata).toMatchObject({ ok: false, status: "needs_auth" })
       expect(result.output).toContain("kilo mcp auth")
-      expect(result.output).not.toContain("Check the next step for tools from this server.")
+      expect(result.output).not.toContain("<tool ")
     }),
   { git: true },
 )
@@ -225,6 +259,7 @@ const failureIt = testEffect(
         }),
     }),
     Layer.mock(Config.Service, { get: () => Effect.succeed({ mcp: { server } }) }),
+    Layer.mock(Session.Service, { get: () => Effect.succeed({ permission: [] } as never) }),
     AppNodeBuilder.build(Agent.node),
     AppNodeBuilder.build(Truncate.node),
   ),
@@ -257,6 +292,7 @@ const failedIt = testEffect(
         }),
     }),
     Layer.mock(Config.Service, { get: () => Effect.succeed({ mcp: { server } }) }),
+    Layer.mock(Session.Service, { get: () => Effect.succeed({ permission: [] } as never) }),
     AppNodeBuilder.build(Agent.node),
     AppNodeBuilder.build(Truncate.node),
   ),
