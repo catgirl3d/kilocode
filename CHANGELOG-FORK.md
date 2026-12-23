@@ -88,6 +88,7 @@
 
 ### Fixes & Enhancements
 
+- Keep the model's prompt cache when the date changes during a chat: the system prompt no longer carries today's date, and the model reads it from the time of your messages, now shown in your local time (#91).
 - Open the right-click menus of worktrees, sections, tabs, and history rows without a stall in long chats: opening a menu no longer restyles the whole page. A click outside still only closes the menu. File and provider icons are now added to the page only when they are shown, instead of a whole icon set at once.
 - Open a long session history faster: rows add their action buttons when they come on screen instead of all rows adding them at once. When the list refreshes while a delete or tag dialog is open, closing the dialog returns focus to the session's row.
 - Reduce freezes when scrolling VS Code chats with long sub-agent cards and while sub-agents run: rows outside the visible part of a card are no longer rendered, and the transcript stays clickable while it scrolls.

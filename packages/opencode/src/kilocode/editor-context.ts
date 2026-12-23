@@ -33,7 +33,14 @@ export function staticEnvLines(ctx?: EditorContext): string[] {
  * it as a continuation of the user's content (kilocode#13110).
  */
 function timestamp(now: Date): string {
-  return now.toISOString().replace(/\.\d+Z$/, "Z")
+  // fork_change start - local time with its offset, so the model also knows the user's current date
+  const offset = -now.getTimezoneOffset()
+  const local = new Date(now.getTime() + offset * 60_000).toISOString().replace(/\.\d+Z$/, "")
+  const abs = Math.abs(offset)
+  const pad = (n: number) => n.toString().padStart(2, "0")
+  const zone = offset === 0 ? "Z" : `${offset > 0 ? "+" : "-"}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
+  return `${local}${zone} (${now.toDateString().slice(0, 3)})`
+  // fork_change end
 }
 
 export function environmentDetails(ctx?: EditorContext, now = new Date()): string {
