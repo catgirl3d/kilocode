@@ -36,6 +36,7 @@ import * as ManagedTools from "@/kilocode/permission/managed-tools"
 import * as ToolNetwork from "@/kilocode/sandbox/network"
 import { McpApps } from "@/kilocode/mcp/apps"
 import * as McpRouted from "@/kilocode/mcp/routed" // [fork]
+import { KiloModePrefixV1 } from "@/kilocode/session/mode-prefix-v1" // [fork]
 import { BoardEnabled } from "@/kilocode/board/enabled"
 import { KiloCodeMode } from "@/kilocode/tool/code-mode" // kilocode_change
 import { KiloSnapshotMutation } from "@/kilocode/snapshot/mutation" // [fork]
@@ -73,6 +74,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   memoryCache: MemoryMarker.Cache // kilocode_change
   // kilocode_change start
   notify?: <T extends Tool.ExecuteResult>(tool: string, output: T, signal?: AbortSignal) => Effect.Effect<T>
+  prefix?: KiloModePrefixV1.Prefix // [fork] whose tool list the request carries
   // kilocode_change end
 }) {
   const tools: Record<string, AITool> = {}
@@ -241,7 +243,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     modelID: ModelV2.ID.make(input.model.api.id),
     providerID: input.model.providerID,
     family: input.model.family, // kilocode_change
-    agent: input.agent,
+    agent: input.prefix?.agent ?? input.agent, // kilocode_change - [fork] its texts stay the same in every mode
     permission: input.session.permission,
     networkRestricted: restricted, // kilocode_change - let the registry suppress code-mode in restricted sessions
   })) {
@@ -711,7 +713,10 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     // kilocode_change end
   }
 
-  return McpRouted.attach(tools, deferred) // kilocode_change - [fork] let `mcp` run the deferred tools
+  // kilocode_change start - [fork] let `mcp` run the deferred tools, then refuse what the current mode may not use
+  const attached = McpRouted.attach(tools, deferred)
+  return input.prefix ? KiloModePrefixV1.gate({ ...input, tools: attached, prefix: input.prefix }) : attached
+  // kilocode_change end
 })
 
 function toRecord(value: unknown) {
