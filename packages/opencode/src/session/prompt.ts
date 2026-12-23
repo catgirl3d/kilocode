@@ -7,6 +7,7 @@ import { SessionV1 } from "@opencode-ai/core/v1/session"
 import os from "os"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt" // kilocode_change
 import { KiloPromptCacheV1 } from "@/kilocode/session/prompt-cache-v1" // kilocode_change - [fork] prompt-cache layout
+import { KiloModePrefixV1 } from "@/kilocode/session/mode-prefix-v1" // kilocode_change - [fork] prompt-cache layout
 import { KiloAttachment } from "@/kilocode/session/attachment" // kilocode_change
 import { unavailable } from "@/kilocode/provider/catalog-recovery" // kilocode_change
 import { BoardContext } from "@/kilocode/board/context" // kilocode_change
@@ -1912,11 +1913,14 @@ export const layer = Layer.effect(
         }
         const maxSteps = agent.steps ?? Infinity
         const isLastStep = step >= maxSteps
-        msgs = yield* SessionReminders.apply({ messages: msgs, agent, session }).pipe(
+        // kilocode_change start - [fork] modes share one request prefix
+        const prefix = yield* KiloModePrefixV1.resolve({ agents, agent, session, msgs, cfg: yield* config.get() })
+        msgs = yield* SessionReminders.apply({ messages: msgs, agent, session, prefix }).pipe(
           Effect.provideService(RuntimeFlags.Service, flags),
           Effect.provideService(FSUtil.Service, fsys),
           Effect.provideService(Session.Service, sessions),
         )
+        // kilocode_change end
 
         const msg: MessageV2.Assistant = {
           id: MessageID.ascending(),
@@ -1980,6 +1984,7 @@ export const layer = Layer.effect(
             goalOps: goals, // kilocode_change
             memoryCache, // kilocode_change
             notify, // kilocode_change
+            prefix, // kilocode_change - [fork]
           }).pipe(
             Effect.provideService(Plugin.Service, plugin),
             Effect.provideService(Permission.Service, permission),
@@ -2026,13 +2031,13 @@ export const layer = Layer.effect(
           // kilocode_change end
           // kilocode_change start - persistently prune stale tool outputs when payload is already large
           const [skills, env, mem, instructions, mcpInstructions] = yield* Effect.all([
-            sys.skills(agent),
+            sys.skills(prefix.agent), // [fork]
             // [fork] stable env shell across synthetic prompts
             sys.environment(model, KiloPromptCacheV1.envContext({ sessionID, msgs, editor: lastUser.editorContext })),
             KiloSessionPrompt.memoryInject({ ctx, sessionID, record: step === 1, cache: memoryCache }), // kilocode_change
             // [fork] pinned per session; a changed file is announced in the user message instead
             KiloPromptCacheV1.instructions({ sessionID, msgs, user: lastUser.id, load: instruction.system() }),
-            sys.mcp(agent, KiloSessionPrompt.guardPermissions({ agent, session }), stepNetworkRestricted), // [fork] the same rules as the tool list
+            sys.mcp(prefix.agent, KiloModePrefixV1.rules({ agent: prefix.agent, session }), stepNetworkRestricted), // [fork] the same rules as the tool list
           ])
           KiloPromptCacheV1.injectMemory({ msgs, blocks: mem }) // [fork] memory in first user message
           let modelMsgs = yield* MessageV2.toModelMessagesEffect(msgs, model).pipe(
@@ -2068,6 +2073,7 @@ export const layer = Layer.effect(
             user: lastUser,
             agent,
             permission: KiloSessionPrompt.guardPermissions({ agent, session }),
+            prefix: prefix.agent, // [fork]
             // kilocode_change end
             sessionID,
             parentSessionID: session.parentID,
