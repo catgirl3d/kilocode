@@ -175,7 +175,7 @@ Tool permissions: `read`, `edit`, `glob`, `grep`, `list`, `bash`, `task`, `webfe
 }
 ```
 
-`on_demand: true` keeps the server stopped at session start; the agent manages it with the built-in `mcp` tool (`list` / `connect` / `call` / `disconnect` actions): `connect` starts the server and shows its tools, `call` runs one of them, and `disconnect` releases the server. `connect` and `disconnect` use the `mcp` permission key; `call` uses the key of the called tool, `{server}_{tool}`. Agents that may not use `mcp` (Ask and Plan by default) see the tools of a connected on-demand server directly. `description` feeds the on-demand catalog. `enabled: false` takes precedence (excluded and not connectable). In network-restricted sessions both the on-demand catalog and the `mcp` tool are hidden.
+`on_demand: true` keeps the server stopped at session start; the agent manages it with the built-in `mcp` tool (`list` / `connect` / `call` / `disconnect` actions): `connect` starts the server and shows its tools, `call` runs one of them, and `disconnect` releases the server. `connect` and `disconnect` use the `mcp` permission key; `call` uses the key of the called tool, `{server}_{tool}`. Ask and Plan ask for `mcp` even when the global `permission` allows it, unless auto-approve is on; `agent.ask.permission.mcp` or `agent.plan.permission.mcp` changes that, and a global `deny` still applies. Agents that may not use `mcp` see the tools of a connected on-demand server directly. `description` feeds the on-demand catalog. `enabled: false` takes precedence (excluded and not connectable). In network-restricted sessions both the on-demand catalog and the `mcp` tool are hidden.
 
 Disable an inherited server: `{ "server-name": { "enabled": false } }`.
 
