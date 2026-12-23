@@ -38,6 +38,7 @@ type PrepareInput = {
   readonly model: Provider.Model
   readonly agent: Agent.Info
   readonly permission?: PermissionV1.Ruleset
+  readonly prefix?: Pick<Agent.Info, "prompt"> // kilocode_change - [fork] see StreamInput.prefix
   readonly system: string[]
   readonly messages: ModelMessage[]
   readonly small?: boolean
@@ -69,12 +70,13 @@ const mergeOptions = (target: Record<string, any>, source: Record<string, any> |
 export const prepare = Effect.fn("LLMRequestPrep.prepare")(function* (input: PrepareInput) {
   const isOpenaiOauth = input.provider.id === "openai" && input.auth?.type === "oauth"
   const includePersona = KilocodeSystemPrompt.shouldIncludePersona(input.agent.name) // kilocode_change
+  const prompt = (input.prefix ?? input.agent).prompt // kilocode_change - [fork] modes share one request prefix
   const system = [
     [
       // kilocode_change start - soul defines core identity and personality
       ...(isOpenaiOauth || !includePersona ? [] : [SystemPrompt.soul()]),
       // kilocode_change end
-      ...(input.agent.prompt ? [input.agent.prompt] : SystemPrompt.provider(input.model)),
+      ...(prompt ? [prompt] : SystemPrompt.provider(input.model)), // kilocode_change - [fork]
       ...input.system,
       ...(input.user.system ? [input.user.system] : []),
     ]
@@ -196,7 +198,11 @@ export const prepare = Effect.fn("LLMRequestPrep.prepare")(function* (input: Pre
   const attr = KiloSession.attribution(input.sessionID)
   // kilocode_change end
 
-  const tools = resolveTools(input)
+  // kilocode_change start - [fork] tools of a shared prefix are already gated, only the user's toggles are left
+  const tools = input.prefix
+    ? Record.filter(input.tools, (_, k) => input.user.tools?.[k] !== false)
+    : resolveTools(input)
+  // kilocode_change end
   // Codex parity: OpenAI Responses-family providers hardcode `strict: false`
   // on every function tool so MCP-sourced and dynamic schemas that don't
   // satisfy OpenAI's structured-outputs constraints still register.
