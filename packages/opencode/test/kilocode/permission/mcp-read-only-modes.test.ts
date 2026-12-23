@@ -125,9 +125,9 @@ for (const mode of ["ask", "plan"] as const) {
     { config: { mcp } },
   )
 
-  for (const [label, policy] of [
-    ["asks for mcp", tools("ask")],
-    ["turns auto-approve off", { client_configuration: { disable_auto_approve: true } }],
+  for (const [label, policy, always] of [
+    ["asks for mcp", tools("ask"), []],
+    ["turns auto-approve off", { client_configuration: { disable_auto_approve: true } }, ["docs"]],
   ] as const) {
     it.instance(
       `${mode} mode still waits for an answer under auto-approve when the organization ${label}`,
@@ -137,7 +137,7 @@ for (const mode of ["ask", "plan"] as const) {
         yield* managed(policy)
         const asked = yield* connect(mode).pipe(Effect.forkScoped)
         const request = yield* pending
-        expect(request).toMatchObject({ permission: "mcp", patterns: ["docs"], always: [], managed: { revision: 1 } })
+        expect(request).toMatchObject({ permission: "mcp", patterns: ["docs"], always, managed: { revision: 1 } })
         yield* permission.reply({ requestID: request.id, reply: "once", interactive: true })
         expect(yield* Fiber.join(asked)).toMatchObject({ source: "manual" })
       }),
