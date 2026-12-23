@@ -2030,7 +2030,8 @@ export const layer = Layer.effect(
             // [fork] stable env shell across synthetic prompts
             sys.environment(model, KiloPromptCacheV1.envContext({ sessionID, msgs, editor: lastUser.editorContext })),
             KiloSessionPrompt.memoryInject({ ctx, sessionID, record: step === 1, cache: memoryCache }), // kilocode_change
-            instruction.system().pipe(Effect.orDie),
+            // [fork] pinned per session; a changed file is announced in the user message instead
+            KiloPromptCacheV1.instructions({ sessionID, msgs, user: lastUser.id, load: instruction.system() }),
             sys.mcp(agent, session.permission, stepNetworkRestricted),
           ])
           KiloPromptCacheV1.injectMemory({ msgs, blocks: mem }) // [fork] memory in first user message
