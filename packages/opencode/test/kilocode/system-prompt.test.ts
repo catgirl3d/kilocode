@@ -193,6 +193,20 @@ describe("environmentDetails", () => {
 
     expect(result).toContain("Message time: 2026-08-24T12:34:56Z")
   })
+
+  test.each([
+    ["Europe/Kyiv", "2026-12-23T22:30:00Z", "2026-12-24T00:30:00+02:00 (Thu)"],
+    ["Europe/Kyiv", "2026-08-24T12:34:56Z", "2026-08-24T15:34:56+03:00 (Mon)"],
+    ["America/St_Johns", "2026-12-24T02:00:00Z", "2026-12-23T22:30:00-03:30 (Wed)"],
+  ])("formats the message time in the local timezone %s", (zone, utc, local) => {
+    const previous = process.env.TZ
+    process.env.TZ = zone
+    try {
+      expect(environmentDetails({}, new Date(utc))).toContain(`Message time: ${local}\n`)
+    } finally {
+      process.env.TZ = previous ?? "UTC"
+    }
+  })
 })
 
 describe("KiloSessionPrompt.injectEditorContext", () => {
