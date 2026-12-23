@@ -117,7 +117,10 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     })
   // kilocode_change end
   const restricted = yield* SandboxPolicy.networkRestricted(input.session.id) // kilocode_change
-  const routed = McpRouted.servers(cfg, Permission.merge(input.agent.permission, input.session.permission ?? [])) // kilocode_change - [fork] on-demand servers reached through `mcp`
+  // kilocode_change start - [fork] on-demand servers reached through `mcp`, by the rules that filter the tool list
+  const rules = KiloSessionPrompt.guardPermissions(input)
+  const routed = McpRouted.servers(cfg, Permission.merge(input.agent.permission, rules))
+  // kilocode_change end
   const sandboxed = (yield* SandboxPolicy.status(input.session.id)).enabled // kilocode_change
 
   // kilocode_change start - [fork] snapshot mutation detection

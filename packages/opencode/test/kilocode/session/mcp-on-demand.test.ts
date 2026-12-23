@@ -227,20 +227,87 @@ it.instance(
   60_000,
 )
 
+for (const mode of ["ask", "plan"]) {
+  it.instance(
+    `${mode} mode asks to connect and to call, and keeps the prefix`,
+    Effect.gen(function* () {
+      const run = yield* setup({ permission: allow, mcp: { fixture: server({ on_demand: true }) } })
+      yield* run.llm.push(
+        reply().tool("mcp", { action: "connect", name: "fixture" }),
+        reply().tool("mcp", { action: "call", name: "fixture", tool: "echo", arguments: { value: "ping" } }),
+        reply().text("done").stop(),
+      )
+      const active = yield* Effect.forkChild(
+        run.prompt.prompt({ sessionID: run.session.id, agent: mode, parts: [{ type: "text", text: "look it up" }] }),
+      )
+      for (const key of ["mcp", "fixture_echo"]) {
+        const pending = yield* pollWithTimeout(
+          run.permission.list().pipe(Effect.map((items) => items.find((item) => item.permission === key))),
+          `${key} permission did not arrive`,
+          "10 seconds",
+        )
+        yield* run.permission.reply({ requestID: pending.id, reply: "once" })
+      }
+      yield* Fiber.join(active)
+      const requests = bodies(yield* run.llm.hits)
+      expect(requests).toHaveLength(3)
+      expect(names(requests[0])).toContain("mcp")
+      expect(names(requests[0])).not.toContain("fixture_echo")
+      expect(text(system(requests[0]))).toContain("<mcp_servers_on_demand>")
+      for (const body of requests) {
+        expect(body.tools).toEqual(requests[0].tools)
+        expect(system(body)).toEqual(system(requests[0]))
+      }
+      grows(requests)
+      expect(text(last(requests[2]))).toBe('{"value":"ping"}')
+    }),
+    60_000,
+  )
+}
+
 it.instance(
-  "keeps direct tools for an agent that may not use mcp",
+  "plan mode does not offer a denied tool under a session allow-all",
   Effect.gen(function* () {
-    const run = yield* setup({ mcp: { fixture: server({ on_demand: true }) } })
+    const run = yield* setup({
+      permission: { ...allow, fixture_echo: "deny" },
+      mcp: { fixture: server({ on_demand: true }) },
+    })
+    yield* run.sessions.setPermission({
+      sessionID: run.session.id,
+      permission: [{ permission: "*", pattern: "*", action: "allow" }],
+    })
     yield* run.mcp.connect("fixture")
-    yield* run.llm.push(reply().text("done").stop())
+    yield* run.llm.push(reply().tool("mcp", { action: "connect", name: "fixture" }), reply().text("done").stop())
     yield* run.prompt.prompt({ sessionID: run.session.id, agent: "plan", parts: [{ type: "text", text: "plan" }] })
-    const [request] = bodies(yield* run.llm.hits)
-    expect(names(request)).toContain("fixture_echo")
-    expect(names(request)).not.toContain("mcp")
-    expect(text(system(request))).toContain("Fixture server instructions.")
+    const requests = bodies(yield* run.llm.hits)
+    expect(requests).toHaveLength(2)
+    const connected = text(last(requests[1]))
+    expect(connected).toContain('<tool name="fail">')
+    expect(connected).not.toContain('<tool name="echo">')
   }),
   60_000,
 )
+
+for (const [label, permission] of [
+  ["", []],
+  [" under a session allow-all", [{ permission: "*", pattern: "*", action: "allow" }]],
+] as const) {
+  it.instance(
+    `keeps direct tools for an agent that may not use mcp${label}`,
+    Effect.gen(function* () {
+      const run = yield* setup({ permission: { mcp: "deny" }, mcp: { fixture: server({ on_demand: true }) } })
+      yield* run.sessions.setPermission({ sessionID: run.session.id, permission: [...permission] })
+      yield* run.mcp.connect("fixture")
+      yield* run.llm.push(reply().text("done").stop())
+      yield* run.prompt.prompt({ sessionID: run.session.id, agent: "plan", parts: [{ type: "text", text: "plan" }] })
+      const [request] = bodies(yield* run.llm.hits)
+      expect(names(request)).toContain("fixture_echo")
+      expect(names(request)).not.toContain("mcp")
+      expect(text(system(request))).toContain("Fixture server instructions.")
+    }),
+    60_000,
+  )
+}
 
 it.instance(
   "keeps the prefix with Code Mode on",
