@@ -536,6 +536,8 @@ export namespace KiloSessionPrompt {
     await fs.mkdir(dir, { recursive: true })
   }
 
+  export const PLAN_FILE = "## Plan File" // fork_change
+
   /**
    * Injects plan-specific reminders into the user message when using the plan agent.
    * Ensures the plan file directory exists and tells the agent where to write.
@@ -574,7 +576,7 @@ export namespace KiloSessionPrompt {
       ? `The current saved plan file is ${target}. Read and edit this file when refining the plan.`
       : `Use any exact plan file path from user or project instructions unchanged. If only a directory is specified, create the plan there; otherwise create it in ${dir}. For generated filenames, use ${time}-<concise-kebab-case-suffix>.md, choosing the suffix from the plan details, for example ${time}-database-cache-plan.md.`
     const body = [
-      "## Plan File",
+      PLAN_FILE, // fork_change
       info,
       "Use the chosen plan path as the main plan file. Do not write or edit other files unless the user explicitly asks and your permissions allow it.",
       "Project/user instructions about plan location (for example plans/ or .plans/) are authorized when permissions allow them; they do not conflict with this reminder. When finalizing, call plan_exit with the path of the plan file you wrote.",
