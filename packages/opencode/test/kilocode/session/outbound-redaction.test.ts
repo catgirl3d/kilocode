@@ -209,7 +209,8 @@ const it = testEffect(AppNodeBuilder.build(LayerNode.group([LLM.node, Provider.n
 // The codex auth loader rewrites /responses to the real ChatGPT backend, so the OAuth
 // case runs without builtin plugins and the local capture server stays authoritative.
 function pluginLayer() {
-  const trigger = ((_name: string, _input: unknown, output: unknown) => Effect.sync(() => output)) as Plugin.Interface["trigger"]
+  const trigger = ((_name: string, _input: unknown, output: unknown) =>
+    Effect.sync(() => output)) as Plugin.Interface["trigger"]
   return Layer.mock(Plugin.Service)({
     init: () => Effect.void,
     list: () => Effect.succeed([]),
@@ -584,10 +585,7 @@ describe("outbound redaction boundary", () => {
     () =>
       Effect.gen(function* () {
         const request = waitRequest("/chat/completions", createChatStream())
-        const resolved = yield* Provider.use.getModel(
-          ProviderV2.ID.make("openrouter"),
-          ModelV2.ID.make(openrouter.id),
-        )
+        const resolved = yield* Provider.use.getModel(ProviderV2.ID.make("openrouter"), ModelV2.ID.make(openrouter.id))
         const details: Array<Record<string, string>> = [
           { type: "reasoning.text", text: `API_KEY=${KEY}` },
           { type: "reasoning.summary", summary: `API_KEY=${KEY}` },

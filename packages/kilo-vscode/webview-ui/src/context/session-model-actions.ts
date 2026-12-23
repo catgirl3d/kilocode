@@ -1,6 +1,6 @@
 // fork_change - new file
 import { batch } from "solid-js"
-import type { ModelSelection } from "../types/messages"
+import type { ModelSelectedMessage, ModelSelection } from "../types/messages"
 import { DEFAULT_VARIANT, preserveVariant, variantKey } from "./session-variant-store"
 import type { createModelSelector } from "./session-model-selector"
 import type { createSessionVariants } from "./session-variants"
@@ -16,6 +16,21 @@ interface Deps {
   findModel: ReturnType<typeof useProvider>["findModel"]
   rememberEffort: (agent: string, model: ModelSelection, value: string) => void
   clear: (id: string) => void
+}
+
+export function publishModelSelection(
+  selected: () => ModelSelection | null,
+  post: (message: ModelSelectedMessage) => void,
+) {
+  let published = ""
+  return () => {
+    const model = selected()
+    if (!model) return
+    const key = `${model.providerID}/${model.modelID}`
+    if (key === published) return
+    published = key
+    post({ type: "modelSelected", providerID: model.providerID, modelID: model.modelID })
+  }
 }
 
 export function createSessionModelActions(deps: Deps) {
