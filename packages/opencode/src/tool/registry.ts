@@ -33,6 +33,7 @@ import { Provider } from "@/provider/provider"
 import { WebSearchTool } from "./websearch"
 import { KiloToolRegistry } from "../kilocode/tool/registry" // kilocode_change
 import { KiloCodeMode } from "../kilocode/tool/code-mode" // kilocode_change
+import * as McpRouted from "../kilocode/mcp/routed" // kilocode_change - [fork] on-demand servers stay out of the catalog
 import { Notebook } from "@/kilocode/notebook/service" // kilocode_change
 import { AgentManager } from "@/kilocode/agent-manager/service" // kilocode_change
 import { Wakeup } from "@/kilocode/wakeup" // kilocode_change
@@ -421,7 +422,14 @@ const layer = Layer.effect(
       if (!mode) return
       // kilocode_change end
       const ruleset = Permission.merge(input.agent.permission, input.permission ?? [])
-      const tools = Permission.visibleTools(yield* mcp.tools(), ruleset)
+      // kilocode_change start - [fork] tools of on-demand servers are reached through `mcp`, not `execute`
+      const routed = McpRouted.servers(cfg, ruleset)
+      const tools = Object.fromEntries(
+        Object.entries(Permission.visibleTools(yield* mcp.tools(), ruleset)).filter(
+          ([, item]) => !routed.has(item.clientName),
+        ),
+      )
+      // kilocode_change end
       if (Object.keys(tools).length === 0) return
       // kilocode_change start - describe the catalog with the resolved Code Mode module
       return mode.describeCatalog(tools, Object.keys(yield* mcp.clients()).map(McpCatalog.sanitize))
