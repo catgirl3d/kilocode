@@ -70,8 +70,9 @@ describe("MCP on-demand helpers", () => {
         regular: { type: "local" },
       },
     } as never
-    expect(OnDemand.entries(cfg, { connected: { status: "connected" } })).toEqual([
+    expect(OnDemand.entries(cfg)).toEqual([
       { name: "alpha", description: "x".repeat(200) },
+      { name: "connected" },
       { name: "zed", description: "z server" },
     ])
   })
@@ -79,6 +80,38 @@ describe("MCP on-demand helpers", () => {
     expect(OnDemand.prompt([])).toBeUndefined()
     expect(OnDemand.prompt([{ name: 'a<&"', description: 'd<&"' }])).toBe(
       '<mcp_servers_on_demand>\n  <server name="a&lt;&amp;&quot;" description="d&lt;&amp;&quot;" />\n</mcp_servers_on_demand>',
+    )
+  })
+  test("renders the connect result with instructions and schemas", () => {
+    expect(OnDemand.manual("docs", [], "Read first.")).toBe("It has no tools this agent may call.")
+    const schema = {
+      $schema: "http://json-schema.org/draft-07/schema#",
+      type: "object",
+      properties: { q: { type: "string" } },
+    }
+    expect(
+      OnDemand.manual("docs", [{ name: "search", description: "Find pages", inputSchema: schema }], "Read first."),
+    ).toBe(
+      [
+        'Call its tools with { "action": "call", "name": "docs", "tool": "<tool>", "arguments": { ... } }.',
+        "<mcp_instructions>",
+        "Read first.",
+        "</mcp_instructions>",
+        '<tool name="search">',
+        "Find pages",
+        '{"type":"object","properties":{"q":{"type":"string"}}}',
+        "</tool>",
+      ].join("\n"),
+    )
+  })
+  test("omits instructions and descriptions the server did not give", () => {
+    expect(OnDemand.manual("docs", [{ name: "ping", inputSchema: { type: "object" } }])).toBe(
+      [
+        'Call its tools with { "action": "call", "name": "docs", "tool": "<tool>", "arguments": { ... } }.',
+        '<tool name="ping">',
+        '{"type":"object"}',
+        "</tool>",
+      ].join("\n"),
     )
   })
   test("controls visibility", () => {
@@ -92,7 +125,7 @@ describe("MCP on-demand helpers", () => {
   test("excludes type-less on-demand overrides consistently", () => {
     const name = "partial"
     const cfg = { mcp: { [name]: { on_demand: true } } } as never
-    expect(OnDemand.entries(cfg, {})).toEqual([])
+    expect(OnDemand.entries(cfg)).toEqual([])
     expect(OnDemand.visible(cfg, false)).toBe(false)
     expect(OnDemand.connectable(cfg, name)).toEqual({
       ok: false,
