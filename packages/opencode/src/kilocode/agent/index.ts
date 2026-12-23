@@ -13,6 +13,7 @@ import { parse as parseJsonc } from "jsonc-parser" // fork_change
 import type { RuntimeFlags } from "@/effect/runtime-flags"
 import { BoardEnabled } from "@/kilocode/board/enabled"
 import { pattern } from "@/kilocode/mcp/tool-id"
+import * as McpOnDemand from "@/kilocode/mcp/on-demand" // fork_change
 import { KilocodeConfigSources } from "../config/sources"
 import { envGuards } from "@opencode-ai/core/kilocode/shell-env-files"
 import { KilocodeJsonc } from "../config/jsonc" // fork_change
@@ -384,6 +385,7 @@ export function getMcpRules(cfg: Config.Info): Record<string, "allow" | "ask" | 
   for (const key of Object.keys(cfg.mcp ?? {})) {
     rules[pattern(key)] = "ask"
   }
+  if (McpOnDemand.visible(cfg, false)) rules.mcp = "ask" // fork_change - connecting a server needs the same approval
   return rules
 }
 
