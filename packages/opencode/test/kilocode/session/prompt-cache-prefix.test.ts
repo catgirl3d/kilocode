@@ -1,10 +1,12 @@
 import path from "path"
 import { expect, setSystemTime } from "bun:test"
-import { Effect } from "effect"
+import { Effect, Fiber } from "effect"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Global } from "@opencode-ai/core/global"
+import { ModelV2 } from "@opencode-ai/core/model"
+import { ProviderV2 } from "@opencode-ai/core/provider"
 import { KiloMemory } from "@kilocode/kilo-memory/effect"
 import { Agent } from "@/agent/agent"
 import * as MCP from "@/mcp"
@@ -14,6 +16,7 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { Permission } from "@/permission"
 import { Question } from "@/question"
 import { Session } from "@/session/session"
+import { SessionCompaction } from "@/session/compaction"
 import { SessionPrompt } from "@/session/prompt"
 import { SessionStatus } from "@/session/status"
 import { SessionRunState } from "@/session/run-state"
@@ -27,6 +30,7 @@ const it = testEffect(
   LayerNode.compile(
     LayerNode.group([
       SessionPrompt.node,
+      SessionCompaction.node,
       Session.node,
       SessionProjector.node,
       SessionStatus.node,
@@ -128,6 +132,30 @@ const text = (input: Record<string, unknown>) => {
 
 const occurrences = (input: unknown, value: string) => JSON.stringify(input).split(value).length - 1
 
+const list = (body: Record<string, unknown>) => {
+  const items = body.messages
+  if (!Array.isArray(items)) throw new Error("Expected model messages")
+  return items.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+}
+
+const last = (body: Record<string, unknown>) => {
+  const item = list(body).at(-1)
+  if (!item) throw new Error("Expected a model message")
+  return item
+}
+
+const grows = (requests: Record<string, unknown>[]) => {
+  for (const [index, body] of requests.slice(1).entries()) {
+    const previous = list(requests[index])
+    expect(list(body).slice(0, previous.length)).toEqual(previous)
+  }
+}
+
+const agents = Effect.fnUntraced(function* (directory: string, value: string) {
+  const fs = yield* FSUtil.Service
+  yield* fs.writeWithDirs(path.join(directory, "AGENTS.md"), value)
+})
+
 it.instance(
   "keeps the env shell line when a synthetic prompt has no editor context",
   Effect.gen(function* () {
@@ -215,6 +243,132 @@ it.instance(
     expect(requests).toHaveLength(2)
     expect(system(requests[1])).toEqual(system(requests[0]))
     expect(text(message(requests[1], 3))).toContain(`Message time: ${next.toISOString().slice(0, 10)}T`)
+  }),
+  30_000,
+)
+
+it.instance(
+  "keeps the system prompt and announces a changed AGENTS.md once",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    yield* agents(run.instance.directory, "rule one")
+    yield* run.llm.push(
+      reply().text("one").stop(),
+      reply().tool("glob", { pattern: "*.json" }),
+      reply().text("two").stop(),
+      reply().text("three").stop(),
+    )
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "first" }] })
+    yield* agents(run.instance.directory, "rule two")
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "second" }] })
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "third" }] })
+    const requests = bodies(yield* run.llm.hits)
+    expect(requests).toHaveLength(4)
+    for (const body of requests) expect(system(body)).toEqual(system(requests[0]))
+    expect(text(system(requests[0]))).toContain("rule one")
+    grows(requests)
+    const second = last(requests[1])
+    expect(occurrences(text(second), "<instructions_update>")).toBe(1)
+    expect(text(second)).toContain(path.join(run.instance.directory, "AGENTS.md"))
+    expect(text(second)).not.toContain("rule two")
+    expect(text(last(requests[0]))).not.toContain("<instructions_update>")
+    expect(text(last(requests[3]))).not.toContain("<instructions_update>")
+  }),
+  30_000,
+)
+
+it.instance(
+  "keeps the system prompt when AGENTS.md changes in the middle of a turn",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    yield* agents(run.instance.directory, "rule one")
+    const gate = Promise.withResolvers<void>()
+    yield* run.llm.push(reply().wait(gate.promise).tool("glob", { pattern: "*.json" }), reply().text("done").stop())
+    const active = yield* Effect.forkChild(
+      run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "first" }] }),
+    )
+    yield* run.llm.wait(1)
+    yield* agents(run.instance.directory, "rule two")
+    gate.resolve()
+    yield* Fiber.join(active)
+    const requests = bodies(yield* run.llm.hits)
+    expect(requests).toHaveLength(2)
+    expect(text(system(requests[0]))).toContain("rule one")
+    expect(system(requests[1])).toEqual(system(requests[0]))
+    expect(JSON.stringify(requests)).not.toContain("<instructions_update>")
+  }),
+  30_000,
+)
+
+it.instance(
+  "announces when AGENTS.md matches the system prompt again",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    yield* agents(run.instance.directory, "rule one")
+    yield* run.llm.push(reply().text("one").stop(), reply().text("two").stop(), reply().text("three").stop())
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "first" }] })
+    yield* agents(run.instance.directory, "rule two")
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "second" }] })
+    yield* agents(run.instance.directory, "rule one")
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "third" }] })
+    const requests = bodies(yield* run.llm.hits)
+    expect(requests).toHaveLength(3)
+    for (const body of requests) expect(system(body)).toEqual(system(requests[0]))
+    expect(text(last(requests[2]))).toContain("match the system prompt again")
+    grows(requests)
+  }),
+  30_000,
+)
+
+it.instance(
+  "rebuilds the system prompt when the list of instruction files changes",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    const fs = yield* FSUtil.Service
+    yield* agents(run.instance.directory, "rule one")
+    yield* run.llm.push(reply().text("one").stop(), reply().text("two").stop())
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "first" }] })
+    yield* fs.remove(path.join(run.instance.directory, "AGENTS.md"))
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "second" }] })
+    const requests = bodies(yield* run.llm.hits)
+    expect(requests).toHaveLength(2)
+    expect(text(system(requests[0]))).toContain("rule one")
+    expect(text(system(requests[1]))).not.toContain("rule one")
+    expect(JSON.stringify(requests[1])).not.toContain("<instructions_update>")
+  }),
+  30_000,
+)
+
+it.instance(
+  "takes the current AGENTS.md after compaction",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    const compaction = yield* SessionCompaction.Service
+    yield* agents(run.instance.directory, "rule one")
+    yield* run.llm.push(
+      reply().text("one").stop(),
+      reply().text("two").stop(),
+      reply().text("summary").stop(),
+      reply().text("three").stop(),
+    )
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "first" }] })
+    yield* agents(run.instance.directory, "rule two")
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "second" }] })
+    yield* compaction.create({
+      sessionID: run.session.id,
+      agent: "code",
+      model: { providerID: ProviderV2.ID.make("test"), modelID: ModelV2.ID.make("test-model") },
+      auto: false,
+    })
+    yield* run.prompt.loop({ sessionID: run.session.id })
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "third" }] })
+    const requests = bodies(yield* run.llm.hits)
+    expect(requests).toHaveLength(4)
+    expect(text(system(requests[1]))).toContain("rule one")
+    expect(occurrences(text(last(requests[1])), "<instructions_update>")).toBe(1)
+    expect(text(system(requests[3]))).toContain("rule two")
+    expect(text(system(requests[3]))).not.toContain("rule one")
+    expect(JSON.stringify(requests[3])).not.toContain("<instructions_update>")
   }),
   30_000,
 )
