@@ -49,7 +49,15 @@ const { post } = await import("../../webview-ui/src/utils/webview-message")
 /** Feeds the account the host pushed, so the component reads the real last-known profile. */
 const View = () => {
   const server = useServer()
-  return <ProfileView profileData={server.profileData()} deviceAuth={{ status: "idle" }} onLogin={() => {}} />
+  return (
+    <ProfileView
+      profileData={server.profileData()}
+      deviceAuth={{ status: "idle" }}
+      onLogin={() => {}}
+      onReconnect={() => {}}
+      onConfirmReconnect={() => {}}
+    />
+  )
 }
 
 const root = document.createElement("div")

@@ -27,7 +27,7 @@ import { useLanguage } from "./language"
 import { createCostAlertHandler } from "./cost-alert"
 import { createMcpAuth } from "./mcp-auth"
 // fork_change start
-import { createSessionModelActions } from "./session-model-actions"
+import { createSessionModelActions, publishModelSelection } from "./session-model-actions"
 import { createSessionFavorites } from "./model-favorites"
 import { createSessionShake } from "./session-shake"
 import { createDeferredSends } from "./session-deferred"
@@ -583,17 +583,7 @@ export const SessionProvider: ParentComponent = (props) => {
     const id = sessionID ?? currentSessionID() ?? COMPOSER
     return getSelected(preferences(), environment(), id, agentForScope(id))
   }
-
-  let published = ""
-  createEffect(() => {
-    const model = selected()
-    if (!model) return
-    const key = `${model.providerID}/${model.modelID}`
-    if (key === published) return
-    published = key
-    vscode.postMessage({ type: "modelSelected", providerID: model.providerID, modelID: model.modelID })
-  })
-
+  createEffect(publishModelSelection(selected, (message) => vscode.postMessage(message))) // fork_change
   function pushRecent(selection: ModelSelection) {
     const key = `${selection.providerID}/${selection.modelID}`
     const filtered = store.recentModels.filter((r) => `${r.providerID}/${r.modelID}` !== key)
