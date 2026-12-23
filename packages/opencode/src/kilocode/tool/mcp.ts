@@ -5,6 +5,7 @@ import { MCP } from "@/mcp"
 import { Permission } from "@/permission"
 import { Session } from "@/session/session"
 import * as McpOnDemand from "@/kilocode/mcp/on-demand"
+import { KiloSessionPrompt } from "@/kilocode/session/prompt"
 import { Tool } from "@/tool/tool"
 import { KeyedMutex } from "@opencode-ai/core/effect/keyed-mutex"
 import { Effect, Schema } from "effect"
@@ -53,7 +54,7 @@ export const McpTool = Tool.define<
     ) {
       const agent = yield* agents.get(ctx.agent)
       const session = yield* sessions.get(ctx.sessionID).pipe(Effect.orDie)
-      const ruleset = Permission.merge(agent.permission, session.permission ?? [])
+      const ruleset = Permission.merge(agent.permission, KiloSessionPrompt.guardPermissions({ agent, session }))
       const tools = Object.values(Permission.visibleTools(yield* mcp.tools(), ruleset))
         .filter((item) => item.clientName === name)
         .map((item) => ({ name: item.def.name, description: item.def.description, inputSchema: item.def.inputSchema }))

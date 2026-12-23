@@ -2032,7 +2032,7 @@ export const layer = Layer.effect(
             KiloSessionPrompt.memoryInject({ ctx, sessionID, record: step === 1, cache: memoryCache }), // kilocode_change
             // [fork] pinned per session; a changed file is announced in the user message instead
             KiloPromptCacheV1.instructions({ sessionID, msgs, user: lastUser.id, load: instruction.system() }),
-            sys.mcp(agent, session.permission, stepNetworkRestricted),
+            sys.mcp(agent, KiloSessionPrompt.guardPermissions({ agent, session }), stepNetworkRestricted), // [fork] the same rules as the tool list
           ])
           KiloPromptCacheV1.injectMemory({ msgs, blocks: mem }) // [fork] memory in first user message
           let modelMsgs = yield* MessageV2.toModelMessagesEffect(msgs, model).pipe(
