@@ -668,10 +668,9 @@ describe("SessionPrompt compaction safety", () => {
         })
 
         const status = yield* user(chat.id, "status?")
+        yield* file(chat.id, status.id, { mime: "image/png", name: "hist.png", body: "HISTIMAGE" })
+        yield* file(chat.id, status.id, { mime: "application/pdf", name: "hist.pdf", body: "HISTPDF" })
         yield* assistant(chat.id, status.id, { text: "summary body", summary: true })
-        const hist = yield* user(chat.id, "historical media")
-        yield* file(chat.id, hist.id, { mime: "image/png", name: "hist.png", body: "HISTIMAGE" })
-        yield* file(chat.id, hist.id, { mime: "application/pdf", name: "hist.pdf", body: "HISTPDF" })
         yield* user(chat.id, "current prompt")
         yield* llm.text("final answer")
 
@@ -700,9 +699,8 @@ describe("SessionPrompt compaction safety", () => {
         })
 
         const status = yield* user(chat.id, "status?")
+        yield* file(chat.id, status.id, { mime: "image/png", name: "old.png", body: "OLDIMAGE" })
         yield* assistant(chat.id, status.id, { text: "summary body", summary: true })
-        const hist = yield* user(chat.id, "older image")
-        yield* file(chat.id, hist.id, { mime: "image/png", name: "old.png", body: "OLDIMAGE" })
         const current = yield* user(chat.id, "check this image")
         yield* file(chat.id, current.id, { mime: "image/png", name: "current.png", body: "CURRENTIMAGE" })
         yield* assistant(chat.id, current.id, { text: "handoff", summary: false })

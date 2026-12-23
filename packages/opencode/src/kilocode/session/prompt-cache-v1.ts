@@ -4,6 +4,7 @@ import { Identifier } from "@/id/id"
 import { MessageV2 } from "@/session/message-v2"
 import { PartID, type MessageID, type SessionID } from "@/session/schema"
 import { KiloPromptCache } from "./prompt-cache"
+import { KiloSessionMessageOrder } from "./message-order"
 
 export namespace KiloPromptCacheV1 {
   /** Editor context for the system `<env>` block, with the session's last known shell. */
@@ -72,5 +73,50 @@ export namespace KiloPromptCacheV1 {
       text,
       synthetic: true,
     } satisfies MessageV2.TextPart
+  }
+
+  /**
+   * Media of a compacted chat as plain data for `KiloPromptCache.media`. `start` is the first user message after
+   * every completed summary, because array order is not chronological after a compaction. The turn rule must match
+   * `stripHistoricalMedia`.
+   */
+  export function media(msgs: MessageV2.WithParts[]) {
+    const summaries = msgs.flatMap((msg, index) =>
+      msg.info.role === "assistant" && msg.info.summary === true && msg.info.finish && !msg.info.error
+        ? [{ msg, index }]
+        : [],
+    )
+    const first = msgs.findIndex(
+      (msg, index) =>
+        msg.info.role === "user" &&
+        summaries.every((item) => KiloSessionMessageOrder.compare(msg, item.msg, index, item.index) > 0),
+    )
+    return KiloPromptCache.media({
+      start: first === -1 ? msgs.length - 1 : first,
+      items: msgs.map((msg) => ({ turn: turn(msg), size: size(msg) })),
+    })
+  }
+
+  function turn(msg: MessageV2.WithParts) {
+    return msg.info.role === "user" && msg.parts.some((item) => item.type !== "text" || !item.synthetic)
+  }
+
+  /**
+   * Base64 length of the media that the model receives from this message. Only the attachments that
+   * `toModelMessagesEffect` sends are counted, except that a completed tool keeps its attachments in the count
+   * even after `time.compacted`: pruning an old output later must not move the cut back.
+   */
+  function size(msg: MessageV2.WithParts) {
+    return msg.parts.reduce((total, item) => {
+      if (item.type === "file" && msg.info.role === "user" && MessageV2.isMedia(item.mime)) {
+        return total + item.url.length
+      }
+      if (item.type !== "tool" || item.state.status !== "completed") return total
+      if (["send_file", "generate_image"].includes(item.tool)) return total
+      return (item.state.attachments ?? []).reduce(
+        (sum, attachment) => (MessageV2.isMedia(attachment.mime) ? sum + attachment.url.length : sum),
+        total,
+      )
+    }, 0)
   }
 }

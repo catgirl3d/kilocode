@@ -104,6 +104,7 @@ function filePart(
   mime: string,
   filename: string | undefined,
   partID = "prt_file_" + messageID,
+  size = 4,
 ): MessageV2.FilePart {
   return {
     id: PartID.make(partID),
@@ -112,7 +113,7 @@ function filePart(
     type: "file",
     mime,
     filename,
-    url: "data:" + mime + ";base64,AAAA",
+    url: "data:" + mime + ";base64," + "A".repeat(size),
   }
 }
 
@@ -121,6 +122,7 @@ function toolPart(
   status: "completed" | "error" | "pending" | "running",
   attachments?: MessageV2.FilePart[],
   partID = "prt_tool_" + messageID,
+  tool = "read",
 ): MessageV2.ToolPart {
   const state = (() => {
     if (status === "completed") {
@@ -162,7 +164,7 @@ function toolPart(
     messageID: MessageID.make(messageID),
     type: "tool",
     callID: "c_" + partID,
-    tool: "read",
+    tool,
     state,
   }
 }
@@ -183,6 +185,22 @@ function assistant(
 function created(msg: MessageV2.WithParts, time: number) {
   msg.info.time.created = time
   return msg
+}
+
+/** A status question and the summary that answers it, the history every compaction test starts from. */
+function summarized() {
+  return [
+    user("msg_status", [textPart("msg_status", "status?")]),
+    assistant("msg_summary", "msg_status", [textPart("msg_summary", "summary body")], {
+      summary: true,
+      finish: "end_turn",
+    }),
+  ]
+}
+
+/** Number of file parts that are left in the messages, placeholders are text. */
+function files(msgs: MessageV2.WithParts[]) {
+  return msgs.flatMap((msg) => msg.parts).filter((part) => part.type === "file").length
 }
 
 const apiError = new MessageV2.APIError({
@@ -569,23 +587,113 @@ describe("KiloSessionPrompt.maybeStripHistoricalMedia", () => {
     expect(result[4].parts[0]).toBe(image)
   })
 
-  test("strips history when a completed summary exists", () => {
+  test("drops media older than the compaction and keeps newer media", () => {
+    const newer = filePart("msg_hist", "image/png", "new.png")
     const msgs = [
-      user("msg_status", [textPart("msg_status", "status?")]),
+      user("msg_status", [textPart("msg_status", "status?"), filePart("msg_status", "image/png", "old.png")]),
       assistant("msg_summary", "msg_status", [textPart("msg_summary", "summary body")], {
         summary: true,
         finish: "end_turn",
       }),
-      user("msg_hist", [filePart("msg_hist", "image/png", "hist.png")]),
+      user("msg_hist", [textPart("msg_hist", "here is the next one"), newer]),
       user("msg_last", [textPart("msg_last", "follow-up")]),
     ]
     const result = KiloSessionPrompt.maybeStripHistoricalMedia(msgs)
-    // historical image replaced
-    const histPart = result[2].parts[0]
-    expect(histPart.type).toBe("text")
-    expect((histPart as MessageV2.TextPart).text).toBe("[Attached image/png: hist.png]")
-    // last user untouched
-    expect(result[3].parts[0].type).toBe("text")
+    // media sent before the compaction is replaced
+    expect((result[0].parts[1] as MessageV2.TextPart).text).toBe("[Attached image/png: old.png]")
+    // media sent after the compaction stays, although another user message follows it
+    expect(result[2].parts[1]).toBe(newer)
+  })
+
+  test("keeps the current image when a compaction happens in the middle of its turn", () => {
+    const current = filePart("msg_current", "image/png", "current.png")
+    const msgs = [
+      created(user("msg_compact", [compactionPart("msg_compact", "msg_current")]), 3),
+      created(
+        assistant("msg_summary", "msg_compact", [textPart("msg_summary", "summary body")], {
+          summary: true,
+          finish: "end_turn",
+        }),
+        4,
+      ),
+      created(user("msg_older", [textPart("msg_older", "older"), filePart("msg_older", "image/png", "older.png")]), 1),
+      created(user("msg_current", [textPart("msg_current", "check this"), current]), 2),
+      created(
+        user("msg_syn", [
+          syntheticTextPart("msg_syn", "Summarize the task tool output above and continue with your task."),
+        ]),
+        5,
+      ),
+    ]
+    const result = KiloSessionPrompt.maybeStripHistoricalMedia(msgs)
+    expect((result[2].parts[1] as MessageV2.TextPart).text).toBe("[Attached image/png: older.png]")
+    expect(result[3].parts[1]).toBe(current)
+    // a new message after the compaction does not change the first five messages
+    const later = KiloSessionPrompt.maybeStripHistoricalMedia([
+      ...msgs,
+      created(user("msg_new", [textPart("msg_new", "next question")]), 6),
+    ])
+    expect(later.slice(0, 5)).toEqual(result)
+  })
+
+  test("drops all older media together once it is over the budget", () => {
+    const head = summarized()
+    const turns = [
+      user("msg_a", [textPart("msg_a", "a"), filePart("msg_a", "image/png", "a.png", "prt_a", 300_000)]),
+      user("msg_b", [textPart("msg_b", "b"), filePart("msg_b", "image/png", "b.png", "prt_b", 300_000)]),
+      user("msg_c", [textPart("msg_c", "c")]),
+      user("msg_d", [textPart("msg_d", "d")]),
+      user("msg_e", [textPart("msg_e", "e"), filePart("msg_e", "image/png", "e.png", "prt_e", 300_000)]),
+      user("msg_f", [textPart("msg_f", "f")]),
+    ]
+    const results = turns.map((_, index) =>
+      KiloSessionPrompt.maybeStripHistoricalMedia([...head, ...turns.slice(0, index + 1)]),
+    )
+    expect(results.map((result) => files(result))).toEqual([1, 2, 0, 0, 1, 1])
+    // every step starts with the complete previous result, except C where the older media is dropped together
+    for (const index of [1, 3, 4, 5]) {
+      expect(results[index].slice(0, results[index - 1].length)).toEqual(results[index - 1])
+    }
+  })
+
+  test("a pruned tool output does not bring dropped images back", () => {
+    const tool = toolPart("msg_tool", "completed", [filePart("msg_tool", "image/png", "shot.png", "prt_shot", 600_000)])
+    const history = (later: MessageV2.WithParts[]) => [
+      ...summarized(),
+      user("msg_a", [textPart("msg_a", "first"), filePart("msg_a", "image/png", "a.png")]),
+      assistant("msg_tool", "msg_a", [tool], { finish: "end_turn" }),
+      ...later,
+    ]
+    const b = user("msg_b", [textPart("msg_b", "second")])
+    const c = user("msg_c", [textPart("msg_c", "third")])
+    expect(files(KiloSessionPrompt.maybeStripHistoricalMedia(history([b])))).toBe(0)
+    if (tool.state.status !== "completed") throw new Error("expected completed tool state")
+    tool.state.time.compacted = Date.now()
+    expect(files(KiloSessionPrompt.maybeStripHistoricalMedia(history([b])))).toBe(0)
+    expect(files(KiloSessionPrompt.maybeStripHistoricalMedia(history([b, c])))).toBe(0)
+  })
+
+  test("attachments that are never sent do not count", () => {
+    for (const name of ["send_file", "generate_image"]) {
+      const image = filePart("msg_a", "image/png", "a.png")
+      const tool = toolPart(
+        "msg_tool",
+        "completed",
+        [filePart("msg_tool", "image/png", "shot.png", "prt_shot", 600_000)],
+        "prt_tool_msg_tool",
+        name,
+      )
+      const history = (later: MessageV2.WithParts[]) => [
+        ...summarized(),
+        user("msg_a", [textPart("msg_a", "first"), image]),
+        assistant("msg_tool", "msg_a", [tool], { finish: "end_turn" }),
+        ...later,
+      ]
+      const b = user("msg_b", [textPart("msg_b", "second")])
+      const c = user("msg_c", [textPart("msg_c", "third")])
+      expect(KiloSessionPrompt.maybeStripHistoricalMedia(history([b]))[2].parts[1]).toBe(image)
+      expect(KiloSessionPrompt.maybeStripHistoricalMedia(history([b, c]))[2].parts[1]).toBe(image)
+    }
   })
 })
 
