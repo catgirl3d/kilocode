@@ -70,6 +70,7 @@ export type StreamInput = {
   retries?: number
   toolChoice?: "auto" | "required" | "none"
   preflight?: boolean // kilocode_change - enable proactive threshold compaction for normal session turns
+  prefix?: Pick<Agent.Info, "prompt"> // kilocode_change - [fork] opens the request instead of `agent`; `tools` are already gated
   reportedContextTokens?: number // kilocode_change - provider-reported context size from the last finished turn, source of truth for the output cap
 }
 

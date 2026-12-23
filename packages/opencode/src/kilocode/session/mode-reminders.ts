@@ -6,11 +6,15 @@ import { PartID } from "@/session/schema"
 import { Session } from "@/session/session"
 import AGENT_SWITCH from "./agent-switch.txt"
 import { KiloSessionPrompt } from "./prompt"
+import { KiloModePrefix } from "./mode-prefix" // fork_change
+import type { KiloModePrefixV1 } from "./mode-prefix-v1" // fork_change
 
+// fork_change start
 /**
  * Single policy for the mode reminders sent to the model.
  *
- * Every Plan turn re-injects its planning instructions (transient). Every
+ * Every Plan message gets its planning instructions once, and they are persisted
+ * with it: removing them on the next turn would lose the prompt cache. Every
  * agent change adds one persisted switch reminder that names both agents, so
  * the newest reminder always supersedes older ones, for built-in, custom, and
  * organization agents alike. The capability line is derived from the
@@ -19,6 +23,7 @@ import { KiloSessionPrompt } from "./prompt"
  * agents get a neutral line, because scoped allowlists (for example
  * `docs/**`) cannot be summarised safely from a catch-all check.
  */
+// fork_change end
 export namespace KiloModeReminders {
   export type Target = Pick<Agent.Info, "name" | "displayName" | "permission" | "native">
 
@@ -51,34 +56,54 @@ export namespace KiloModeReminders {
     messages: SessionV1.WithParts[]
     agent: Agent.Info
     session: Session.Info
+    prefix?: KiloModePrefixV1.Prefix // fork_change
   }) {
     const sessions = yield* Session.Service
     const user = input.messages.findLast((msg) => msg.info.role === "user")
     if (!user) return input.messages
 
-    yield* Effect.promise(() =>
-      KiloSessionPrompt.insertPlanReminders({
-        agent: input.agent,
-        session: input.session,
-        userMessage: user,
-        messages: input.messages,
-      }),
-    )
+    // fork_change start - a reminder stays on its message exactly as it was first sent
+    const has = (msg: SessionV1.WithParts, match: (text: string) => boolean) =>
+      msg.parts.some((part) => part.type === "text" && match(part.text))
+    if (!has(user, (text) => text.includes(`<system-reminder>\n${KiloSessionPrompt.PLAN_FILE}\n`))) {
+      const count = user.parts.length
+      yield* Effect.promise(() =>
+        KiloSessionPrompt.insertPlanReminders({
+          agent: input.agent,
+          session: input.session,
+          userMessage: user,
+          messages: input.messages,
+        }),
+      )
+      yield* Effect.forEach(user.parts.slice(count), (part) => sessions.updatePart(part))
+    }
+
+    const add = Effect.fnUntraced(function* (text: string) {
+      const part = yield* sessions.updatePart({
+        id: PartID.ascending(),
+        messageID: user.info.id,
+        sessionID: user.info.sessionID,
+        type: "text",
+        text,
+        synthetic: true,
+      })
+      user.parts.push(part)
+    })
+    // fork_change end
 
     const prior = input.messages.findLast((msg) => msg.info.id !== user.info.id)
     const text = transition({ current: input.agent, prior: prior?.info.agent })
-    if (!text) return input.messages
-    if (user.parts.some((part) => part.type === "text" && part.text === text)) return input.messages
+    // fork_change start
+    if (text && !has(user, (item) => item === text)) yield* add(text)
 
-    const part = yield* sessions.updatePart({
-      id: PartID.ascending(),
-      messageID: user.info.id,
-      sessionID: user.info.sessionID,
-      type: "text",
-      text,
-      synthetic: true,
-    })
-    user.parts.push(part)
+    // The request opens with another mode's prompt, so this mode's own prompt goes into the chat once per switch.
+    const prompt = input.agent.prompt
+    if (!input.prefix || !prompt || prompt === input.prefix.agent.prompt) return input.messages
+    const own = KiloModePrefix.reminder(prompt)
+    const users = input.messages.filter((msg) => msg.info.role === "user")
+    const since = users.slice(users.findLastIndex((msg) => msg.info.agent !== input.agent.name) + 1)
+    if (!since.some((msg) => has(msg, (item) => item === own))) yield* add(own)
+    // fork_change end
     return input.messages
   })
 }
