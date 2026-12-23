@@ -184,6 +184,7 @@ const scan = Effect.fnUntraced(function* (
     }),
   )
 
+  matches.sort() // kilocode_change - [fork] the last copy of a duplicate name wins and its path is in the system prompt
   for (const match of matches) {
     // kilocode_change start - a trusted match whose realpath resolves inside the project (e.g. a
     // symlink from ~/.agents/skills into the repo) must not mint trust for project-controlled content
