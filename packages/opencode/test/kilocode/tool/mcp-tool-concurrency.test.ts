@@ -6,6 +6,7 @@ import { Deferred, Effect, Fiber, Layer } from "effect"
 import { Agent } from "@/agent/agent"
 import { Config } from "@/config/config"
 import { MCP } from "@/mcp"
+import { Session } from "@/session/session"
 import { MessageID, SessionID } from "@/session/schema"
 import { McpTool } from "@/kilocode/tool/mcp"
 import { Tool } from "@/tool/tool"
@@ -42,6 +43,8 @@ const it = testEffect(
   Layer.mergeAll(
     LayerNode.compile(MCP.node),
     Layer.mock(MCP.Service, {
+      tools: () => Effect.succeed({}),
+      instructions: () => Effect.succeed([]),
       status: () =>
         Effect.sync(() => {
           race.statusReads++
@@ -71,6 +74,7 @@ const it = testEffect(
           return { mcp: { server } }
         }),
     }),
+    Layer.mock(Session.Service, { get: () => Effect.succeed({ permission: [] } as never) }),
     AppNodeBuilder.build(Agent.node),
     AppNodeBuilder.build(Truncate.node),
   ),
