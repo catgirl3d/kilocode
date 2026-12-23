@@ -1,5 +1,5 @@
 import path from "path"
-import { expect } from "bun:test"
+import { expect, setSystemTime } from "bun:test"
 import { Effect } from "effect"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
@@ -197,6 +197,24 @@ it.instance(
     expect(system(requests[1])).toEqual(system(requests[0]))
     expect(requests[1].tools).toEqual(requests[0].tools)
     expect(text(message(requests[1], 1))).toContain("second_fact")
+  }),
+  30_000,
+)
+
+it.instance(
+  "keeps the system prompt identical when the date changes",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    yield* Effect.addFinalizer(() => Effect.sync(() => setSystemTime()))
+    yield* run.llm.push(reply().text("one").stop(), reply().text("two").stop())
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "first" }] })
+    const next = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    setSystemTime(next)
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "second" }] })
+    const requests = bodies(yield* run.llm.hits)
+    expect(requests).toHaveLength(2)
+    expect(system(requests[1])).toEqual(system(requests[0]))
+    expect(text(message(requests[1], 3))).toContain(`Message time: ${next.toISOString().slice(0, 10)}T`)
   }),
   30_000,
 )
