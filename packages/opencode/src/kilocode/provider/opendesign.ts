@@ -24,6 +24,16 @@ type Modality = "text" | "audio" | "image" | "video" | "pdf"
 const known: readonly Modality[] = ["text", "image", "pdf"]
 
 const EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"]
+// The gateway's input_modalities metadata lies: it reports text-only input for several models that accept images.
+const VISION = new Set([
+  "deepseek-v4-flash",
+  "deepseek-v4.1-flash",
+  "deepseek-v4.1-flash-1214",
+  "deepseek-v4.1-flash-eco",
+  "deepseek-v4.1-flash-eco-1214",
+  "glm-5.4",
+  "minimax-m4",
+])
 const unsupported: Record<string, string> = {
   "glm-5.3-flashx": "medium",
   "kimi-k2.7-code": "max",
@@ -81,12 +91,13 @@ const COSTS: Record<string, Model["cost"]> = {
       },
     ],
   },
-  "hy4-preview": { input: 0.834, output: 2.501, cache_read: 0.042 },
   "kimi-k2.7-code": { input: 0.6, output: 3, cache_read: 0.12 },
+  "kimi-k3.2-flash": { input: 0.3, output: 1.2, cache_read: 0.006 },
   "mimo-v2.6-flash": { input: 0.1, output: 0.28, cache_read: 0.0028 },
   "mimo-v2.6-pro": { input: 0.435, output: 0.87, cache_read: 0.004 },
   "minimax-m3.1-flash": { input: 0.15, output: 0.6, cache_read: 0.015 },
   "minimax-m4": { input: 0.8, output: 3.1, cache_read: 0.05 },
+  "muse-ember-1.1": { input: 0.07, output: 0.35, cache_read: 0.002 },
 }
 
 const OpenDesignCostTier = Schema.Struct({
@@ -133,8 +144,9 @@ export type OpenDesignItem = Schema.Schema.Type<typeof OpenDesignItem>
 export const OpenDesignResponse = Schema.Struct({ data: Schema.optional(Schema.Array(OpenDesignItem)) })
 
 // The gateway reports document input as "file", which the catalog calls "pdf".
-function modalities(list: readonly string[] | null | undefined): Modality[] {
+function modalities(list: readonly string[] | null | undefined, vision = false): Modality[] {
   const mapped = (list ?? []).map((item) => (item === "file" ? "pdf" : item))
+  if (vision) mapped.push("image")
   const found = known.filter((item) => mapped.includes(item))
   return found.length > 0 ? found : ["text"]
 }
@@ -175,7 +187,7 @@ function priced(item: OpenDesignItem): Model["cost"] {
 // reports none.
 export function openDesignModel(item: OpenDesignItem): Model {
   const meta = item.metadata
-  const input = modalities(item.architecture?.input_modalities)
+  const input = modalities(item.architecture?.input_modalities, VISION.has(item.id))
   return {
     id: item.id,
     name: item.id,
@@ -190,6 +202,16 @@ export function openDesignModel(item: OpenDesignItem): Model {
     limit: { context: meta?.context_limit ?? meta?.context_budget ?? 128000, output: meta?.output_budget ?? 0 },
     modalities: { input, output: modalities(item.architecture?.output_modalities) },
   }
+}
+
+// The gateway also lists non-chat models such as video generators, so drop entries that cannot return text.
+function chat(item: OpenDesignItem) {
+  const output = item.architecture?.output_modalities
+  return !output?.length || output.includes("text")
+}
+
+export function openDesignModels(items: readonly OpenDesignItem[] | undefined) {
+  return Object.fromEntries((items ?? []).filter(chat).map((item) => [item.id, openDesignModel(item)]))
 }
 
 // The core catalog does not know OpenDesign, and its models only load after the user supplies a key,
