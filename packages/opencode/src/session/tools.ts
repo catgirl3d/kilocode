@@ -35,6 +35,7 @@ import * as Managed from "@/kilocode/permission/managed"
 import * as ManagedTools from "@/kilocode/permission/managed-tools"
 import * as ToolNetwork from "@/kilocode/sandbox/network"
 import { McpApps } from "@/kilocode/mcp/apps"
+import * as McpRouted from "@/kilocode/mcp/routed" // [fork]
 import { BoardEnabled } from "@/kilocode/board/enabled"
 import { KiloCodeMode } from "@/kilocode/tool/code-mode" // kilocode_change
 import { KiloSnapshotMutation } from "@/kilocode/snapshot/mutation" // [fork]
@@ -116,6 +117,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     })
   // kilocode_change end
   const restricted = yield* SandboxPolicy.networkRestricted(input.session.id) // kilocode_change
+  const routed = McpRouted.servers(cfg, Permission.merge(input.agent.permission, input.session.permission ?? [])) // kilocode_change - [fork] on-demand servers reached through `mcp`
   const sandboxed = (yield* SandboxPolicy.status(input.session.id)).enabled // kilocode_change
 
   // kilocode_change start - [fork] snapshot mutation detection
@@ -308,9 +310,11 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     })
   }
 
-  const hasMcpResourceServer = Object.values(yield* mcp.clients()).some(
-    (client) => !!client.getServerCapabilities()?.resources,
+  // kilocode_change start - [fork] an on-demand server must not add the direct resource tools
+  const hasMcpResourceServer = Object.entries(yield* mcp.clients()).some(
+    ([name, client]) => !routed.has(name) && !!client.getServerCapabilities()?.resources,
   )
+  // kilocode_change end
   if (!restricted && hasMcpResourceServer) {
     tools[MCP_RESOURCE_TOOLS.list] = tool({
       description:
@@ -577,10 +581,11 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     })
   }
 
-  if (KiloCodeMode.wanted(flags, cfg)) return tools // kilocode_change
-
+  const native = !KiloCodeMode.wanted(flags, cfg) // kilocode_change - [fork] Code Mode keeps non-routed MCP tools out of the direct list
   const mcpTools = restricted ? {} : yield* mcp.tools() // kilocode_change
+  const deferred: Record<string, AITool> = {} // kilocode_change - [fork] tools that only `mcp` may run
   for (const [key, entry] of Object.entries(mcpTools)) {
+    if (!native && !routed.has(entry.clientName)) continue // kilocode_change - [fork] neither routed nor native
     const item = McpCatalog.convertTool(entry.def, entry.client, entry.timeout)
     const execute = item.execute
     if (!execute) continue
@@ -697,10 +702,13 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
           return yield* finish(key, output, opts) // kilocode_change
         }),
       )
-    tools[key] = item
+    // kilocode_change start - [fork] connecting an on-demand server must not change the tool list
+    const target = routed.has(entry.clientName) ? deferred : tools
+    target[key] = item
+    // kilocode_change end
   }
 
-  return tools
+  return McpRouted.attach(tools, deferred) // kilocode_change - [fork] let `mcp` run the deferred tools
 })
 
 function toRecord(value: unknown) {
