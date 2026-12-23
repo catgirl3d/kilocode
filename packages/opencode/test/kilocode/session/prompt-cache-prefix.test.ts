@@ -421,3 +421,52 @@ it.instance(
   }),
   30_000,
 )
+
+it.instance(
+  "brings an image back when its compaction is undone",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    const compaction = yield* SessionCompaction.Service
+    const url = "data:image/png;base64," + PIXEL
+    yield* run.llm.push(
+      reply().text("one").stop(),
+      reply().text("summary").stop(),
+      reply().text("two").stop(),
+      reply().text("three").stop(),
+    )
+    yield* run.prompt.prompt({
+      sessionID: run.session.id,
+      parts: [
+        { type: "text", text: "first" },
+        { type: "file", mime: "image/png", filename: "old.png", url },
+      ],
+    })
+    yield* compaction.create({
+      sessionID: run.session.id,
+      agent: "code",
+      model: { providerID: ProviderV2.ID.make("test"), modelID: ModelV2.ID.make("test-model") },
+      auto: false,
+    })
+    yield* run.prompt.loop({ sessionID: run.session.id })
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "second" }] })
+    const messages = yield* run.sessions.messages({ sessionID: run.session.id })
+    const marker = messages.find(
+      (msg) => msg.info.role === "user" && msg.parts.some((part) => part.type === "compaction"),
+    )
+    if (!marker) throw new Error("Expected the compaction marker")
+    const summary = messages.find(
+      (msg) => msg.info.role === "assistant" && msg.info.summary === true && msg.info.parentID === marker.info.id,
+    )
+    if (!summary) throw new Error("Expected the summary of the compaction")
+    // Undo as the extension does: the summary first, then the marker.
+    yield* run.sessions.removeMessage({ sessionID: run.session.id, messageID: summary.info.id })
+    yield* run.sessions.removeMessage({ sessionID: run.session.id, messageID: marker.info.id })
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "third" }] })
+    const requests = bodies(yield* run.llm.hits)
+    expect(requests).toHaveLength(4)
+    expect(occurrences(requests[2], "data:image/png;base64")).toBe(0)
+    grows([requests[0], requests[3]])
+    expect(occurrences(requests[3], "data:image/png;base64")).toBe(1)
+  }),
+  30_000,
+)
