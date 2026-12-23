@@ -12,6 +12,7 @@ import {
   OpenDesignResponse,
   listed,
   openDesignModel,
+  openDesignModels,
   opendesignURL,
   overlay,
 } from "../../src/kilocode/provider/opendesign"
@@ -192,6 +193,16 @@ describe("OpenDesign model list", () => {
     })
     expect(openDesignModel({ id: "glm-5.4" }).cost).toEqual({ input: 1.4, output: 4.4, cache_read: 0.26 })
     expect(openDesignModel({ id: "minimax-m4" }).cost).toEqual({ input: 0.8, output: 3.1, cache_read: 0.05 })
+    expect(openDesignModel({ id: "kimi-k3.2-flash" }).cost).toEqual({
+      input: 0.3,
+      output: 1.2,
+      cache_read: 0.006,
+    })
+    expect(openDesignModel({ id: "muse-ember-1.1" }).cost).toEqual({
+      input: 0.07,
+      output: 0.35,
+      cache_read: 0.002,
+    })
   })
 
   test("applies context tiers for models priced by input size", () => {
@@ -320,17 +331,60 @@ describe("OpenDesign model list", () => {
   })
 
   test("maps gateway modalities and enables attachments for non-text input", () => {
-    expect(models["deepseek-v4-flash"]?.modalities?.input).toEqual(["text"])
-    expect(models["deepseek-v4-flash"]?.attachment).toBe(false)
+    expect(models["deepseek-v4-flash"]?.modalities?.input).toEqual(["text", "image"])
+    expect(models["deepseek-v4-flash"]?.attachment).toBe(true)
     expect(models["deepseek-v4-flash-vision-exp"]?.modalities?.input).toEqual(["text", "image"])
     expect(models["deepseek-v4-flash-vision-exp"]?.attachment).toBe(true)
     expect(models["claude-haiku-5.5"]?.modalities?.input).toEqual(["text", "image", "pdf"])
     expect(models["minimax-m3.1-flash"]?.modalities?.input).toEqual(["text", "image"])
   })
 
+  test("advertises image input for vision-capable models the gateway lists as text-only", () => {
+    for (const id of [
+      "deepseek-v4-flash",
+      "deepseek-v4.1-flash-eco",
+      "deepseek-v4.1-flash-eco-1214",
+      "glm-5.4",
+      "minimax-m4",
+    ]) {
+      const model = openDesignModel({ id, architecture: { input_modalities: ["text"] } })
+      expect(model.modalities?.input).toEqual(["text", "image"])
+      expect(model.attachment).toBe(true)
+    }
+    const plain = openDesignModel({
+      id: "deepseek-v4.1-flash-1214",
+      architecture: { input_modalities: ["text", "image"] },
+    })
+    expect(plain.modalities?.input).toEqual(["text", "image"])
+    expect(plain.attachment).toBe(true)
+    const textOnly = openDesignModel({ id: "deepseek-v4-pro", architecture: { input_modalities: ["text"] } })
+    expect(textOnly.modalities?.input).toEqual(["text"])
+    expect(textOnly.attachment).toBe(false)
+  })
+
   test("drops audio and video input the openai-compatible SDK cannot send", () => {
     expect(models["av-only"]?.modalities?.input).toEqual(["text"])
     expect(models["av-only"]?.attachment).toBe(false)
+  })
+
+  test("drops non-chat models that do not return text", () => {
+    const items =
+      decode({
+        data: [
+          {
+            id: "magi-2",
+            architecture: { input_modalities: ["text", "image"], output_modalities: ["video"] },
+          },
+          {
+            id: "glm-5.4",
+            architecture: { input_modalities: ["text"], output_modalities: ["text"] },
+          },
+          { id: "bare" },
+        ],
+      }).data ?? []
+    const out = openDesignModels(items)
+    expect(Object.keys(out)).toEqual(["glm-5.4", "bare"])
+    expect(out["magi-2"]).toBeUndefined()
   })
 
   test("accepts null fields instead of rejecting the whole list", () => {
@@ -377,12 +431,15 @@ describe("real gateway payload", () => {
   test("covers every model in the gateway response with catalog pricing", async () => {
     const raw = await Bun.file(new URL("./fixtures/opendesign-models.json", import.meta.url)).json()
     const data = Schema.decodeUnknownSync(OpenDesignResponse)(raw).data ?? []
-    const models = Object.fromEntries(data.map((item) => [item.id, openDesignModel(item)]))
+    const models = openDesignModels(data)
 
-    expect(data).toHaveLength(14)
+    expect(data).toHaveLength(20)
+    expect(Object.keys(models)).toHaveLength(19)
     expect(models["deepseek-v4.1-flash"]?.cost).toEqual({ input: 0.3, output: 1.2, cache_read: 0.006 })
     expect(models["claude-haiku-5.5"]?.cost?.tiers).toHaveLength(1)
     expect(Object.values(models).every((model) => (model.cost?.input ?? 0) !== 0)).toBe(true)
+    expect(models["magi-2"]).toBeUndefined()
+    expect(models["hy4-preview"]).toBeUndefined()
     expect(models["bare"]).toBeUndefined()
   })
 })
