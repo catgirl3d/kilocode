@@ -5,7 +5,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } fr
 import { Config } from "../config/config"
 import { Auth } from "../auth"
 import { compatible, organization, token } from "@/kilocode/provider/catalog"
-import { OpenDesignResponse, openDesignModel, opendesignURL } from "@/kilocode/provider/opendesign" // kilocode_change - [fork] OpenDesign provider
+import { OpenDesignResponse, openDesignModels, opendesignURL } from "@/kilocode/provider/opendesign" // kilocode_change - [fork] OpenDesign provider
 import { delay, retryable } from "@/kilocode/provider/catalog-recovery"
 import * as ModelsRefresh from "@opencode-ai/core/kilocode/models-refresh"
 import type { Provider } from "@opencode-ai/core/models-dev"
@@ -144,7 +144,7 @@ export const layer: Layer.Layer<
       }
 
       const json = yield* HttpClientResponse.schemaBodyJson(OpenDesignResponse)(response)
-      return Object.fromEntries((json.data ?? []).map((item) => [item.id, openDesignModel(item)]))
+      return openDesignModels(json.data)
     })
     // kilocode_change end
 
