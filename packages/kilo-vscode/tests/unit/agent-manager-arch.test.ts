@@ -1227,8 +1227,8 @@ const VSCODE_ALLOWED: Record<string, { note: string }> = {
  */
 const MAX_LINES: Record<string, { maxLines: number; note: string }> = {
   "AgentManagerProvider.ts": {
-    maxLines: 1910,
-    note: "worktree lifecycle handlers extracted into provider-lifecycle.ts; extract more orchestration next; raised for the changed-files dispatcher branch",
+    maxLines: 1911,
+    note: "worktree lifecycle handlers extracted into provider-lifecycle.ts; extract more orchestration next; raised for the changed-files dispatcher branch and the v7.8.44 upstream growth",
   },
 }
 

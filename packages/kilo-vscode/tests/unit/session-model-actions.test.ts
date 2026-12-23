@@ -2,10 +2,10 @@
 import { describe, expect, it } from "bun:test"
 import { createSessionVariants } from "../../webview-ui/src/context/session-variants"
 import { createModelSelector } from "../../webview-ui/src/context/session-model-selector"
-import { createSessionModelActions } from "../../webview-ui/src/context/session-model-actions"
+import { createSessionModelActions, publishModelSelection } from "../../webview-ui/src/context/session-model-actions"
 import { COMPOSER } from "../../webview-ui/src/context/session-model-store"
 import { variantKey } from "../../webview-ui/src/context/session-variant-store"
-import type { ExtensionMessage, ModelSelection } from "../../webview-ui/src/types/messages"
+import type { ExtensionMessage, ModelSelectedMessage, ModelSelection } from "../../webview-ui/src/types/messages"
 
 const a: ModelSelection = { providerID: "p", modelID: "a" }
 const b: ModelSelection = { providerID: "p", modelID: "b" }
@@ -77,6 +77,36 @@ function setup() {
 }
 
 describe("session model actions", () => {
+  it("publishes each selected model key once and ignores null selections", () => {
+    const state: { model: ModelSelection | null } = { model: null }
+    const messages: ModelSelectedMessage[] = []
+    const publish = publishModelSelection(
+      () => state.model,
+      (message) => messages.push(message),
+    )
+
+    publish()
+    expect(messages).toEqual([])
+
+    state.model = a
+    publish()
+    publish()
+    expect(messages).toEqual([{ type: "modelSelected", providerID: "p", modelID: "a" }])
+
+    state.model = null
+    publish()
+    state.model = a
+    publish()
+    expect(messages).toEqual([{ type: "modelSelected", providerID: "p", modelID: "a" }])
+
+    state.model = b
+    publish()
+    expect(messages).toEqual([
+      { type: "modelSelected", providerID: "p", modelID: "a" },
+      { type: "modelSelected", providerID: "p", modelID: "b" },
+    ])
+  })
+
   it("restores the remembered max when switching back from a high-only model", () => {
     const state = setup()
     state.actions.selectModel("p", "b", undefined, true)
