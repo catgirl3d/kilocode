@@ -7,6 +7,7 @@ import { SessionProjector } from "@opencode-ai/core/session/projector"
 import type { SessionV1 } from "@opencode-ai/core/v1/session"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import * as KiloReasoningMarker from "@/kilocode/session/reasoning-marker"
+import * as KiloToolHistory from "@/kilocode/session/tool-history"
 import { Session } from "@/session/session"
 import { SessionCompaction } from "@/session/compaction"
 import { MessageV2 } from "@/session/message-v2"
@@ -357,6 +358,43 @@ describe("single-turn tool-output pruning", () => {
         Array(6).fill("result"),
       )
       expect(stored.map((part) => part.state.status === "completed" && part.state.output)).toEqual(outputs)
+    }),
+  )
+
+  it.instance(
+    "clears a smaller minimum only when the policy asks for it",
+    Effect.gen(function* () {
+      const parent = yield* setup
+      const compact = yield* SessionCompaction.Service
+      for (const output of [...outputs, "6".repeat(80_000)]) yield* step(parent, output)
+
+      expect(yield* compact.prune({ sessionID: parent.sessionID, reason: "payload-limit", minimum: 75_000 })).toBe(0)
+      expect(marked(yield* tools(parent.sessionID))).toEqual(Array(7).fill(false))
+
+      expect(yield* compact.prune({ sessionID: parent.sessionID, reason: "payload-limit", minimum: 20_000 })).toBe(3)
+      expect(marked(yield* tools(parent.sessionID))).toEqual([true, true, true, false, false, false, false])
+    }),
+  )
+
+  it.instance(
+    "does not count outputs that a manual clear already removed",
+    Effect.gen(function* () {
+      const parent = yield* setup
+      const sessions = yield* Session.Service
+      const compact = yield* SessionCompaction.Service
+      const parts: MessageV2.ToolPart[] = []
+      for (const output of outputs) parts.push(yield* step(parent, output))
+      for (const part of parts.slice(0, 2)) {
+        if (part.state.status !== "completed") continue
+        yield* sessions.updatePart(KiloToolHistory.mark({ ...part, state: part.state }, Date.now()))
+      }
+
+      expect(yield* compact.prune({ sessionID: parent.sessionID, reason: "payload-limit" })).toBe(0)
+
+      const stored = yield* tools(parent.sessionID)
+      expect(stored.map((part) => part.state.status === "completed" && part.state.time.compacted)).toEqual(
+        Array(6).fill(undefined),
+      )
     }),
   )
 
