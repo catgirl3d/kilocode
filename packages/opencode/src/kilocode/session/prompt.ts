@@ -15,6 +15,7 @@ import type { SessionDrain } from "@/kilocode/session/drain"
 import type { EventV2 } from "@opencode-ai/core/event"
 import { Interrupted } from "@opencode-ai/schema/kilocode/session-drain"
 import { KiloSessionMessageOrder } from "@/kilocode/session/message-order"
+import { KiloPromptCacheV1 } from "@/kilocode/session/prompt-cache-v1" // fork_change
 import { KiloSessionPromptQueue } from "@/kilocode/session/prompt-queue"
 import { KiloSessionTurn } from "@/kilocode/session/turn"
 import { Permission } from "@/permission"
@@ -754,11 +755,16 @@ export namespace KiloSessionPrompt {
     })
   }
 
+  // fork_change start
   /**
-   * Convenience wrapper: calls `stripHistoricalMedia` only when `msgs` contains
-   * a completed summary. Keeps the main-prompt call site to a single line.
+   * Convenience wrapper: after a completed summary, drops the media of earlier turns and keeps the media sent after
+   * the compaction, until the budget in `KiloPromptCacheV1.media` drops it all at once. Without a summary, `msgs`
+   * is returned unchanged.
    */
   export function maybeStripHistoricalMedia(msgs: MessageV2.WithParts[]): MessageV2.WithParts[] {
-    return hasCompletedSummary(msgs) ? stripHistoricalMedia(msgs) : msgs
+    if (!hasCompletedSummary(msgs)) return msgs
+    const end = KiloPromptCacheV1.media(msgs) + 1
+    return [...stripHistoricalMedia(msgs.slice(0, end)), ...msgs.slice(end)]
   }
+  // fork_change end
 }
