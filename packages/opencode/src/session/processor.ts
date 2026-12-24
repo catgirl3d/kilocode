@@ -573,7 +573,8 @@ const layer = Layer.effect(
             const skipNormalization = value.name === "send_file"
             const normalized = yield* Effect.forEach(rawOutput.attachments ?? [], (attachment) =>
               KiloAttachment.classify(attachment.mime) === "raster" && !skipNormalization
-                ? image.normalize(attachment).pipe(
+                ? // [fork] generated images keep full quality
+                  image.normalize(attachment, { keep: value.name === "generate_image" }).pipe(
                     Effect.catchIf(
                       (error) => error instanceof Image.ResizerUnavailableError,
                       () => Effect.succeed(attachment),

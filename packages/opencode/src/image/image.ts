@@ -7,12 +7,13 @@ import { Context, Effect, Layer, Schema } from "effect"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { sniffAttachmentMime } from "@/util/media" // kilocode_change - decode by content, like Photon does
+import { KiloImageFormat } from "@/kilocode/image/format" // kilocode_change - [fork] heavy PNG screenshots become JPEG
 
 export const MAX_BASE64_BYTES = 5 * 1024 * 1024 // kilocode_change - share user file pre-read limit
 const MAX_WIDTH = 2000
 const MAX_HEIGHT = 2000
 const AUTO_RESIZE = true
-const JPEG_QUALITIES = [80, 85, 70, 55, 40]
+const JPEG_QUALITIES = [80, 70, 55, 40] // kilocode_change - [fork] 85 cannot fit when 80 did not
 // kilocode_change start - preserve valid in-limit images when Photon is unavailable; exported for the HTTP-boundary precheck in kilocode/session/attachment.ts
 export function dimensions(mime: string, data: Buffer) {
   if (
@@ -150,7 +151,7 @@ export class SizeError extends Schema.TaggedErrorClass<SizeError>()("ImageSizeEr
 export type Error = ResizerUnavailableError | InvalidDataUrlError | DecodeError | SizeError
 
 export interface Interface {
-  readonly normalize: (input: SessionV1.FilePart) => Effect.Effect<SessionV1.FilePart, Error>
+  readonly normalize: (input: SessionV1.FilePart, opts?: { keep?: boolean }) => Effect.Effect<SessionV1.FilePart, Error> // kilocode_change - [fork] keep: a PNG that fits stays PNG
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Image") {}
@@ -171,7 +172,9 @@ const layer = Layer.effect(
       ),
     )
 
-    const normalize = Effect.fn("Image.normalize")(function* (input: SessionV1.FilePart) {
+    // kilocode_change start - [fork] opts.keep: a PNG that fits stays PNG
+    const normalize = Effect.fn("Image.normalize")(function* (input: SessionV1.FilePart, opts?: { keep?: boolean }) {
+      // kilocode_change end
       const image = (yield* config.get()).attachment?.image
       const info = {
         autoResize: image?.auto_resize ?? AUTO_RESIZE,
@@ -204,8 +207,19 @@ const layer = Layer.effect(
       try {
         const originalWidth = decoded.get_width()
         const originalHeight = decoded.get_height()
-        if (originalWidth <= info.maxWidth && originalHeight <= info.maxHeight && bytes <= info.maxBase64Bytes)
-          return input
+        // kilocode_change start - [fork] a heavy PNG that fits becomes a JPEG unless it must stay PNG
+        if (originalWidth <= info.maxWidth && originalHeight <= info.maxHeight && bytes <= info.maxBase64Bytes) {
+          if (
+            !info.autoResize ||
+            opts?.keep ||
+            !KiloImageFormat.heavy(input.mime, bytes) ||
+            KiloImageFormat.lossless(input.mime, decoded)
+          )
+            return input
+          const data = Buffer.from(decoded.get_bytes_jpeg(JPEG_QUALITIES[0])).toString("base64")
+          return data.length < bytes ? { ...input, mime: "image/jpeg", url: `data:image/jpeg;base64,${data}` } : input
+        }
+        // kilocode_change end
         if (!info.autoResize)
           return yield* new SizeError({
             bytes,
@@ -217,6 +231,9 @@ const layer = Layer.effect(
           })
 
         const scale = Math.min(1, info.maxWidth / originalWidth, info.maxHeight / originalHeight)
+        // kilocode_change start - [fork] PNG is tried first only where it must stay PNG
+        const lossless = opts?.keep || KiloImageFormat.lossless(input.mime, decoded)
+        // kilocode_change end
         for (const size of Array.from({ length: 32 }).reduce<Array<{ width: number; height: number }>>((acc) => {
           const previous = acc.at(-1) ?? {
             width: Math.max(1, Math.round(originalWidth * scale)),
@@ -232,16 +249,18 @@ const layer = Layer.effect(
           return acc.some((item) => item.width === next.width && item.height === next.height) ? acc : [...acc, next]
         }, [])) {
           const resized = photon.resize(decoded, size.width, size.height, photon.SamplingFilter.Lanczos3)
-          const candidate = [
-            { data: Buffer.from(resized.get_bytes()).toString("base64"), mime: "image/png" },
-            ...JPEG_QUALITIES.map((quality) => ({
-              data: Buffer.from(resized.get_bytes_jpeg(quality)).toString("base64"),
-              mime: "image/jpeg",
-            })),
-          ]
-            .map((item) => ({ ...item, bytes: Buffer.byteLength(item.data, "utf8") }))
-            .find((item) => item.bytes <= info.maxBase64Bytes)
+          // kilocode_change start - [fork] encode one variant at a time and stop at the first that fits the limit
+          const png = { mime: "image/png", encode: () => resized.get_bytes() }
+          const jpegs = JPEG_QUALITIES.map((quality) => ({
+            mime: "image/jpeg",
+            encode: () => resized.get_bytes_jpeg(quality),
+          }))
+          const candidate = (lossless ? [png, ...jpegs] : [...jpegs, png])
+            .values()
+            .map((item) => ({ mime: item.mime, data: Buffer.from(item.encode()).toString("base64") }))
+            .find((item) => Buffer.byteLength(item.data, "utf8") <= info.maxBase64Bytes)
           resized.free()
+          // kilocode_change end
 
           if (candidate) {
             yield* Effect.logInfo("using resized image", {

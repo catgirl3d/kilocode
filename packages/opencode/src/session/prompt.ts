@@ -1307,8 +1307,12 @@ export const layer = Layer.effect(
                     text: result.output,
                   })
                   if (result.attachments?.length) {
+                    // kilocode_change start - [fork] re-encode heavy images mentioned with @file, like pasted ones
+                    const shrunk = yield* Effect.forEach(result.attachments, (a) =>
+                      KiloAttachment.shrink(a, { messageID: info.id, sessionID: input.sessionID }, image),
+                    )
                     pieces.push(
-                      ...result.attachments.map((a) => ({
+                      ...shrunk.map((a) => ({
                         ...a,
                         synthetic: true,
                         filename: a.filename ?? part.filename,
@@ -1316,6 +1320,7 @@ export const layer = Layer.effect(
                         sessionID: input.sessionID,
                       })),
                     )
+                    // kilocode_change end
                   } else {
                     pieces.push({ ...part, mime, messageID: info.id, sessionID: input.sessionID })
                   }
