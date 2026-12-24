@@ -56,7 +56,10 @@ export const server = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 })
 
-export const setup = Effect.fnUntraced(function* (extra: Record<string, unknown> = {}) {
+export const setup = Effect.fnUntraced(function* (
+  extra: Record<string, unknown> = {},
+  override: Record<string, unknown> = {},
+) {
   const llm = yield* TestLLMServer
   const fs = yield* FSUtil.Service
   const instance = yield* TestInstance
@@ -66,6 +69,7 @@ export const setup = Effect.fnUntraced(function* (extra: Record<string, unknown>
     attachment: true,
     modalities: { input: ["text", "image"], output: ["text"] },
     limit: { context: 100000, output: 10000 },
+    ...override,
   }
   yield* fs.writeWithDirs(
     path.join(instance.directory, "opencode.json"),
