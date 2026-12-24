@@ -1,5 +1,7 @@
 import { isImageAttachment } from "@/util/media"
 import { Image } from "@/image/image"
+import { Cause, Effect, Exit } from "effect" // fork_change
+import { MessageID, PartID, SessionID } from "@/session/schema" // fork_change
 
 export namespace KiloAttachment {
   /**
@@ -95,4 +97,26 @@ export namespace KiloAttachment {
     if (Image.decodable(part.mime, data)) return undefined
     return `${part.mime} attachment could not be decoded as a valid image`
   }
+
+  // fork_change start
+  /**
+   * Re-encodes an image of a file mention like a pasted one. Takes only the new bytes: a part ID created here would
+   * sort the image before the text of its own mention. An image that cannot be processed stays as it is.
+   */
+  export function shrink<T extends { mime: string; url: string }>(
+    file: T,
+    ids: { messageID: MessageID; sessionID: SessionID },
+    image: Image.Interface,
+  ) {
+    return Effect.gen(function* () {
+      if (classify(file.mime) !== "raster") return file
+      const exit = yield* image
+        .normalize({ ...ids, id: PartID.ascending(), type: "file", mime: file.mime, url: file.url })
+        .pipe(Effect.exit)
+      if (Exit.isSuccess(exit)) return { ...file, mime: exit.value.mime, url: exit.value.url }
+      yield* Effect.logWarning("mentioned image kept as it is", { cause: Cause.pretty(exit.cause) })
+      return file
+    })
+  }
+  // fork_change end
 }

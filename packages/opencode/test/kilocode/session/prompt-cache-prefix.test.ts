@@ -25,6 +25,7 @@ import { Wakeup } from "@/kilocode/wakeup"
 import { TestInstance } from "../../fixture/fixture"
 import { testEffect } from "../../lib/effect"
 import { reply, TestLLMServer } from "../../lib/llm-server"
+import { noise } from "../fixture/noise-image"
 
 const it = testEffect(
   LayerNode.compile(
@@ -418,6 +419,54 @@ it.instance(
     grows(after)
     expect(occurrences(after[0], "data:image/png;base64")).toBe(1)
     expect(occurrences(after.at(-1), "data:image/png;base64")).toBe(2)
+  }),
+  30_000,
+)
+
+// Base64 sizes of the JPEG images in a request. The data URL ends at the closing quote of its JSON string.
+const jpegs = (body: Record<string, unknown> | undefined) =>
+  [...JSON.stringify(body).matchAll(/data:image\/jpeg;base64,([^"]+)/g)].map((match) => match[1].length)
+
+it.instance(
+  "keeps several heavy screenshots after compaction",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    const compaction = yield* SessionCompaction.Service
+    const shots = yield* Effect.promise(() => Promise.all([500, 510, 520].map((size) => noise(size, size, () => 255))))
+    yield* run.llm.push(
+      reply().text("one").stop(),
+      reply().text("summary").stop(),
+      reply().text("two").stop(),
+      reply().text("three").stop(),
+      reply().text("four").stop(),
+      reply().text("five").stop(),
+    )
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "first" }] })
+    yield* compaction.create({
+      sessionID: run.session.id,
+      agent: "code",
+      model: { providerID: ProviderV2.ID.make("test"), modelID: ModelV2.ID.make("test-model") },
+      auto: false,
+    })
+    yield* run.prompt.loop({ sessionID: run.session.id })
+    for (const [index, data] of shots.entries()) {
+      yield* run.prompt.prompt({
+        sessionID: run.session.id,
+        parts: [
+          { type: "file", mime: "image/png", filename: `shot-${index}.png`, url: `data:image/png;base64,${data}` },
+        ],
+      })
+    }
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "done" }] })
+    const requests = bodies(yield* run.llm.hits)
+    expect(requests).toHaveLength(6)
+    const after = requests.slice(2)
+    grows(after)
+    expect(occurrences(requests.at(-1), "data:image/jpeg;base64")).toBe(3)
+    // Three heavy screenshots are about 1.46 million characters as JPEG: above the old 500 KB budget, below the new one.
+    const stored = jpegs(requests.at(-1)).reduce((sum, size) => sum + size, 0)
+    expect(stored).toBeGreaterThan(500_000)
+    expect(stored).toBeLessThan(2_000_000)
   }),
   30_000,
 )
