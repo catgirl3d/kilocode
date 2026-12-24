@@ -199,6 +199,7 @@ export interface Interface {
     sessionID: SessionID
     reason?: PruneReason
     messages?: SessionV1.WithParts[]
+    minimum?: number // [fork]
   }) => Effect.Effect<number>
   // kilocode_change end
   readonly process: (input: {
@@ -315,12 +316,13 @@ const layer = Layer.effect(
       sessionID: SessionID
       reason?: PruneReason
       messages?: SessionV1.WithParts[]
+      minimum?: number // [fork]
     }) {
       const cfg = yield* config.get()
       const reason = input.reason ?? "normal"
       if (cfg.compaction?.prune === false) return 0
       if (reason === "normal" && cfg.compaction?.prune !== true) return 0
-      yield* Effect.logInfo("pruning", { reason })
+      yield* Effect.logDebug("pruning", { reason }) // [fork]
 
       const msgs =
         input.messages ??
@@ -364,6 +366,7 @@ const layer = Layer.effect(
           if (part.state.status !== "completed") continue
           if (PRUNE_PROTECTED_TOOLS.includes(part.tool)) continue
           if (part.state.time.compacted) break loop
+          if (KiloToolHistory.cleared(part)) continue // [fork] already gone from the request
           const estimate = Token.estimate(part.state.output)
           total += estimate
           if (total <= PRUNE_PROTECT) continue
@@ -372,8 +375,8 @@ const layer = Layer.effect(
         }
       }
 
-      yield* Effect.logInfo("found", { pruned, total })
-      if (pruned <= PRUNE_MINIMUM) return 0
+      yield* Effect.logDebug("found", { pruned, total }) // [fork]
+      if (pruned <= (input.minimum ?? PRUNE_MINIMUM)) return 0 // [fork]
       for (const part of toPrune) {
         if (part.state.status !== "completed") continue
         part.state.time.compacted = Date.now()
