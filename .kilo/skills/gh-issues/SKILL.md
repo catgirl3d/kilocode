@@ -1,68 +1,35 @@
 ---
 name: gh-issues
-description: Use when creating, triaging, or commenting on GitHub issues for the Kilo VS Code extension or JetBrains plugin via `gh`. Covers issue templates, project board assignment, title conventions, and required `gh` scopes.
+description: Use when creating, triaging, or commenting on GitHub issues with `gh`. Issues go to the fork `catgirl3d/kilocode`, never upstream.
 ---
 
 # GitHub Issues
 
-Use this skill whenever you create or manage a GitHub issue with `gh` for either the VS Code extension or the JetBrains plugin.
+Pass `-R catgirl3d/kilocode` on every `gh` call. `AGENTS.md` forbids posting anywhere else without approval.
 
-## Templates
+## Before Filing
 
-The repo defines issue templates in `.github/ISSUE_TEMPLATE/`. Pick the matching template instead of opening a blank issue:
+1. File only what the user asked for. One request is one issue. If it should be split, ask the user first; an advisor's advice is not approval.
+2. Search for duplicates: `gh issue list -R catgirl3d/kilocode --state all --search "<words>"`.
+3. Find out whose bug it is. Check that the file exists upstream (`git cat-file -e upstream/main:<path>`) and compare the code. State the result in one line, or write that it was not checked.
 
-| Template | When to use |
-|---|---|
-| `Bug report` (`bug-report.yml`) | Reproducible defects with steps, expected, and actual behavior |
-| `Feature Request` (`feature-request.yml`) | New capabilities, enhancements, or behavior changes |
-| `Question` (`question.yml`) | Usage or design questions that aren't obviously bugs or feature requests |
+## Title and Labels
 
-Pass the template title to `gh issue create --template`.
+- Use a plain, descriptive title without prefixes such as `[VS Code]`.
+- Use one label: `bug`, `enhancement`, `documentation`, or `chore`. Do not create new labels.
 
-## Title Conventions
+## Body
 
-- Use a plain, descriptive title that reads cleanly as a standalone sentence.
-- Do not add platform-specific prefixes such as `[JetBrains]`, `[Jetbrains]`, `[JB]`, `[VS Code]`, `[VSCode]`, or similar. Routing happens through project boards, not the title.
+- Bug: component, description, steps to reproduce, expected and actual behavior, then the cause with file paths if known.
+- Enhancement: what is wrong now, the proposal, open questions.
+- Say what was reproduced, what was measured, and what was only read in the code.
 
-## Project Boards
+This repository is public. Leave out session IDs, local paths, emails, tokens, config contents, chat text, and names of other projects.
 
-Every new issue must land on the correct project board:
-
-| Surface | Project | URL |
-|---|---|---|
-| VS Code extension | `VS Code Extension` | https://github.com/orgs/Kilo-Org/projects/25 |
-| JetBrains plugin | `Jetbrains Plugin` | https://github.com/orgs/Kilo-Org/projects/39 |
-
-Pass the project title to `gh issue create --project`.
-
-## Recipes
-
-Create a VS Code extension bug report and add it to the board:
+## Create
 
 ```bash
-gh issue create \
-  --template "Bug report" \
-  --project "VS Code Extension" \
-  --title "Sidebar chat fails to render after reload" \
-  --body "..."
+gh issue create -R catgirl3d/kilocode --label bug --title "..." --body-file <file>
 ```
 
-Create a JetBrains feature request:
-
-```bash
-gh issue create \
-  --template "Feature Request" \
-  --project "Jetbrains Plugin" \
-  --title "Support Kotlin Multiplatform target detection" \
-  --body "..."
-```
-
-## Scope Errors
-
-If `gh` reports a missing scope when assigning a project, refresh the auth token and retry:
-
-```bash
-gh auth refresh -s project
-```
-
-After the refresh succeeds, re-run the original `gh issue create` command. Do not fall back to creating the issue without the project — the board assignment is required.
+Return the issue URL and name the repository in the reply.
