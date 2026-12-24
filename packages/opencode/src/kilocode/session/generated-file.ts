@@ -89,12 +89,14 @@ export namespace KiloGeneratedFile {
       const data = part.url.slice(part.url.indexOf(",") + 1)
       return Buffer.byteLength(data, "utf8") <= limit ? part : undefined
     }
-    return yield* image.normalize(part).pipe(
+    // fork_change start - keep generated images at full quality: the chat holds the only copy, and it is not sent back to the model
+    return yield* image.normalize(part, { keep: true }).pipe(
       Effect.catchIf(
         (error) => error instanceof Image.ResizerUnavailableError,
         () => Effect.succeed(part),
       ),
     )
+    // fork_change end
   })
 
   /**
