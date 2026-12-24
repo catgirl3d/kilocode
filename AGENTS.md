@@ -213,6 +213,13 @@ PR descriptions should explain **what** changed, **why** the change is needed, a
 
 ## GitHub Issues
 
+**FORBIDDEN: opening an issue, pull request, or comment in `Kilo-Org/kilocode`, `anomalyco/opencode`, or any other repository outside `catgirl3d/`, unless the user explicitly approved that exact post.**
+
+- "Create an issue" without a named repository means this fork. Always pass the repository explicitly: `gh issue create -R catgirl3d/kilocode`.
+- If a bug looks like it comes from upstream, tell the user. When the user asks for an issue about it, that issue still goes to this fork.
+- Approval covers one post only. It does not carry over to follow-up issues, comments, or other sessions.
+- This rule applies to every agent and subagent, and it overrides the skill below, including its Kilo-Org project boards.
+
 When creating or managing GitHub issues for the VS Code extension or JetBrains plugin via `gh`, load `.kilo/skills/gh-issues/SKILL.md`. It covers templates, project boards (`VS Code Extension`, `Jetbrains Plugin`), title conventions, and the `gh auth refresh -s project` recovery path.
 
 ## Fork Merge Process
