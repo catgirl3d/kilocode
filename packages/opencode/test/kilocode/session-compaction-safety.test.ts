@@ -639,11 +639,11 @@ describe("KiloSessionPrompt.maybeStripHistoricalMedia", () => {
   test("drops all older media together once it is over the budget", () => {
     const head = summarized()
     const turns = [
-      user("msg_a", [textPart("msg_a", "a"), filePart("msg_a", "image/png", "a.png", "prt_a", 300_000)]),
-      user("msg_b", [textPart("msg_b", "b"), filePart("msg_b", "image/png", "b.png", "prt_b", 300_000)]),
+      user("msg_a", [textPart("msg_a", "a"), filePart("msg_a", "image/png", "a.png", "prt_a", 1_200_000)]),
+      user("msg_b", [textPart("msg_b", "b"), filePart("msg_b", "image/png", "b.png", "prt_b", 1_200_000)]),
       user("msg_c", [textPart("msg_c", "c")]),
       user("msg_d", [textPart("msg_d", "d")]),
-      user("msg_e", [textPart("msg_e", "e"), filePart("msg_e", "image/png", "e.png", "prt_e", 300_000)]),
+      user("msg_e", [textPart("msg_e", "e"), filePart("msg_e", "image/png", "e.png", "prt_e", 1_200_000)]),
       user("msg_f", [textPart("msg_f", "f")]),
     ]
     const results = turns.map((_, index) =>
@@ -657,7 +657,9 @@ describe("KiloSessionPrompt.maybeStripHistoricalMedia", () => {
   })
 
   test("a pruned tool output does not bring dropped images back", () => {
-    const tool = toolPart("msg_tool", "completed", [filePart("msg_tool", "image/png", "shot.png", "prt_shot", 600_000)])
+    const tool = toolPart("msg_tool", "completed", [
+      filePart("msg_tool", "image/png", "shot.png", "prt_shot", 2_400_000),
+    ])
     const history = (later: MessageV2.WithParts[]) => [
       ...summarized(),
       user("msg_a", [textPart("msg_a", "first"), filePart("msg_a", "image/png", "a.png")]),
@@ -679,7 +681,7 @@ describe("KiloSessionPrompt.maybeStripHistoricalMedia", () => {
       const tool = toolPart(
         "msg_tool",
         "completed",
-        [filePart("msg_tool", "image/png", "shot.png", "prt_shot", 600_000)],
+        [filePart("msg_tool", "image/png", "shot.png", "prt_shot", 2_400_000)],
         "prt_tool_msg_tool",
         name,
       )

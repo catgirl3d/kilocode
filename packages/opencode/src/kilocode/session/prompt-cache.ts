@@ -68,8 +68,12 @@ export namespace KiloPromptCache {
     return pins.get(session)?.notes ?? []
   }
 
-  /** Images and PDFs that a compacted chat may keep from earlier turns, in base64 characters. */
-  const MEDIA = 500_000
+  /**
+   * Images and PDFs that a compacted chat may keep from earlier turns, in base64 characters. Dropping them breaks the
+   * prompt cache, so the limit is high. It leaves room below the 4 MB request limit of the Kilo gateway for the text
+   * and for the images of the current turn, which are not limited here.
+   */
+  const MEDIA = 2_000_000
 
   /**
    * Index of the message from which a compacted chat keeps its images and PDFs. `start` is the message that
