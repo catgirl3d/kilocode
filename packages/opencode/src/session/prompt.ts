@@ -7,6 +7,7 @@ import { SessionV1 } from "@opencode-ai/core/v1/session"
 import os from "os"
 import { KiloSessionPrompt } from "@/kilocode/session/prompt" // kilocode_change
 import { KiloPromptCacheV1 } from "@/kilocode/session/prompt-cache-v1" // kilocode_change - [fork] prompt-cache layout
+import { KiloPrunePolicyV1 } from "@/kilocode/session/prune-policy-v1" // kilocode_change - [fork] prune policy
 import { KiloModePrefixV1 } from "@/kilocode/session/mode-prefix-v1" // kilocode_change - [fork] prompt-cache layout
 import { KiloAttachment } from "@/kilocode/session/attachment" // kilocode_change
 import { unavailable } from "@/kilocode/provider/catalog-recovery" // kilocode_change
@@ -2049,9 +2050,12 @@ export const layer = Layer.effect(
             Effect.provideService(Database.Service, database),
           )
           const size = Buffer.byteLength(JSON.stringify(modelMsgs))
-          if (size > REQUEST_PRUNE_BYTES) {
+          // [fork] a clear loses the prompt cache, so the policy decides how much must go at once
+          const minimum = KiloPrunePolicyV1.minimum({ model, msgs, bytes: size, limit: REQUEST_PRUNE_BYTES }) // [fork]
+          // [fork] undefined: leave the outputs alone
+          if (minimum !== undefined) {
             // prune marks cleared outputs on msgs, so re-convert only when it cleared something
-            const cleared = yield* compaction.prune({ sessionID, reason: "payload-limit", messages: msgs })
+            const cleared = yield* compaction.prune({ sessionID, reason: "payload-limit", messages: msgs, minimum }) // [fork]
             if (cleared > 0)
               modelMsgs = yield* MessageV2.toModelMessagesEffect(msgs, model).pipe(
                 Effect.provideService(Database.Service, database),
