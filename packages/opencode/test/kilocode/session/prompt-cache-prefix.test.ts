@@ -50,6 +50,9 @@ const it = testEffect(
   ),
 )
 
+// A valid 1x1 PNG, base64 encoded.
+const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+
 const setup = Effect.fnUntraced(function* () {
   const llm = yield* TestLLMServer
   const fs = yield* FSUtil.Service
@@ -369,6 +372,101 @@ it.instance(
     expect(text(system(requests[3]))).toContain("rule two")
     expect(text(system(requests[3]))).not.toContain("rule one")
     expect(JSON.stringify(requests[3])).not.toContain("<instructions_update>")
+  }),
+  30_000,
+)
+
+it.instance(
+  "keeps an image sent after compaction when the next messages arrive",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    const compaction = yield* SessionCompaction.Service
+    const shot = path.join(run.instance.directory, "shot.png")
+    const url = "data:image/png;base64," + PIXEL
+    yield* run.llm.push(
+      reply().text("one").stop(),
+      reply().text("summary").stop(),
+      reply().text("two").stop(),
+      reply().tool("read", { filePath: shot }),
+      reply().text("three").stop(),
+      reply().text("four").stop(),
+    )
+    yield* run.prompt.prompt({
+      sessionID: run.session.id,
+      parts: [
+        { type: "text", text: "first" },
+        { type: "file", mime: "image/png", filename: "old.png", url },
+      ],
+    })
+    yield* compaction.create({
+      sessionID: run.session.id,
+      agent: "code",
+      model: { providerID: ProviderV2.ID.make("test"), modelID: ModelV2.ID.make("test-model") },
+      auto: false,
+    })
+    yield* run.prompt.loop({ sessionID: run.session.id })
+    yield* Effect.promise(() => Bun.write(shot, Buffer.from(PIXEL, "base64")))
+    yield* run.prompt.prompt({
+      sessionID: run.session.id,
+      parts: [{ type: "file", mime: "image/png", filename: "new.png", url }],
+    })
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "third" }] })
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "fourth" }] })
+    const requests = bodies(yield* run.llm.hits)
+    expect(requests).toHaveLength(6)
+    const after = requests.slice(2)
+    grows(after)
+    expect(occurrences(after[0], "data:image/png;base64")).toBe(1)
+    expect(occurrences(after.at(-1), "data:image/png;base64")).toBe(2)
+  }),
+  30_000,
+)
+
+it.instance(
+  "brings an image back when its compaction is undone",
+  Effect.gen(function* () {
+    const run = yield* setup()
+    const compaction = yield* SessionCompaction.Service
+    const url = "data:image/png;base64," + PIXEL
+    yield* run.llm.push(
+      reply().text("one").stop(),
+      reply().text("summary").stop(),
+      reply().text("two").stop(),
+      reply().text("three").stop(),
+    )
+    yield* run.prompt.prompt({
+      sessionID: run.session.id,
+      parts: [
+        { type: "text", text: "first" },
+        { type: "file", mime: "image/png", filename: "old.png", url },
+      ],
+    })
+    yield* compaction.create({
+      sessionID: run.session.id,
+      agent: "code",
+      model: { providerID: ProviderV2.ID.make("test"), modelID: ModelV2.ID.make("test-model") },
+      auto: false,
+    })
+    yield* run.prompt.loop({ sessionID: run.session.id })
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "second" }] })
+    const messages = yield* run.sessions.messages({ sessionID: run.session.id })
+    const marker = messages.find(
+      (msg) => msg.info.role === "user" && msg.parts.some((part) => part.type === "compaction"),
+    )
+    if (!marker) throw new Error("Expected the compaction marker")
+    const summary = messages.find(
+      (msg) => msg.info.role === "assistant" && msg.info.summary === true && msg.info.parentID === marker.info.id,
+    )
+    if (!summary) throw new Error("Expected the summary of the compaction")
+    // Undo as the extension does: the summary first, then the marker.
+    yield* run.sessions.removeMessage({ sessionID: run.session.id, messageID: summary.info.id })
+    yield* run.sessions.removeMessage({ sessionID: run.session.id, messageID: marker.info.id })
+    yield* run.prompt.prompt({ sessionID: run.session.id, parts: [{ type: "text", text: "third" }] })
+    const requests = bodies(yield* run.llm.hits)
+    expect(requests).toHaveLength(4)
+    expect(occurrences(requests[2], "data:image/png;base64")).toBe(0)
+    grows([requests[0], requests[3]])
+    expect(occurrences(requests[3], "data:image/png;base64")).toBe(1)
   }),
   30_000,
 )
