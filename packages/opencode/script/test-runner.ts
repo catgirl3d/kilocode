@@ -198,6 +198,8 @@ if (shard && shard.total > candidates.length) {
 // Refresh these from observed CI durations when the suite changes materially.
 const DURATION_HINTS: Record<string, number> = {
   "kilocode/server/config-overlay.test.ts": 270_000,
+  "kilocode/uts-account-cli.test.ts": 245_000, // [fork] measured in Linux CI
+  "kilocode/headless-session-drain.test.ts": 240_000, // [fork] measured in Linux CI
   "cli/run/run-process.test.ts": 233_000,
   "snapshot/snapshot.test.ts": 165_000,
   "session/prompt.test.ts": 128_000,
@@ -297,6 +299,8 @@ const BATCH_EXCLUDES = [
   // dominated by real execution (not process boot) parallelize better in their own process.
   "tool/shell.test.ts",
   "tool/task.test.ts",
+  "kilocode/uts-account-cli.test.ts", // [fork] with the next file it takes most of the 600 s limit of a batch
+  "kilocode/headless-session-drain.test.ts", // [fork]
   // `kilocode/session/` files are real I/O work, which the fast-tier comment above says the
   // batch must not carry; goal.test.ts is the file that proves it. The goal suite drives 96
   // turns against a real in-process LLM server with 5.2s stall sleeps, multi-cycle waits and
