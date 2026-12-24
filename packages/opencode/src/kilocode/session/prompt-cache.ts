@@ -68,6 +68,28 @@ export namespace KiloPromptCache {
     return pins.get(session)?.notes ?? []
   }
 
+  /** Images and PDFs that a compacted chat may keep from earlier turns, in base64 characters. */
+  const MEDIA = 500_000
+
+  /**
+   * Index of the message from which a compacted chat keeps its images and PDFs. `start` is the message that
+   * opened the first request after the compaction: older media is dropped there, because the cache is lost anyway.
+   * Newer media stays, because replacing it changes the middle of the next request. Once more than MEDIA has piled
+   * up, the next turn drops all of it together. A decision depends only on earlier messages, so it never changes.
+   */
+  export function media(input: { start: number; items: { turn: boolean; size: number }[] }) {
+    let cut = 0
+    let size = 0
+    for (const [index, item] of input.items.entries()) {
+      if (item.turn && (index <= input.start || size > MEDIA)) {
+        cut = index
+        size = 0
+      }
+      size += item.size
+    }
+    return cut
+  }
+
   function put<T>(map: Map<string, T>, key: string, value: T) {
     map.delete(key)
     map.set(key, value)
