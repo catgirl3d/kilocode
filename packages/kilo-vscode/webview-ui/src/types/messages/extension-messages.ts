@@ -984,18 +984,22 @@ export interface GitCommitContextErrorMessage {
 // fork_change end
 
 // fork_change start
-/** Result of writing `git diff --staged` to a file for attachment. `empty` means nothing was written. */
-export interface StagedDiffResultMessage {
-  type: "stagedDiffResult"
-  requestId: string
-  path?: string
-  empty?: boolean
-}
+/** Result of writing a git diff to a file for attachment, or an explicit empty result. */
+export type GitDiffResultMessage =
+  | { type: "gitDiffResult"; requestId: string; path: string; empty?: never }
+  | { type: "gitDiffResult"; requestId: string; empty: true; path?: never }
 
-export interface StagedDiffErrorMessage {
-  type: "stagedDiffError"
+export interface GitDiffErrorMessage {
+  type: "gitDiffError"
   requestId: string
   error: string
+}
+
+/** Resolved base branch label for the branch-vs-default diff menu item. Missing when none was found. */
+export interface GitDiffBaseResultMessage {
+  type: "gitDiffBaseResult"
+  requestId: string
+  base?: string
 }
 // fork_change end
 
@@ -2305,12 +2309,13 @@ export type ExtensionMessage =
   | TerminalContextErrorMessage
   | GitChangesContextResultMessage
   | GitChangesContextErrorMessage
-  // fork_change start - git commits, context and staged diff results
+  // fork_change start - git commits, context and diff results
   | GitCommitsResultMessage
   | GitCommitContextResultMessage
   | GitCommitContextErrorMessage
-  | StagedDiffResultMessage
-  | StagedDiffErrorMessage
+  | GitDiffResultMessage
+  | GitDiffErrorMessage
+  | GitDiffBaseResultMessage
   // fork_change end
   | QuestionRequestMessage
   | QuestionResolvedMessage
