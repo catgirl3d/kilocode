@@ -914,6 +914,12 @@ export const dict = {
   "settings.shell.customPath.description":
     "Executable name or absolute path on the machine running the Kilo CLI. Leave empty to fall back to Auto.",
   "settings.shell.customPath.placeholder": "e.g. pwsh or C:\\Program Files\\Git\\bin\\bash.exe",
+  "settings.agentBehaviour.soul.title": "Personality",
+  "settings.agentBehaviour.soul.description":
+    "The text that opens every agent's system prompt: who the agent is, how it works with you, and how it talks.",
+  "settings.agentBehaviour.soul.hint":
+    "Every agent gets this text, including subagents and advisors. Leave it empty to use the built-in text. A customized text no longer receives updates to the built-in one.",
+  "settings.agentBehaviour.soul.reset": "Reset to built-in",
   // fork_change end
   "settings.indexing.title": "Indexing",
   "settings.indexing.status.title": "Status",
