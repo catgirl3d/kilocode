@@ -1,7 +1,7 @@
 import { captureGitChangesContext } from "./git-changes-context"
 import { captureGitCommitContext, captureGitCommits } from "./git-commits" // fork_change
 import { resolveGitChangesTarget } from "./git-changes-target"
-import { captureStagedDiff } from "./staged-diff" // fork_change
+import { captureGitDiff, captureGitDiffBase, isGitDiffKind } from "./git-diff" // fork_change
 
 type Interceptor = (msg: Record<string, unknown>) => Promise<Record<string, unknown> | null>
 
@@ -36,6 +36,50 @@ async function interceptGitCommitRequest(next: Record<string, unknown>, ctx: Con
   }).catch((error) => console.error("[Kilo New] Git commit context failed:", error))
   return true
 }
+
+async function interceptGitDiffRequest(next: Record<string, unknown>, ctx: Context): Promise<boolean> {
+  if (next.type === "requestGitDiff") {
+    const requestId = typeof next.requestId === "string" ? next.requestId : ""
+    const kind = next.kind
+    if (typeof kind !== "string" || !isGitDiffKind(kind)) {
+      ctx.post({ type: "gitDiffError", requestId, error: "Unknown diff type." })
+      return true
+    }
+    const sid = typeof next.sessionID === "string" ? next.sessionID : undefined
+    let dir: string
+    try {
+      dir = ctx.workspaceDir(sid)
+    } catch (error) {
+      ctx.post({ type: "gitDiffError", requestId, error: ctx.error(error) || "Failed to read workspace." })
+      return true
+    }
+    await captureGitDiff({
+      requestId,
+      kind,
+      dir,
+      post: ctx.post,
+      error: ctx.error,
+    }).catch((e) => console.error("[Kilo New] git diff error:", e))
+    return true
+  }
+
+  if (next.type !== "requestGitDiffBase") return false
+  const requestId = typeof next.requestId === "string" ? next.requestId : ""
+  const sid = typeof next.sessionID === "string" ? next.sessionID : undefined
+  let dir: string
+  try {
+    dir = ctx.workspaceDir(sid)
+  } catch {
+    ctx.post({ type: "gitDiffBaseResult", requestId })
+    return true
+  }
+  await captureGitDiffBase({
+    requestId,
+    dir,
+    post: ctx.post,
+  }).catch((e) => console.error("[Kilo New] git diff base error:", e))
+  return true
+}
 // fork_change end
 
 export async function interceptMessage(
@@ -53,18 +97,7 @@ export async function interceptMessage(
     }
     return null
   }
-  // fork_change start
-  if (next.type === "requestStagedDiff") {
-    const sid = typeof next.sessionID === "string" ? next.sessionID : undefined
-    await captureStagedDiff({
-      requestId: typeof next.requestId === "string" ? next.requestId : "",
-      dir: ctx.workspaceDir(sid),
-      post: ctx.post,
-      error: ctx.error,
-    }).catch((e) => console.error("[Kilo New] staged diff error:", e))
-    return null
-  }
-  // fork_change end
+  if (await interceptGitDiffRequest(next, ctx)) return null // fork_change
   if (await interceptGitCommitRequest(next, ctx)) return null // fork_change
   if (next.type !== "requestGitChangesContext") return next
   const sid = typeof next.sessionID === "string" ? next.sessionID : undefined

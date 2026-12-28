@@ -52,6 +52,21 @@ export function insertPathMentions(text: string, cursor: number, paths: string[]
   return { text: text.substring(0, cursor) + inserted + text.substring(cursor), pos: cursor + inserted.length }
 }
 
+// fork_change start
+/** Insert one `@path` mention at the cursor, keeping a boundary before it. */
+export function insertPathMention(text: string, cursor: number, path: string) {
+  const prev = cursor > 0 ? text[cursor - 1] : undefined
+  const pad = prev != null && !/[\s(]/.test(prev) ? " " : ""
+  return insertPathMentions(text.slice(0, cursor) + pad + text.slice(cursor), cursor + pad.length, [path])
+}
+
+/** True when `text` contains an exact `@path` mention token. */
+export function hasPathMention(text: string, path: string): boolean {
+  const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return new RegExp(`(^|[\\s(])@${escaped}(?![\\p{L}\\p{N}_/\\\\-])(?!\\.[\\p{L}\\p{N}_-])`, "u").test(text)
+}
+// fork_change end
+
 /** Returns true when the line looks like a file URI or absolute path. */
 function isFilePath(line: string): boolean {
   if (line.startsWith("file://") || line.startsWith("vscode-remote://")) return true
