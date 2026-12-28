@@ -57,6 +57,7 @@ import { canUseSpeechToText, selectedSpeechToTextModel, selectedSpeechToTextMode
 import { PromptSelectors } from "./PromptSelectors"
 import { ProviderUsageIndicator } from "./ProviderUsageIndicator" // fork_change
 import { PromptOverflow, type OverflowItem } from "./PromptOverflow"
+import { GitDiffMenu } from "./GitDiffMenu" // fork_change
 import { fold, reserve } from "./prompt-fold"
 import { useFileMention } from "../../hooks/useFileMention"
 import { usePasteCollapse } from "../../hooks/usePasteCollapse"
@@ -64,7 +65,6 @@ import type { MentionResult, WorktreeReference } from "../../hooks/file-mention-
 import { isMentionEntry } from "../../hooks/file-mention-utils"
 import { useTerminalContext } from "../../hooks/useTerminalContext"
 import { useGitChangesContext } from "../../hooks/useGitChangesContext"
-import { useStagedDiff } from "../../hooks/useStagedDiff" // fork_change
 import { useGitCommitsContext } from "../../hooks/useGitCommitsContext" // fork_change
 import { hasTerminalMention } from "../../hooks/terminal-context-utils"
 import { hasGitChangesMention } from "../../hooks/git-changes-context-utils"
@@ -76,7 +76,9 @@ import { useSpeechToText } from "../speech-to-text/useSpeechToText"
 import { useSpeechToTextModels } from "../../context/speech-to-text-models"
 import { createSpeechShortcut } from "../speech-to-text/shortcut"
 import { useImageAttachments, type ImageAttachment } from "../../hooks/useImageAttachments"
-import { convertToMentionPath, insertPathMentions } from "../../utils/path-mentions"
+// fork_change start
+import { convertToMentionPath, hasPathMention, insertPathMention, insertPathMentions } from "../../utils/path-mentions"
+// fork_change end
 import { promptMentionOver, registerPromptMentionDrop } from "../../utils/prompt-mention-drop"
 import { SessionMentionPicker } from "./SessionMentionPicker"
 import { formatRelativeDate } from "../../utils/date"
@@ -326,7 +328,6 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   const terminal = useTerminalContext(props.resolveEmbeddedTerminal)
   const git = useGitChangesContext(vscode, ctx, hasGit)
   const commits = useGitCommitsContext(vscode, hasGit) // fork_change
-  const staged = useStagedDiff(vscode) // fork_change
   const imageAttach = useImageAttachments()
   imageAttach.setFilePathDropHandler((paths) => {
     if (readonly()) return
@@ -1681,26 +1682,16 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   }
 
   // fork_change start
-  const attachStagedDiff = async () => {
-    if (readonly() || staged.pending()) return
-    const result = await staged.write(sid()).catch((err: Error) => {
-      showToast({ variant: "error", title: language.t("prompt.stagedDiff.failed"), description: err.message })
-      return undefined
-    })
-    if (!result) return
-    if ("empty" in result) {
-      showToast({ title: language.t("prompt.stagedDiff.empty") })
-      return
-    }
+  const attachDiff = (path: string) => {
     const ref = textareaRef
     if (!ref) return
-    if (!text().includes(`@${result.path}`)) {
-      const inserted = insertPathMentions(ref.value, ref.selectionStart ?? ref.value.length, [result.path])
+    if (!hasPathMention(text(), path)) {
+      const inserted = insertPathMention(ref.value, ref.selectionStart ?? ref.value.length, path)
       ref.value = inserted.text
       setText(inserted.text)
       ref.setSelectionRange(inserted.pos, inserted.pos)
     }
-    mention.addPaths([result.path])
+    mention.addPaths([path])
     ref.focus()
     adjustHeight()
   }
@@ -2890,17 +2881,12 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
             {/* fork_change end */}
             {/* fork_change start */}
             <Show when={hasGit()}>
-              <Tooltip value={language.t("prompt.action.stagedDiff")} placement="top" openDelay={0}>
-                <IconButton
-                  icon="git-commit"
-                  variant="ghost"
-                  size="small"
-                  onClick={() => void attachStagedDiff()}
-                  disabled={!server.isConnected() || readonly() || staged.pending()}
-                  loading={staged.pending()}
-                  aria-label={language.t("prompt.action.stagedDiff")}
-                />
-              </Tooltip>
+              <GitDiffMenu
+                session={sid}
+                disabled={() => !server.isConnected() || readonly()}
+                attach={attachDiff}
+                focus={() => textareaRef?.focus()}
+              />
             </Show>
             {/* fork_change end */}
             {/* fork_change start */}

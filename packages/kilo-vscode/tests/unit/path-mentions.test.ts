@@ -1,10 +1,60 @@
 import { describe, it, expect } from "bun:test"
-import { convertToMentionPath, extractDropPaths, insertPathMentions } from "../../webview-ui/src/utils/path-mentions"
+import {
+  convertToMentionPath,
+  extractDropPaths,
+  hasPathMention,
+  insertPathMention,
+  insertPathMentions,
+} from "../../webview-ui/src/utils/path-mentions"
 
 it("inserts dropped mentions without replacing following text", () => {
   expect(insertPathMentions("ab", 1, ["x", "y z"])).toEqual({ text: "a@x @y z b", pos: 9 })
   expect(insertPathMentions("a ", 1, ["x"])).toEqual({ text: "a@x  ", pos: 4 })
   expect(insertPathMentions("", 0, [])).toEqual({ text: " ", pos: 1 })
+})
+
+describe("hasPathMention", () => {
+  it("accepts an exact mention at valid token boundaries", () => {
+    expect(hasPathMention("@path", "path")).toBe(true)
+    expect(hasPathMention("before @path after", "path")).toBe(true)
+    expect(hasPathMention("(@path)", "path")).toBe(true)
+    expect(hasPathMention("@path:", "path")).toBe(true)
+    expect(hasPathMention("@path.", "path")).toBe(true)
+    expect(hasPathMention("@src/файл.ts", "src/файл.ts")).toBe(true)
+    expect(hasPathMention("@src/[file].ts", "src/[file].ts")).toBe(true)
+  })
+
+  it("rejects partial or embedded path mentions", () => {
+    expect(hasPathMention("@path.bak", "path")).toBe(false)
+    expect(hasPathMention("@path.копия", "path")).toBe(false)
+    expect(hasPathMention("@pathкопия", "path")).toBe(false)
+    expect(hasPathMention("@path.txt2", "path.txt")).toBe(false)
+    expect(hasPathMention("@path/child", "path")).toBe(false)
+    expect(hasPathMention("foo@path", "path")).toBe(false)
+    expect(hasPathMention("@src/file.ts.bak", "src/file.ts")).toBe(false)
+  })
+})
+
+describe("insertPathMention", () => {
+  const path = "staged_diff_output.txt"
+
+  it("keeps a word boundary before a new mention", () => {
+    const result = insertPathMention("Review", 6, path)
+    expect(result).toEqual({ text: "Review @staged_diff_output.txt ", pos: "Review @staged_diff_output.txt ".length })
+    expect(hasPathMention(result.text, path)).toBe(true)
+  })
+
+  it("preserves an opening parenthesis boundary", () => {
+    const result = insertPathMention("Review(", 7, path)
+    expect(result).toEqual({ text: "Review(@staged_diff_output.txt ", pos: "Review(@staged_diff_output.txt ".length })
+    expect(hasPathMention(result.text, path)).toBe(true)
+  })
+
+  it("inserts at the start of empty text", () => {
+    const result = insertPathMention("", 0, path)
+    expect(result).toEqual({ text: "@staged_diff_output.txt ", pos: "@staged_diff_output.txt ".length })
+    expect(hasPathMention(result.text, path)).toBe(true)
+  })
 })
 
 describe("convertToMentionPath", () => {
