@@ -655,7 +655,7 @@ export class GitOps {
   execGitBuffer(
     args: string[],
     cwd: string,
-    options?: { stdin?: string; signal?: AbortSignal; priority?: boolean },
+    options?: { stdin?: string; signal?: AbortSignal; priority?: boolean; env?: NodeJS.ProcessEnv }, // fork_change
   ): Promise<ExecBufferResult> {
     return this.execBuffer(args, cwd, options)
   }
