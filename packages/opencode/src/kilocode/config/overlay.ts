@@ -256,7 +256,7 @@ export namespace KilocodeConfigOverlay {
 
   const shadowKinds = new Set(["global-file", "env-file", "project-file", "config-dir-file", "managed-file"])
   // fork_change start - read through getGlobal() alone, so only another global file can shadow them
-  const globalKeys = new Set(["soul"])
+  const globalKeys = new Set(["soul", "soul_presets"])
   // fork_change end
 
   // Nulls in the patch are unsets, which inherit the later value on purpose.

@@ -918,8 +918,20 @@ export const dict = {
   "settings.agentBehaviour.soul.description":
     "The text that opens every agent's system prompt: who the agent is, how it works with you, and how it talks.",
   "settings.agentBehaviour.soul.hint":
-    "Every agent gets this text, including subagents and advisors. Leave it empty to use the built-in text. A customized text no longer receives updates to the built-in one.",
+    "Every agent gets this text, including subagents and advisors. A customized text no longer receives updates to the built-in one.",
   "settings.agentBehaviour.soul.reset": "Reset to built-in",
+  "settings.agentBehaviour.soul.warning":
+    "This text also holds working rules, such as asking before destructive actions. If agents start misbehaving, use Reset to built-in.",
+  "settings.agentBehaviour.soul.preset": "Preset",
+  "settings.agentBehaviour.soul.preset.builtin": "Built-in",
+  "settings.agentBehaviour.soul.preset.custom": "Custom",
+  "settings.agentBehaviour.soul.preset.save": "Save as preset",
+  "settings.agentBehaviour.soul.preset.name": "Preset name",
+  "settings.agentBehaviour.soul.preset.delete": "Delete preset",
+  "settings.agentBehaviour.soul.preset.replace": "Replace preset",
+  "settings.agentBehaviour.soul.replace.title": "Replace the current text?",
+  "settings.agentBehaviour.soul.replace.confirm": "It is not saved as a preset, so it will be lost.",
+  "settings.agentBehaviour.soul.replace.button": "Replace",
   // fork_change end
   "settings.indexing.title": "Indexing",
   "settings.indexing.status.title": "Status",
