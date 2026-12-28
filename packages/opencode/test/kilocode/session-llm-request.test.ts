@@ -14,6 +14,8 @@ import { LLMRequestPrep } from "@/session/llm/request"
 import { MessageID, SessionID } from "@/session/schema"
 import { SystemPrompt } from "@/session/system"
 import { testEffect } from "../lib/effect"
+import PROMPT_DEFAULT from "../../src/session/prompt/default.txt"
+import PROMPT_GPT from "../../src/session/prompt/gpt.txt"
 
 const it = testEffect(RuntimeFlags.layer({ client: "test" }))
 
@@ -67,19 +69,27 @@ function agent(name: string): Agent.Info {
   }
 }
 
-function user(name: string): SessionV1.User {
+function user(name: string, mdl = model): SessionV1.User {
   return {
     id: MessageID.make("msg_test"),
     sessionID: SessionID.make("ses_test"),
     role: "user",
     time: { created: Date.now() },
     agent: name,
-    model: { providerID: model.providerID, modelID: model.id },
+    model: { providerID: mdl.providerID, modelID: mdl.id },
     system: "request-specific system text",
   }
 }
 
-async function prepare(name: string, oauth = false) {
+async function prepare(name: string, oauth = false, input: { model?: Provider.Model; prompt?: string | null } = {}) {
+  const mdl = input.model ?? (oauth ? { ...model, providerID: ProviderV2.ID.make("openai") } : model)
+  const base = agent(name)
+  const info =
+    input.prompt === null
+      ? { ...base, prompt: undefined }
+      : input.prompt === undefined
+        ? base
+        : { ...base, prompt: input.prompt }
   const auth: Auth.Info | undefined = oauth
     ? { type: "oauth", refresh: "refresh", access: "access", expires: Date.now() + 60_000 }
     : undefined
@@ -96,10 +106,10 @@ async function prepare(name: string, oauth = false) {
   )
   return Effect.runPromise(
     LLMRequestPrep.prepare({
-      user: user(name),
+      user: user(name, mdl),
       sessionID: "ses_test",
-      model,
-      agent: agent(name),
+      model: mdl,
+      agent: info,
       system: [],
       messages: [{ role: "user", content: "Generate a name" }] satisfies ModelMessage[],
       tools: {},
@@ -127,14 +137,49 @@ describe("Kilo persona in generated metadata requests", () => {
     expect(result.params.options.instructions).toContain(`${name} generation prompt`)
     expect(result.params.options.instructions).toContain("request-specific system text")
     expect(result.params.options.instructions).not.toContain(SystemPrompt.soul())
+    expect(result.messages).toEqual([{ role: "user", content: "Generate a name" }])
   })
 
   test("keeps the persona for ordinary agent requests", async () => {
-    const result = await prepare("code")
-    const oauth = await prepare("code", true)
+    const result = await prepare("code", false, { prompt: null })
+    const oauth = await prepare("code", true, { prompt: null })
 
-    expect(result.system[0]).toContain(SystemPrompt.soul())
-    expect(oauth.params.options.instructions).toContain(SystemPrompt.soul())
+    expect(result.system).toEqual([[SystemPrompt.soul(), PROMPT_DEFAULT, "request-specific system text"].join("\n")])
+    expect(oauth.params.options.instructions).toBe(
+      [SystemPrompt.soul(), PROMPT_DEFAULT, "request-specific system text"].join("\n"),
+    )
+    expect(oauth.messages).toEqual([{ role: "user", content: "Generate a name" }])
+  })
+
+  test("includes the provider template in an ordinary non-OpenAI request", async () => {
+    const mdl = {
+      ...model,
+      id: ModelV2.ID.make("gpt-5.2"),
+      api: { ...model.api, id: "gpt-5.2" },
+    }
+    const result = await prepare("code", false, { model: mdl, prompt: null })
+
+    expect(result.system).toEqual([[SystemPrompt.soul(), PROMPT_GPT, "request-specific system text"].join("\n")])
+  })
+
+  test("uses the default template for a DeepSeek model", async () => {
+    const mdl = {
+      ...model,
+      id: ModelV2.ID.make("deepseek-v4.1-flash"),
+      providerID: ProviderV2.ID.make("test"),
+      api: { ...model.api, id: "deepseek-v4.1-flash" },
+    }
+    const result = await prepare("code", false, { model: mdl, prompt: null })
+
+    expect(result.system).toEqual([[SystemPrompt.soul(), PROMPT_DEFAULT, "request-specific system text"].join("\n")])
+  })
+
+  test("agent prompt replaces the provider template", async () => {
+    const result = await prepare("code")
+
+    expect(result.system).toEqual([
+      [SystemPrompt.soul(), "code generation prompt", "request-specific system text"].join("\n"),
+    ])
   })
 })
 
