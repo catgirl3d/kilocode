@@ -62,6 +62,12 @@ export const Info = Schema.Struct({
     description: "JSON schema reference for configuration validation",
   }),
   shell: Schema.optional(Schema.String).annotate({ description: "Default shell to use for terminal and bash tool" }),
+  // kilocode_change start - [fork] user-editable personality
+  soul: Schema.optional(Schema.String).annotate({
+    description:
+      "Personality text that opens the system prompt of every agent and replaces the built-in one. Read from the global config only; blank uses the built-in text",
+  }),
+  // kilocode_change end
   logLevel: Schema.optional(LogLevelRef).annotate({ description: "Log level" }),
   server: Schema.optional(ConfigServerV1.Server).annotate({
     description: "Server configuration for the kilo serve command", // kilocode_change

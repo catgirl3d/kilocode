@@ -4,6 +4,8 @@
 
 ### Features & Improvements
 
+- Edit the personality text that opens every agent's system prompt in Settings > Agent Behaviour > Agents, starting from the built-in text and with a reset to it. It is a global setting (`soul` in the global config), so a project cannot replace it.
+- Refuse to save a global setting with a `{file:...}` reference that cannot be read, instead of writing it and breaking every later config load.
 - The agent is not a tool. Every model now shares one personality: a direct engineering partner that questions weak approaches, asks early when something is unclear, and no longer cuts its answers down to a few lines. Per-model prompts keep only working rules, so they no longer contradict the shared personality.
 - Turn the "Attach staged diff" button in the VS Code chat prompt into a menu that attaches Git changes as a file mention: staged changes, unstaged changes, all local changes compared to HEAD including new files, or the committed changes on the current branch compared to the default branch, whose name is shown in the menu item. Choosing an empty diff shows a notice, picking the same option again does not duplicate the mention, and a diff that is too large shows an error instead of attaching a truncated file.
 - Open the VS Code chat sidebar, chat tabs, and Agent Manager faster.

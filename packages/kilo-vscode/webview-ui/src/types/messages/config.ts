@@ -220,6 +220,7 @@ export interface Config {
   sandbox?: SandboxConfig
   indexing?: IndexingConfig
   shell?: string // fork_change
+  soul?: string // fork_change
 }
 
 export interface FeatureFlags {

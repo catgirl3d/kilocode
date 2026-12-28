@@ -204,8 +204,10 @@ const live: Layer.Layer<
         { concurrency: "unbounded" },
       )
       const isWorkflow = language instanceof GitLabWorkflowLanguageModel
+      const personal = yield* config.getGlobal() // kilocode_change - [fork] global only: a project must not replace the soul
       const base = yield* LLMRequestPrep.prepare({
         ...input,
+        soul: personal.soul, // kilocode_change - [fork]
         provider: item,
         auth: info,
         plugin,
@@ -215,7 +217,7 @@ const live: Layer.Layer<
 
       // kilocode_change start - compact at the configured threshold before contacting the provider
       // [fork] the personal policy is read once and every later dispatch uses the cleaned copy
-      const redact = KiloLLM.enabled(yield* config.getGlobal())
+      const redact = KiloLLM.enabled(personal)
       const tools = yield* Effect.promise(() => KiloToolSchema.sanitize(base.tools, redact)) // [fork]
       const cleaned = KiloLLM.final({ messages: base.messages, providerOptions: base.params.options, redact }) // [fork]
       const messages = cleaned.messages // [fork]
