@@ -537,6 +537,73 @@ describe("config overlay routes", () => {
     expect(saved.permission?.bash).toBe("ask")
   })
 
+  test("saves a personality despite one in the project config and removes it on unset", async () => {
+    await using global = await tmpdir()
+    await using project = await tmpdir()
+    ;(Global.Path as { config: string }).config = global.path
+    await config(project.path, { soul: "PROJECT" })
+    const before = await json<Overlay>(await req(project.path, "/config/overlay?scope=global"))
+
+    const save = await req(project.path, "/config/overlay", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scope: "global", set: { soul: "Line one\nLine two" } }),
+    })
+    expect(save.status).toBe(200)
+    const saved = (await Bun.file(before.targets.global.path).json()) as { soul?: string }
+    expect(saved.soul).toBe("Line one\nLine two")
+
+    const unset = await req(project.path, "/config/overlay", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scope: "global", unset: [["soul"]] }),
+    })
+    expect(unset.status).toBe(200)
+    const cleared = (await Bun.file(before.targets.global.path).json()) as Record<string, unknown>
+    expect(Object.hasOwn(cleared, "soul")).toBe(false)
+  })
+
+  test("reports a later global file that shadows the personality", async () => {
+    await using global = await tmpdir()
+    await using project = await tmpdir()
+    ;(Global.Path as { config: string }).config = global.path
+    await Filesystem.write(path.join(global.path, "kilo.json"), JSON.stringify({}))
+    await Filesystem.write(path.join(global.path, "opencode.json"), JSON.stringify({ soul: "LATER" }))
+    const before = await json<Overlay>(await req(project.path, "/config/overlay?scope=global"))
+    expect(before.targets.global.path).toBe(path.join(global.path, "kilo.json"))
+
+    const response = await req(project.path, "/config/overlay", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scope: "global", set: { soul: "Mine" } }),
+    })
+    expect(response.status).toBe(409)
+    const body = (await response.json()) as { shadowedBy?: string }
+    expect(body.shadowedBy).toBe(path.join(global.path, "opencode.json"))
+  })
+
+  test("refuses a global value with an unreadable file reference and keeps the config loadable", async () => {
+    await using global = await tmpdir()
+    await using project = await tmpdir()
+    ;(Global.Path as { config: string }).config = global.path
+    await Filesystem.write(path.join(global.path, "kilo.json"), JSON.stringify({ model: "test/old" }))
+    const before = await json<Overlay>(await req(project.path, "/config/overlay?scope=global"))
+    const original = await Bun.file(before.targets.global.path).text()
+
+    const response = await req(project.path, "/config/overlay", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ scope: "global", set: { soul: "see {file:./missing.md} here" } }),
+    })
+    expect(response.status).toBe(400)
+    const body = (await response.json()) as { message: string }
+    expect(body.message).toContain("bad file reference")
+    expect(await Bun.file(before.targets.global.path).text()).toBe(original)
+
+    const after = await req(project.path, "/config/overlay?scope=global")
+    expect(after.status).toBe(200)
+  })
+
   test("reports a managed file that shadows a project target not created yet", async () => {
     await using project = await tmpdir()
     await using managed = await tmpdir()

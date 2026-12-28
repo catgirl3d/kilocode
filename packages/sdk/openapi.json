@@ -39100,6 +39100,9 @@
           "shell": {
             "type": "string"
           },
+          "soul": {
+            "type": "string"
+          },
           "logLevel": {
             "$ref": "#/components/schemas/LogLevel"
           },

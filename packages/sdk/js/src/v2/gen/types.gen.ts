@@ -1571,6 +1571,7 @@ export type AttachmentConfig = {
 export type Config = {
   $schema?: string
   shell?: string
+  soul?: string
   logLevel?: LogLevel
   server?: ServerConfig
   command?: {

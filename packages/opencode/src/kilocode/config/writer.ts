@@ -5,6 +5,7 @@ import { ConfigErrorV1 } from "@opencode-ai/core/v1/config/error"
 import { Config } from "@/config/config"
 import { ConfigParse } from "@/config/parse"
 import { ConfigV2Compat } from "@/config/v2-compat"
+import { ConfigVariable } from "@/config/variable" // fork_change
 import { Filesystem } from "@/util/filesystem"
 import { isRecord } from "@/util/record"
 import { KilocodeConfigOverlay } from "./overlay"
@@ -91,6 +92,11 @@ export namespace KilocodeConfigWriter {
     // Validate the runtime representation, but write the original patched JSONC below.
     const lowered = ConfigV2Compat.lower(ConfigParse.jsonc(updated, checked.path), checked.path)
     ConfigParse.schema(Config.Info, lowered.value, checked.path)
+    // fork_change start - loading expands {file:} and {env:} tokens, so a value that cannot be expanded breaks every later load
+    if (checked.scope === "global") {
+      await ConfigVariable.substitute({ text: updated, type: "path", path: checked.path, trusted: true })
+    }
+    // fork_change end
     const mode = checked.exists
       ? await stat(checked.path).then((info) => info.mode & 0o777)
       : checked.scope === "global"

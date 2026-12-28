@@ -26,6 +26,7 @@ import type {
 } from "../../types/messages"
 // fork_change end
 import ModeEditView from "./ModeEditView"
+import SoulEditView from "./SoulEditView" // fork_change
 import ModeCreateView from "./ModeCreateView"
 import McpEditView from "./McpEditView"
 import WorkflowsTab from "./agent-behaviour/WorkflowsTab"
@@ -98,7 +99,7 @@ const SHELL_OPTIONS: ShellOption[] = [
 ]
 // fork_change end
 // View states for the agents subtab
-type AgentView = "list" | "create" | "edit"
+type AgentView = "list" | "create" | "edit" | "soul" // fork_change
 type InstructionScope = "global" | "project" // fork_change
 type InstructionRequest = { id: string; scope: InstructionScope; binding?: string } // fork_change
 
@@ -607,11 +608,21 @@ const AgentBehaviourTab: Component<Props> = (props) => {
     const view = agentView()
     if (view === "create") return <ModeCreateView taken={agentNames()} onBack={back} />
     if (view === "edit") return <ModeEditView name={editingAgent()} onBack={back} onRemove={confirmRemoveMode} />
+    if (view === "soul") return <SoulEditView onBack={back} /> // fork_change
 
     return (
       <div>
         {/* fork_change start */}
         <Card style={{ "margin-bottom": "12px" }}>
+          <SettingsRow
+            title={language.t("settings.agentBehaviour.soul.title")}
+            description={language.t("settings.agentBehaviour.soul.description")}
+            tag={() => language.t("settings.config.scope.global")}
+          >
+            <Button variant="secondary" size="small" onClick={() => setAgentView("soul")}>
+              {language.t("common.edit")}
+            </Button>
+          </SettingsRow>
           <SettingsRow
             title={language.t("settings.shell.title")}
             description={language.t("settings.shell.description")}

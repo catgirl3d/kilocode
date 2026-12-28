@@ -245,15 +245,19 @@ export namespace KilocodeConfigOverlay {
     const at = paths.lastIndexOf(target)
     // A target that is not created yet is not listed; managed files still outrank it.
     const later = at < 0 ? files.filter((item) => item.kind === "managed-file") : files.slice(at + 1)
+    const rest = Object.fromEntries(Object.entries(input.patch).filter(([key]) => !globalKeys.has(key))) // fork_change
     for (const item of later.reverse()) {
       if (!item.exists) continue
       const text = await Bun.file(item.path).text()
-      if (clashes(parse(text), input.patch)) return { target, path: item.path }
+      if (clashes(parse(text), item.kind === "global-file" ? input.patch : rest)) return { target, path: item.path } // fork_change
     }
     return undefined
   }
 
   const shadowKinds = new Set(["global-file", "env-file", "project-file", "config-dir-file", "managed-file"])
+  // fork_change start - read through getGlobal() alone, so only another global file can shadow them
+  const globalKeys = new Set(["soul"])
+  // fork_change end
 
   // Nulls in the patch are unsets, which inherit the later value on purpose.
   function clashes(file: unknown, patch: Record<string, unknown>): boolean {
