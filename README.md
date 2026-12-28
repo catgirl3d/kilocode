@@ -51,7 +51,7 @@ A small quota ring in the chat model selector shows used and remaining limits wi
 - Fork or copy a session, copy its ID, and convert a read-only subagent session into a regular session.
 - On-demand MCP servers that load only when the agent connects them.
 - Session tags and favorites, bulk selection and deletion, and grouping of recent sessions by date.
-- Attach the staged diff or a git commit from the `@` menu.
+- Attach a Git diff from the prompt button (staged, unstaged, all local changes, or branch changes) or a git commit from the `@` menu.
 - Choose the execution shell used by agent commands and Kilo terminals.
 - Groq Whisper voice input, with optional English translation.
 - A unified retry and error policy: transient provider errors wait indefinitely with a 60-second cap, while errors only a human or a code change can fix end the run with a clear error.

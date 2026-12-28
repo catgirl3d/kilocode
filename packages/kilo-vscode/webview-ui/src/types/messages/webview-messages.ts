@@ -648,8 +648,17 @@ export interface RequestTerminalContextMessage {
 }
 
 // fork_change start
-export interface RequestStagedDiffMessage {
-  type: "requestStagedDiff"
+export type GitDiffKind = "staged" | "unstaged" | "local" | "branch"
+
+export interface RequestGitDiffMessage {
+  type: "requestGitDiff"
+  requestId: string
+  kind: GitDiffKind
+  sessionID?: string
+}
+
+export interface RequestGitDiffBaseMessage {
+  type: "requestGitDiffBase"
   requestId: string
   sessionID?: string
 }
@@ -2115,7 +2124,8 @@ export type WebviewMessage =
   | ValidateInstructionPathRequest // fork_change
   | RequestTerminalContextMessage
   | RequestGitChangesContextMessage
-  | RequestStagedDiffMessage // fork_change
+  | RequestGitDiffMessage // fork_change
+  | RequestGitDiffBaseMessage // fork_change
   | RequestGitCommitsMessage // fork_change
   | RequestGitCommitContextMessage // fork_change
   | UpdateSettingRequest
