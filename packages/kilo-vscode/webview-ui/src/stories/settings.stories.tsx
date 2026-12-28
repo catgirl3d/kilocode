@@ -266,6 +266,35 @@ export const AgentBehaviourAgents: Story = {
   },
 }
 
+export const AgentBehaviourPersonality: Story = {
+  name: "AgentBehaviourTab — personality",
+  render: () => {
+    const session = {
+      ...mockSessionValue({ id: "personality-story", status: "idle" }),
+      agents: () => MOCK_AGENTS,
+      allAgents: () => MOCK_AGENTS,
+      removeAgent: noop,
+      removeMcp: noop,
+      skills: () => [],
+      refreshSkills: noop,
+      removeSkill: noop,
+    }
+    const [saved, setSaved] = createSignal<Config>({})
+    return (
+      <>
+        <StoryProviders sessionID="personality-story" status="idle" config={{}} onGlobalConfigChange={setSaved}>
+          <SessionContext.Provider value={session as any}>
+            <div style={{ width: "420px" }}>
+              <AgentBehaviourTab />
+            </div>
+          </SessionContext.Provider>
+        </StoryProviders>
+        <pre data-testid="personality-save">{JSON.stringify(saved())}</pre>
+      </>
+    )
+  },
+}
+
 export const AgentBehaviourEditCustomMode: Story = {
   name: "AgentBehaviourTab — edit custom mode",
   render: () => {

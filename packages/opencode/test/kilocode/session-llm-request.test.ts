@@ -81,7 +81,11 @@ function user(name: string, mdl = model): SessionV1.User {
   }
 }
 
-async function prepare(name: string, oauth = false, input: { model?: Provider.Model; prompt?: string | null } = {}) {
+async function prepare(
+  name: string,
+  oauth = false,
+  input: { model?: Provider.Model; prompt?: string | null; soul?: string } = {},
+) {
   const mdl = input.model ?? (oauth ? { ...model, providerID: ProviderV2.ID.make("openai") } : model)
   const base = agent(name)
   const info =
@@ -118,6 +122,7 @@ async function prepare(name: string, oauth = false, input: { model?: Provider.Mo
       plugin,
       flags,
       isWorkflow: false,
+      soul: input.soul,
     }),
   )
 }
@@ -180,6 +185,32 @@ describe("Kilo persona in generated metadata requests", () => {
     expect(result.system).toEqual([
       [SystemPrompt.soul(), "code generation prompt", "request-specific system text"].join("\n"),
     ])
+  })
+
+  test("replaces the built-in personality with the custom one", async () => {
+    const result = await prepare("code", false, { soul: "  Custom soul\n" })
+    const oauth = await prepare("code", true, { soul: "  Custom soul\n" })
+
+    expect(result.system).toEqual([
+      ["Custom soul", "code generation prompt", "request-specific system text"].join("\n"),
+    ])
+    expect(oauth.params.options.instructions).toBe(
+      ["Custom soul", "code generation prompt", "request-specific system text"].join("\n"),
+    )
+  })
+
+  test("uses the built-in personality when the custom one is blank", async () => {
+    const result = await prepare("code", false, { soul: " \n" })
+
+    expect(result.system[0]).toStartWith(SystemPrompt.soul())
+  })
+
+  test.each(["title", "branch-name"])("omits a custom personality for %s generation", async (name) => {
+    const result = await prepare(name, false, { soul: "Custom soul" })
+    const oauth = await prepare(name, true, { soul: "Custom soul" })
+
+    expect(result.system[0]).not.toContain("Custom soul")
+    expect(oauth.params.options.instructions).not.toContain("Custom soul")
   })
 })
 
