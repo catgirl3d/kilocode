@@ -7,6 +7,7 @@ import { onMount, createSignal } from "solid-js"
 import type { Meta, StoryObj } from "storybook-solidjs-vite"
 import { StoryProviders, mockSessionValue, t } from "./StoryProviders"
 import { SessionContext } from "../context/session"
+import { useConfig } from "../context/config"
 import { KiloEmbeddingModelsContext } from "../context/kilo-embedding-models"
 import Settings from "../components/settings/Settings"
 import ProvidersTab from "../components/settings/ProvidersTab"
@@ -266,19 +267,21 @@ export const AgentBehaviourAgents: Story = {
   },
 }
 
+const personalitySession = (id: string) => ({
+  ...mockSessionValue({ id, status: "idle" }),
+  agents: () => MOCK_AGENTS,
+  allAgents: () => MOCK_AGENTS,
+  removeAgent: noop,
+  removeMcp: noop,
+  skills: () => [],
+  refreshSkills: noop,
+  removeSkill: noop,
+})
+
 export const AgentBehaviourPersonality: Story = {
   name: "AgentBehaviourTab — personality",
   render: () => {
-    const session = {
-      ...mockSessionValue({ id: "personality-story", status: "idle" }),
-      agents: () => MOCK_AGENTS,
-      allAgents: () => MOCK_AGENTS,
-      removeAgent: noop,
-      removeMcp: noop,
-      skills: () => [],
-      refreshSkills: noop,
-      removeSkill: noop,
-    }
+    const session = personalitySession("personality-story")
     const [saved, setSaved] = createSignal<Config>({})
     return (
       <>
@@ -291,6 +294,27 @@ export const AgentBehaviourPersonality: Story = {
         </StoryProviders>
         <pre data-testid="personality-save">{JSON.stringify(saved())}</pre>
       </>
+    )
+  },
+}
+
+/** Has no `config` prop, so it runs on the real config context and a discard works as in the save bar. */
+export const AgentBehaviourPersonalityDiscard: Story = {
+  name: "AgentBehaviourTab — personality with discard",
+  render: () => {
+    const Discard = () => {
+      const config = useConfig()
+      return <button onClick={() => config.discardConfig()}>Discard</button>
+    }
+    return (
+      <StoryProviders sessionID="personality-discard-story" status="idle">
+        <SessionContext.Provider value={personalitySession("personality-discard-story") as any}>
+          <div style={{ width: "420px" }}>
+            <AgentBehaviourTab />
+          </div>
+          <Discard />
+        </SessionContext.Provider>
+      </StoryProviders>
     )
   },
 }

@@ -67,6 +67,10 @@ export const Info = Schema.Struct({
     description:
       "Personality text that opens the system prompt of every agent and replaces the built-in one. Read from the global config only; blank uses the built-in text",
   }),
+  soul_presets: Schema.optional(Schema.Record(Schema.String, Schema.String)).annotate({
+    description:
+      "Named personality texts to choose from in Settings; choosing one copies it into `soul`. Read from the global config only",
+  }),
   // kilocode_change end
   logLevel: Schema.optional(LogLevelRef).annotate({ description: "Log level" }),
   server: Schema.optional(ConfigServerV1.Server).annotate({

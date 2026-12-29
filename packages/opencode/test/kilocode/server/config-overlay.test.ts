@@ -563,6 +563,32 @@ describe("config overlay routes", () => {
     expect(Object.hasOwn(cleared, "soul")).toBe(false)
   })
 
+  test("saves personality presets despite one in the project config and removes them one by one", async () => {
+    await using global = await tmpdir()
+    await using project = await tmpdir()
+    ;(Global.Path as { config: string }).config = global.path
+    await config(project.path, { soul_presets: { Friendly: "PROJECT" } })
+    const before = await json<Overlay>(await req(project.path, "/config/overlay?scope=global"))
+    const patch = async (body: Record<string, unknown>) => {
+      const response = await req(project.path, "/config/overlay", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ scope: "global", ...body }),
+      })
+      expect(response.status).toBe(200)
+      const saved = (await Bun.file(before.targets.global.path).json()) as { soul_presets?: Record<string, string> }
+      return saved.soul_presets
+    }
+
+    const both = { Friendly: "Be kind", "Short & dry": "Be brief" }
+    expect(await patch({ set: { soul_presets: both } })).toEqual(both)
+    expect(await patch({ unset: [["soul_presets", "Friendly"]] })).toEqual({ "Short & dry": "Be brief" })
+    expect(await patch({ unset: [["soul_presets", "Short & dry"]] })).toEqual({})
+
+    const after = await req(project.path, "/config/overlay?scope=global")
+    expect(after.status).toBe(200)
+  })
+
   test("reports a later global file that shadows the personality", async () => {
     await using global = await tmpdir()
     await using project = await tmpdir()

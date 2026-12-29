@@ -49,6 +49,7 @@ export const KNOWN_KEYS: ReadonlyArray<string> = [
   "experimental",
   "shell", // fork_change
   "soul", // fork_change
+  "soul_presets", // fork_change
 ]
 
 export type ImportError = "invalidJson" | "invalidConfig" | "tooLarge"
