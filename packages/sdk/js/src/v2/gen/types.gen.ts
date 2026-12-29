@@ -1572,6 +1572,9 @@ export type Config = {
   $schema?: string
   shell?: string
   soul?: string
+  soul_presets?: {
+    [key: string]: string
+  }
   logLevel?: LogLevel
   server?: ServerConfig
   command?: {

@@ -221,6 +221,7 @@ export interface Config {
   indexing?: IndexingConfig
   shell?: string // fork_change
   soul?: string // fork_change
+  soul_presets?: Record<string, string | undefined> // fork_change
 }
 
 export interface FeatureFlags {

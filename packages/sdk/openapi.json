@@ -39103,6 +39103,12 @@
           "soul": {
             "type": "string"
           },
+          "soul_presets": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "logLevel": {
             "$ref": "#/components/schemas/LogLevel"
           },

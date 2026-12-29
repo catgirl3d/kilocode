@@ -4,6 +4,7 @@
 
 ### Features & Improvements
 
+- Save personality texts as named presets in Settings > Agent Behaviour > Agents > Personality and switch between them from a dropdown. The editor warns that the text also holds working rules, and asks before replacing a text that is not saved as a preset. Presets live in the global config (`soul_presets`).
 - Edit the personality text that opens every agent's system prompt in Settings > Agent Behaviour > Agents, starting from the built-in text and with a reset to it. It is a global setting (`soul` in the global config), so a project cannot replace it.
 - Refuse to save a global setting with a `{file:...}` reference that cannot be read, instead of writing it and breaking every later config load.
 - The agent is not a tool. Every model now shares one personality: a direct engineering partner that questions weak approaches, asks early when something is unclear, and no longer cuts its answers down to a few lines. Per-model prompts keep only working rules, so they no longer contradict the shared personality.
