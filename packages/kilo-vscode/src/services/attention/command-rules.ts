@@ -15,7 +15,8 @@ const node = [
   row("jest *", "test"),
   row("playwright test *", "test"),
   row("tsc *", "typecheck"),
-  row("tsc7 *", "typecheck"), // fork_change
+  row("tsc7 *", "typecheck"),
+  row("tsgo *", "typecheck"),
   row("vue-tsc *", "typecheck"),
   row("pyright *", "typecheck"),
   row("webpack *", "build"),

@@ -103,7 +103,7 @@ This safety mechanism ensures you maintain control over which files are modified
 | `apply_patch` | Applies unified diffs (used with certain models) | Edit |
 | `bash` | Runs shell commands with configurable timeout and working directory | Execute |
 | `execute` | Runs a confined orchestration script with access to connected MCP tools (Code Mode); enable with `KILO_EXPERIMENTAL_CODE_MODE` or `experimental.code_mode: true` | Execute |
-| `lsp` | Queries language servers for definitions, references, hover information, symbols, implementations, and call hierarchy; enable with `KILO_EXPERIMENTAL_LSP_TOOL` or `KILO_EXPERIMENTAL` | Context and Code Intelligence |
+| `lsp` | Queries language servers for definitions, references, hover information, symbols, implementations, and call hierarchy; enable with `KILO_EXPERIMENTAL_LSP_TOOL` or `KILO_EXPERIMENTAL`. TypeScript and JavaScript files need TypeScript 7 or later, or `@typescript/native-preview`, installed in the project. | Context and Code Intelligence |
 | `get_context_info` | Reports the current session's context, including agent, model, message counts, token usage, context limit, and remaining tokens; enable with `KILO_EXPERIMENTAL_CONTEXT_TOOLS` or `KILO_EXPERIMENTAL` | Context and Code Intelligence |
 | `compact` | Summarizes conversation history after the current turn to free context space; enable with `KILO_EXPERIMENTAL_CONTEXT_TOOLS` or `KILO_EXPERIMENTAL` | Context and Code Intelligence |
 | `webfetch` | Fetches a URL and returns its content | Web |

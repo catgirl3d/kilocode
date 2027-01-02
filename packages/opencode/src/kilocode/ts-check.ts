@@ -3,9 +3,12 @@ import type { Diagnostic } from "vscode-languageserver-types"
 import * as Log from "@opencode-ai/core/util/log"
 import { Filesystem } from "../util/filesystem"
 import path from "path"
+import fs from "fs/promises"
+import { TsNative } from "./ts-native" // fork_change
 
 export namespace TsCheck {
   const log = Log.create({ service: "ts-check" })
+  const tsgo = process.platform === "win32" ? "tsgo.exe" : "tsgo" // fork_change
 
   // Match: file(line,col): error TSxxxx: message
   const DIAG_RE = /^(.+?)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+(.*)$/
@@ -195,12 +198,19 @@ export namespace TsCheck {
     return result
   }
 
+  // Resolve the native tsgo binary directly, avoiding the node.js wrapper
+  // (node_modules/.bin/tsgo is a #!/usr/bin/env node script that spawns a
+  // node process just to execFileSync the native binary — adding ~200MB overhead).
   async function resolve(root: string): Promise<string | undefined> {
-    // 1. Try workspace-local tsc from node_modules
+    // 1. Try resolving the native tsgo binary from the platform-specific package
+    const native = await native_tsgo(root)
+    if (native) return native
+
+    // 2. Try workspace-local tsc from node_modules
     const local = await local_tsc(root)
     if (local) return local
 
-    // 2. Try global tsc (fallback)
+    // 3. Try global tsc (fallback)
     const tsc = Bun.which("tsc")
     if (tsc) return tsc
 
@@ -208,22 +218,74 @@ export namespace TsCheck {
   }
 
   // Walk up from root looking for a usable tsc binary.
+  // fork_change start
   // Bun creates .exe shims on Windows and .bin links on POSIX, while npm uses
   // .cmd on Windows. Check all layouts before falling back to global tsc.
+  // fork_change end
   async function local_tsc(root: string): Promise<string | undefined> {
+    // fork_change start
     const shims =
       process.platform === "win32"
         ? [path.join(".bin", "tsc.exe"), path.join(".bin", "tsc.cmd")]
         : [path.join(".bin", "tsc"), path.join("typescript", "bin", "tsc")]
+    // fork_change end
     let dir = root
     while (true) {
+      // fork_change start
       for (const shim of shims) {
         const bin = path.join(dir, "node_modules", shim)
         if (await exists(bin)) return bin
       }
+      // fork_change end
       const parent = path.dirname(dir)
       if (parent === dir) break
       dir = parent
+    }
+    return undefined
+  }
+
+  // Resolve the native tsgo binary by finding the platform-specific package.
+  // The @typescript/native-preview npm package includes platform-specific
+  // optional dependencies like @typescript/native-preview-darwin-arm64 that
+  // contain the actual native binary at lib/tsgo.
+  // Exported for use by the LSP server spawn (tsgo --lsp --stdio).
+  export async function native_tsgo(root: string): Promise<string | undefined> {
+    // fork_change start - TypeScript 7 ships the native compiler in the regular typescript package
+    const native = await TsNative.resolve(root)
+    if (native) return native
+    // fork_change end
+    const pkg = `@typescript/native-preview-${process.platform}-${process.arch}`
+
+    // Walk up from root looking in node_modules (including .bun hoisted paths)
+    let dir = root
+    while (true) {
+      // Standard node_modules layout
+      const standard = path.join(dir, "node_modules", pkg, "lib", tsgo) // fork_change
+      if (await exists(standard)) return standard
+
+      // Bun hoisted layout: node_modules/.bun/<pkg>@<version>/node_modules/<pkg>/lib/tsgo
+      const bun = path.join(dir, "node_modules", ".bun")
+      if (await exists(bun)) {
+        const match = await scan_bun(bun, pkg)
+        if (match) return match
+      }
+
+      const parent = path.dirname(dir)
+      if (parent === dir) break
+      dir = parent
+    }
+
+    return undefined
+  }
+
+  // Scan .bun hoisted directory for the platform package
+  async function scan_bun(dir: string, pkg: string): Promise<string | undefined> {
+    const prefix = pkg.replace("/", "+")
+    const entries = await fs.readdir(dir).catch(() => [] as string[])
+    for (const entry of entries) {
+      if (!entry.startsWith(prefix + "@")) continue
+      const bin = path.join(dir, entry, "node_modules", pkg, "lib", tsgo) // fork_change
+      if (await exists(bin)) return bin
     }
     return undefined
   }

@@ -43,6 +43,7 @@ WORKDIR /src
 COPY package.json bun.lock bunfig.toml ./
 COPY packages ./packages
 COPY patches ./patches
+COPY tools ./tools
 RUN bun install --frozen-lockfile --ignore-scripts --cache-dir=/bun-cache
 
 FROM runtime

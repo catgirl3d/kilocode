@@ -66,6 +66,7 @@ export const bash: Record<string, "allow" | "ask" | "deny"> = {
   "cp *": "allow",
   "mv *": "allow",
   "tsc *": "allow",
+  "tsgo *": "allow",
   "tar *": "allow",
   "unzip *": "allow",
   "gzip *": "allow",

@@ -4,6 +4,7 @@
 
 ### Features & Improvements
 
+- Support projects on TypeScript 7 in TypeScript diagnostics and the experimental `lsp` tool, use the project's own TypeScript on Windows, and run a custom TypeScript language server when one is configured. The `lsp` tool now says when TypeScript navigation is unavailable instead of answering that nothing was found.
 - Save personality texts as named presets in Settings > Agent Behaviour > Agents > Personality and switch between them from a dropdown. The editor warns that the text also holds working rules, and asks before replacing a text that is not saved as a preset. Presets live in the global config (`soul_presets`).
 - Edit the personality text that opens every agent's system prompt in Settings > Agent Behaviour > Agents, starting from the built-in text and with a reset to it. It is a global setting (`soul` in the global config), so a project cannot replace it.
 - Refuse to save a global setting with a `{file:...}` reference that cannot be read, instead of writing it and breaking every later config load.

@@ -12,6 +12,7 @@ import { TsCheck } from "../../src/kilocode/ts-check"
 import { GlobalBus } from "../../src/bus/global"
 import type { LSPClient } from "../../src/lsp/client"
 import { withTimeout } from "../../src/util/timeout"
+import { Flag } from "@opencode-ai/core/flag/flag"
 import type { InstanceContext } from "../../src/kilocode/instance"
 import { disposeAllInstances, tmpdir } from "../fixture/fixture"
 import type { RuntimeFlags } from "../../src/effect/runtime-flags"
@@ -75,9 +76,30 @@ function changed(directory: string, file: string, event: "change" | "add" | "unl
 
 describe("typescript lightweight mode", () => {
   describe("spawn gate", () => {
-    test("built-in TypeScript server does not spawn a process", async () => {
-      const result = await LSPServer.Typescript.spawn("/tmp/any", fakeCtx, fakeFlags)
-      expect(result).toBeUndefined()
+    test("Typescript.spawn returns undefined when flag is off", async () => {
+      const saved = Flag.KILO_EXPERIMENTAL_LSP_TOOL
+      Flag.KILO_EXPERIMENTAL_LSP_TOOL = false
+      try {
+        const result = await LSPServer.Typescript.spawn("/tmp/any", fakeCtx, fakeFlags)
+        expect(result).toBeUndefined()
+      } finally {
+        Flag.KILO_EXPERIMENTAL_LSP_TOOL = saved
+      }
+    })
+
+    test("Typescript.spawn calls native_tsgo when flag is on", async () => {
+      const saved = Flag.KILO_EXPERIMENTAL_LSP_TOOL
+      Flag.KILO_EXPERIMENTAL_LSP_TOOL = true
+      const spy = spyOn(TsCheck, "native_tsgo").mockResolvedValue(undefined)
+
+      try {
+        const result = await LSPServer.Typescript.spawn("/tmp/any", fakeCtx, fakeFlags)
+        expect(spy).toHaveBeenCalled()
+        expect(result).toBeUndefined() // undefined because mock returns no binary
+      } finally {
+        Flag.KILO_EXPERIMENTAL_LSP_TOOL = saved
+        spy.mockRestore()
+      }
     })
   })
 
@@ -275,18 +297,17 @@ describe("typescript lightweight mode", () => {
     // These tests verify that kilocode integration code exists in shared
     // files. If an upstream merge strips the integration blocks, these fail.
 
-    test("lsp/server.ts keeps Typescript as a lightweight client without native LSP", async () => {
+    test("lsp/server.ts gates Typescript.spawn behind flag", async () => {
       const src = await Bun.file(path.resolve(import.meta.dir, "../../src/lsp/server.ts")).text()
-      expect(src).toContain('id: "typescript"')
-      expect(src).not.toContain("native_tsgo")
-      expect(src).not.toContain("KILO_EXPERIMENTAL_LSP_TOOL")
+      expect(src).toContain("KILO_EXPERIMENTAL_LSP_TOOL")
+      expect(src).toContain("native_tsgo")
     })
 
     test("lsp/lsp.ts uses TsClient for lightweight diagnostics", async () => {
       const src = await Bun.file(path.resolve(import.meta.dir, "../../src/lsp/lsp.ts")).text()
       expect(src).toContain("TsClient.create")
-      expect(src).toContain('server.id === "typescript"')
-      expect(src).not.toContain("native_tsgo")
+      expect(src).toContain("TsClient.create({ root, ctx })")
+      expect(src).toContain("flags.experimentalLspTool")
     })
   })
 })
