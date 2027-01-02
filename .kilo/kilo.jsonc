@@ -1,5 +1,12 @@
 {
   "$schema": "https://app.kilo.ai/config.json",
+  // The background type check runs from the lockfile folder, so here it covers the whole
+  // monorepo and hits its 30-second limit without a result. Use `bun run typecheck` instead.
+  "lsp": {
+    "typescript": {
+      "disabled": true
+    }
+  },
   "mcp": {
     "hindsight": {
       "type": "local",
