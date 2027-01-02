@@ -138,15 +138,24 @@ export function metaFile(wt: string): string {
 }
 
 export async function pooledSlots(root: string): Promise<string[]> {
-  const raw = await simpleGit(root).raw(["worktree", "list", "--porcelain"])
-  const slots: string[] = []
-  for (const block of raw.split("\n\n")) {
-    const lines = block.split("\n")
-    const worktree = lines.find((line) => line.startsWith("worktree "))?.slice(9)
-    const detached = lines.some((line) => line === "detached")
-    if (worktree && detached) slots.push(worktree)
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const raw = await simpleGit(root).raw(["worktree", "list", "--porcelain"])
+      const slots: string[] = []
+      for (const block of raw.split("\n\n")) {
+        const lines = block.split("\n")
+        const worktree = lines.find((line) => line.startsWith("worktree "))?.slice(9)
+        const detached = lines.some((line) => line === "detached")
+        if (worktree && detached) slots.push(worktree)
+      }
+      return slots
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      const transient = /failed to read .*worktrees.*commondir/.test(message)
+      if (!transient || attempt >= 8) throw error
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
   }
-  return slots
 }
 
 export async function slotMeta(slot: string): Promise<Record<string, unknown> | undefined> {
