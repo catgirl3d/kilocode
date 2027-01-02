@@ -68,3 +68,36 @@ test("finds the native-preview binary under its platform file name", async () =>
   await put(file, "")
   expect(await TsCheck.native_tsgo(tmp.path)).toBe(file)
 })
+
+describe("native-preview in Bun's store", () => {
+  const pkg = `@typescript/native-preview-${process.platform}-${process.arch}`
+  const name = process.platform === "win32" ? "tsgo.exe" : "tsgo"
+
+  async function store(dir: string, version: string) {
+    const entry = `${pkg.replace("/", "+")}@${version}`
+    const file = path.join(dir, "node_modules", ".bun", entry, "node_modules", pkg, "lib", name)
+    await put(file, "")
+    return file
+  }
+
+  test("uses only the version from the lockfile", async () => {
+    await using tmp = await tmpdir()
+    await store(tmp.path, "7.0.0-dev.1")
+    const current = await store(tmp.path, "7.0.0-dev.2")
+    await put(path.join(tmp.path, "bun.lock"), `{ "packages": { "${pkg}": ["${pkg}@7.0.0-dev.2", ""] } }`)
+    expect(await TsCheck.native_tsgo(tmp.path)).toBe(current)
+  })
+
+  test("ignores a leftover of a removed package", async () => {
+    await using tmp = await tmpdir()
+    await store(tmp.path, "7.0.0-dev.1")
+    await put(path.join(tmp.path, "bun.lock"), `{ "packages": {} }`)
+    expect(await TsCheck.native_tsgo(tmp.path)).toBeUndefined()
+  })
+
+  test("accepts the store entry when there is no text lockfile", async () => {
+    await using tmp = await tmpdir()
+    const file = await store(tmp.path, "7.0.0-dev.1")
+    expect(await TsCheck.native_tsgo(tmp.path)).toBe(file)
+  })
+})

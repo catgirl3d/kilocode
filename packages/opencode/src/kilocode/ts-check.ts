@@ -282,8 +282,13 @@ export namespace TsCheck {
   async function scan_bun(dir: string, pkg: string): Promise<string | undefined> {
     const prefix = pkg.replace("/", "+")
     const entries = await fs.readdir(dir).catch(() => [] as string[])
+    // fork_change start - Bun keeps removed packages in its store, so trust only versions from the lockfile
+    const file = path.join(dir, "..", "..", "bun.lock")
+    const lock = (await exists(file)) ? await Filesystem.readText(file) : undefined
+    // fork_change end
     for (const entry of entries) {
       if (!entry.startsWith(prefix + "@")) continue
+      if (lock !== undefined && !lock.includes(`"${pkg}@${entry.slice(prefix.length + 1)}"`)) continue // fork_change
       const bin = path.join(dir, entry, "node_modules", pkg, "lib", tsgo) // fork_change
       if (await exists(bin)) return bin
     }
