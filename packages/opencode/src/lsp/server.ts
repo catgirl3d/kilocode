@@ -7,14 +7,12 @@ import { text } from "node:stream/consumers"
 import fs from "fs/promises"
 import { Filesystem } from "@/util/filesystem"
 import type { InstanceContext } from "../project/instance-context"
-import { Flag } from "@opencode-ai/core/flag/flag"
 import { Archive } from "@/util/archive"
 import { Process } from "@/util/process"
 import { which } from "@opencode-ai/core/util/which"
 import { Module } from "@opencode-ai/core/util/module"
 import { spawn } from "./launch"
 import { Npm } from "@opencode-ai/core/npm"
-import { TsCheck } from "../kilocode/ts-check" // kilocode_change
 import type { RuntimeFlags } from "@/effect/runtime-flags"
 
 const log = Log.create({ service: "lsp.server" }) // kilocode_change
@@ -116,11 +114,8 @@ export const Deno: Info = {
   },
 }
 
-// kilocode_change start - tsgo native LSP or lightweight diagnostic client
-// When KILO_EXPERIMENTAL_LSP_TOOL is enabled, spawn tsgo --lsp --stdio as a
-// persistent LSP server (full diagnostics, hover, go-to-definition, etc.).
-// Otherwise spawn() returns undefined and getClients() in index.ts falls
-// through to the lightweight TsClient that shells out to tsgo --noEmit on demand.
+// kilocode_change start - [fork] TypeScript diagnostics use the lightweight TsClient in lsp.ts.
+// The built-in server does not launch a separate process.
 export const Typescript: Info = {
   id: "typescript",
   root: NearestRoot(
@@ -128,17 +123,8 @@ export const Typescript: Info = {
     ["deno.json", "deno.jsonc"],
   ),
   extensions: [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"],
-  async spawn(root) {
-    if (!Flag.KILO_EXPERIMENTAL_LSP_TOOL) return undefined
-    const bin = await TsCheck.native_tsgo(root)
-    if (!bin) {
-      log.info("tsgo native binary not found, falling back to lightweight client")
-      return undefined
-    }
-    log.info("spawning tsgo --lsp", { bin, root })
-    return {
-      process: spawn(bin, ["--lsp", "--stdio"], { cwd: root }),
-    }
+  async spawn() {
+    return undefined
   },
 }
 // kilocode_change end

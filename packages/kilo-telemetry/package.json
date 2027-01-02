@@ -12,7 +12,7 @@
     "dist"
   ],
   "scripts": {
-    "typecheck": "tsgo --noEmit",
+    "typecheck": "tsc7 --noEmit",
     "build": "tsc",
     "test": "bun test",
     "test:ci": "mkdir -p .artifacts/unit && bun test --reporter=junit --reporter-outfile=.artifacts/unit/junit.xml"
@@ -22,10 +22,10 @@
     "@kilocode/kilo-gateway": "workspace:*"
   },
   "devDependencies": {
+    "@internal/tsc7": "workspace:*",
     "@tsconfig/bun": "catalog:",
     "@types/bun": "catalog:",
-    "typescript": "catalog:",
-    "@typescript/native-preview": "catalog:"
+    "typescript": "catalog:"
   },
   "peerDependencies": {}
 }

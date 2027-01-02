@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "extends": "@tsconfig/bun/tsconfig.json",
   "compilerOptions": {
-    "types": ["node"], // kilocode_change - required for node:sqlite with Kilo's tsgo version
+    "types": ["node"], // kilocode_change - required for node:sqlite with Kilo's TypeScript 7 toolchain
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "noUncheckedIndexedAccess": false,
     "plugins": [

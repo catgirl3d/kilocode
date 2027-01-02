@@ -1,5 +1,5 @@
 // kilocode_change - new file
-// Lightweight TypeScript diagnostic client that shells out to tsgo/tsc
+// Lightweight TypeScript diagnostic client that shells out to tsc
 // instead of spawning a persistent typescript-language-server process.
 // This drops memory from ~500MB persistent to ~50MB peak (0 idle).
 
@@ -116,7 +116,7 @@ export namespace TsClient {
       notify: {
         async open(_input: { path: string }) {
           // No-op. Warm-up calls from read.ts (touchFile(path, false))
-          // trigger notify.open() but should NOT spawn tsgo. The actual
+          // trigger notify.open() but should NOT spawn a checker. The actual
           // check is deferred to waitForDiagnostics() which is only
           // called when tools need diagnostics (write, edit, apply_patch).
           return 0

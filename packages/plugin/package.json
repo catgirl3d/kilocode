@@ -5,7 +5,7 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "typecheck": "tsgo --noEmit",
+    "typecheck": "tsc7 --noEmit",
     "build": "tsc"
   },
   "exports": {
@@ -43,12 +43,12 @@
     }
   },
   "devDependencies": {
+    "@internal/tsc7": "workspace:*",
     "@opentui/core": "catalog:",
     "@opentui/solid": "catalog:",
     "@tsconfig/node22": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "@typescript/native-preview": "catalog:",
     "@opentui/keymap": "catalog:"
   },
   "repository": {

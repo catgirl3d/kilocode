@@ -12,7 +12,7 @@
     "src"
   ],
   "scripts": {
-    "typecheck": "tsgo --noEmit",
+    "typecheck": "tsc7 --noEmit",
     "test": "vitest run",
     "test:ci": "mkdir -p .artifacts/unit && vitest run --reporter=junit --outputFile=.artifacts/unit/junit.xml",
     "test:watch": "vitest"
@@ -21,10 +21,10 @@
     "@kilocode/plugin": "workspace:*"
   },
   "devDependencies": {
+    "@internal/tsc7": "workspace:*",
     "@tsconfig/node22": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "@typescript/native-preview": "catalog:",
     "vitest": "^5.0.5"
   },
   "repository": {

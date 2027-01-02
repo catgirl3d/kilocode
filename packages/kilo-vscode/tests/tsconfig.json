@@ -18,7 +18,7 @@
     "node_modules",
     // This fixture activates the real extension and therefore pulls the full host graph
     // (autocomplete's web-tree-sitter@0.24.7 typings) into this program, which then breaks
-    // kilo-indexing's 0.25.10 named imports under tsgo. It still runs via its unit wrapper.
+    // kilo-indexing's 0.25.10 named imports under TypeScript 7. It still runs via its unit wrapper.
     "fixtures/extension-activation-favorites.ts"
   ]
 }

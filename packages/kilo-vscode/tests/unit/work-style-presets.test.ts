@@ -109,7 +109,7 @@ describe("work style presets", () => {
       "mv *",
       "sort *",
       "tsc *",
-      "tsgo *",
+      "tsc7 *",
       "tar *",
       "unzip *",
       "gzip *",

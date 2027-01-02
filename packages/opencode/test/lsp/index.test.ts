@@ -9,17 +9,10 @@ import { Config } from "@/config/config"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { LSP } from "@/lsp/lsp"
 import * as LSPServer from "@/lsp/server"
-import * as launch from "../../src/lsp/launch" // kilocode_change - spy on spawn
+import { TsClient } from "../../src/kilocode/ts-client"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
-import { provideTestInstance, provideTmpdirInstance, TestInstance, tmpdir } from "../fixture/fixture" // kilocode_change
+import { provideTmpdirInstance, TestInstance } from "../fixture/fixture" // kilocode_change
 import { awaitWithTimeout, testEffect } from "../lib/effect"
-import { type InstanceContext } from "../../src/project/instance-context"
-import { Flag } from "@opencode-ai/core/flag/flag" // kilocode_change
-import { TsCheck } from "../../src/kilocode/ts-check" // kilocode_change
-
-// kilocode_change - Typescript.spawn ignores ctx, so a cast is fine here.
-const fakeCtx = {} as InstanceContext
-const fakeFlags = {} as RuntimeFlags.Info
 
 const lspLayer = (flags: Parameters<typeof RuntimeFlags.layer>[0] = {}) =>
   LayerNode.compile(LayerNode.group([LSP.node, Config.node, RuntimeFlags.node, EventV2Bridge.node]), [
@@ -80,17 +73,23 @@ describe("lsp.spawn", () => {
     ),
   )
 
-  // kilocode_change start - provide the runtime flag so spawn() is reached past the TsClient short-circuit
+  // kilocode_change start - TypeScript always uses lightweight TsClient, even with the experimental LSP tool enabled
   const experimentalToolIt = testEffect(
     Layer.mergeAll(lspLayer({ experimentalLspTool: true }), AppNodeBuilder.build(CrossSpawnSpawner.node)),
   )
 
-  experimentalToolIt.live("would spawn builtin LSP for files inside instance when lsp is true", () =>
+  function spyCreate() {
+    const create = TsClient.create
+    return spyOn(TsClient, "create").mockImplementation((input) => create(input))
+  }
+
+  experimentalToolIt.live("uses lightweight TypeScript client for files inside instance when lsp is true", () =>
     provideTmpdirInstance(
       (dir) =>
         LSP.Service.use((lsp) =>
           Effect.gen(function* () {
-            const spy = spyOn(LSPServer.Typescript, "spawn").mockResolvedValue(undefined)
+            const spawnSpy = spyOn(LSPServer.Typescript, "spawn").mockResolvedValue(undefined)
+            const createSpy = spyCreate()
 
             try {
               yield* lsp.hover({
@@ -98,9 +97,11 @@ describe("lsp.spawn", () => {
                 line: 0,
                 character: 0,
               })
-              expect(spy).toHaveBeenCalledTimes(1)
+              expect(spawnSpy).toHaveBeenCalledTimes(0)
+              expect(createSpy).toHaveBeenCalledTimes(1)
             } finally {
-              spy.mockRestore()
+              spawnSpy.mockRestore()
+              createSpy.mockRestore()
             }
           }),
         ),
@@ -139,77 +140,71 @@ describe("lsp.spawn", () => {
     ),
   )
 
-  experimentalToolIt.live("would spawn builtin LSP for files inside instance when config object is provided", () =>
+  experimentalToolIt.live(
+    "uses lightweight TypeScript client for files inside instance when config object is provided",
+    () =>
+      provideTmpdirInstance(
+        (dir) =>
+          LSP.Service.use((lsp) =>
+            Effect.gen(function* () {
+              const spawnSpy = spyOn(LSPServer.Typescript, "spawn").mockResolvedValue(undefined)
+              const createSpy = spyCreate()
+
+              try {
+                yield* lsp.hover({
+                  file: path.join(dir, "src", "inside.ts"),
+                  line: 0,
+                  character: 0,
+                })
+                expect(spawnSpy).toHaveBeenCalledTimes(0)
+                expect(createSpy).toHaveBeenCalledTimes(1)
+              } finally {
+                spawnSpy.mockRestore()
+                createSpy.mockRestore()
+              }
+            }),
+          ),
+        {
+          config: {
+            lsp: {
+              eslint: { disabled: true },
+            },
+          },
+        },
+      ),
+  )
+
+  it.live("honors a user-configured TypeScript LSP command instead of TsClient", () =>
     provideTmpdirInstance(
       (dir) =>
         LSP.Service.use((lsp) =>
           Effect.gen(function* () {
-            const spy = spyOn(LSPServer.Typescript, "spawn").mockResolvedValue(undefined)
+            const createSpy = spyCreate()
 
             try {
-              yield* lsp.hover({
-                file: path.join(dir, "src", "inside.ts"),
-                line: 0,
-                character: 0,
-              })
-              expect(spy).toHaveBeenCalledTimes(1)
+              const file = path.join(dir, "src", "inside.ts")
+              yield* Effect.promise(() => Bun.write(file, "const value = 1\n"))
+              yield* lsp.touchFile(file)
+              const status = yield* lsp.status()
+              expect(createSpy).toHaveBeenCalledTimes(0)
+              expect(status.some((server) => server.id === "typescript")).toBe(true)
             } finally {
-              spy.mockRestore()
+              createSpy.mockRestore()
             }
           }),
         ),
       {
         config: {
           lsp: {
-            eslint: { disabled: true },
+            typescript: {
+              command: [process.execPath, fakeServerPath],
+              extensions: [".ts"],
+            },
           },
         },
       },
     ),
   )
-  // kilocode_change end
-
-  // kilocode_change start - Typescript spawn is gated behind KILO_EXPERIMENTAL_LSP_TOOL.
-  test("spawns tsgo LSP when KILO_EXPERIMENTAL_LSP_TOOL is enabled", async () => {
-    const saved = Flag.KILO_EXPERIMENTAL_LSP_TOOL
-    Flag.KILO_EXPERIMENTAL_LSP_TOOL = true
-    await using tmp = await tmpdir()
-
-    const spawnSpy = spyOn(launch, "spawn").mockImplementation(
-      () => ({ stdin: {}, stdout: {}, stderr: {}, on: () => {}, kill: () => {} }) as any,
-    )
-    const tsgoSpy = spyOn(TsCheck, "native_tsgo").mockResolvedValue("/fake/tsgo")
-
-    try {
-      await provideTestInstance({
-        directory: tmp.path,
-        fn: async () => {
-          const result = await LSPServer.Typescript.spawn(tmp.path, fakeCtx, fakeFlags)
-          expect(result).toBeDefined()
-          expect(tsgoSpy).toHaveBeenCalledWith(tmp.path)
-          expect(spawnSpy).toHaveBeenCalled()
-          const args = spawnSpy.mock.calls[0][1] as string[]
-          expect(args).toContain("--lsp")
-          expect(args).toContain("--stdio")
-        },
-      })
-    } finally {
-      Flag.KILO_EXPERIMENTAL_LSP_TOOL = saved
-      spawnSpy.mockRestore()
-      tsgoSpy.mockRestore()
-    }
-  })
-
-  test("Typescript.spawn returns undefined when KILO_EXPERIMENTAL_LSP_TOOL is off", async () => {
-    const saved = Flag.KILO_EXPERIMENTAL_LSP_TOOL
-    Flag.KILO_EXPERIMENTAL_LSP_TOOL = false
-    try {
-      const result = await LSPServer.Typescript.spawn("/tmp/any", fakeCtx, fakeFlags)
-      expect(result).toBeUndefined()
-    } finally {
-      Flag.KILO_EXPERIMENTAL_LSP_TOOL = saved
-    }
-  })
   // kilocode_change end
   it.live("uses pyright instead of ty by default", () =>
     provideTmpdirInstance(
@@ -219,20 +214,20 @@ describe("lsp.spawn", () => {
             const ty = spyOn(LSPServer.Ty, "spawn").mockResolvedValue(undefined)
             const pyright = spyOn(LSPServer.Pyright, "spawn").mockResolvedValue(undefined)
 
-          try {
-            yield* lsp.hover({
-              file: path.join(dir, "src", "inside.py"),
-              line: 0,
-              character: 0,
-            })
-            expect(ty).toHaveBeenCalledTimes(0)
-            expect(pyright).toHaveBeenCalledTimes(1)
-          } finally {
-            ty.mockRestore()
-            pyright.mockRestore()
-          }
-        }),
-      ),
+            try {
+              yield* lsp.hover({
+                file: path.join(dir, "src", "inside.py"),
+                line: 0,
+                character: 0,
+              })
+              expect(ty).toHaveBeenCalledTimes(0)
+              expect(pyright).toHaveBeenCalledTimes(1)
+            } finally {
+              ty.mockRestore()
+              pyright.mockRestore()
+            }
+          }),
+        ),
       { config: { lsp: true } },
     ),
   )

@@ -113,6 +113,7 @@ type LocInput = { file: string; line: number; character: number }
 interface State {
   clients: LSPClient.Info[]
   servers: Record<string, LSPServer.Info>
+  custom: Set<string> // kilocode_change
   broken: Set<string>
   spawning: Map<string, Promise<LSPClient.Info | undefined>>
 }
@@ -148,6 +149,7 @@ const layer = Layer.effect(
         const cfg = yield* config.get()
 
         const servers: Record<string, LSPServer.Info> = {}
+        const custom = new Set<string>() // kilocode_change
 
         if (!cfg.lsp) {
           yield* Effect.logInfo("all LSPs are disabled")
@@ -179,6 +181,7 @@ const layer = Layer.effect(
                   initialization: item.initialization,
                 }),
               }
+              custom.add(name) // kilocode_change
             }
           }
 
@@ -192,6 +195,7 @@ const layer = Layer.effect(
         const s: State = {
           clients: [],
           servers,
+          custom, // kilocode_change
           broken: new Set(),
           spawning: new Map(),
         }
@@ -259,8 +263,8 @@ const layer = Layer.effect(
           if (!root) continue
           if (s.broken.has(root + server.id)) continue
 
-          // kilocode_change start - use lightweight tsgo-based client when persistent LSP is not enabled
-          if (server.id === "typescript" && !flags.experimentalLspTool) {
+          // kilocode_change start - use lightweight TypeScript client only for the built-in server
+          if (server.id === "typescript" && !s.custom.has(server.id)) {
             const existing = s.clients.find((x) => x.root === root && x.serverID === server.id)
             if (existing) {
               result.push(existing)

@@ -1379,9 +1379,9 @@
     "compile-tests": "tsc -p . --outDir out",
     "watch-tests": "tsc -p . -w --outDir out",
     "pretest": "bun run compile-tests && bun run compile && bun run lint",
-    "check-types": "tsgo --noEmit",
-    "check-types:webview": "tsgo --noEmit --project webview-ui/tsconfig.json",
-    "check-types:fixtures": "tsgo --noEmit --project tests/tsconfig.json",
+    "check-types": "tsc7 --noEmit --rootDir .",
+    "check-types:webview": "tsc7 --noEmit --project webview-ui/tsconfig.json",
+    "check-types:fixtures": "tsc7 --noEmit --project tests/tsconfig.json",
     "typecheck": "bun run --parallel check-types check-types:webview check-types:fixtures",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -1405,6 +1405,7 @@
     "extension:isolated:clean": "bun script/launch.ts --isolated --clean"
   },
   "devDependencies": {
+    "@internal/tsc7": "workspace:*",
     "@axe-core/playwright": "4.11.3",
     "@babel/core": "^7.28.4",
     "@babel/preset-typescript": "^7.27.1",

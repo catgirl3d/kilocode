@@ -8,8 +8,8 @@
     "test": "bun test",
     "test:ci": "mkdir -p .artifacts/unit && bun test --reporter=junit --reporter-outfile=.artifacts/unit/junit.xml",
     "typecheck": "bun run typecheck:src && bun run typecheck:test",
-    "typecheck:src": "tsgo --noEmit",
-    "typecheck:test": "tsgo --noEmit --project tsconfig.test.json",
+    "typecheck:src": "tsc7 --noEmit",
+    "typecheck:test": "tsc7 --noEmit --project tsconfig.test.json",
     "build": "bun ./script/build.ts"
   },
   "exports": {
@@ -27,11 +27,11 @@
     "dist"
   ],
   "devDependencies": {
+    "@internal/tsc7": "workspace:*",
     "@hey-api/openapi-ts": "0.97.3",
     "@tsconfig/node22": "catalog:",
     "@types/cross-spawn": "catalog:",
     "@types/node": "catalog:",
-    "@typescript/native-preview": "catalog:",
     "typescript": "catalog:"
   },
   "dependencies": {

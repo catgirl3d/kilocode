@@ -6,15 +6,15 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "typecheck": "tsgo --noEmit"
+    "typecheck": "tsc7 --noEmit"
   },
   "exports": {
     ".": "./src/index.ts"
   },
   "devDependencies": {
+    "@internal/tsc7": "workspace:*",
     "@tsconfig/bun": "catalog:",
-    "@types/node": "catalog:",
-    "@typescript/native-preview": "catalog:"
+    "@types/node": "catalog:"
   },
   "dependencies": {
     "effect": "catalog:"
