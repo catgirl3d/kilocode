@@ -6,7 +6,7 @@
   "license": "MIT",
   "private": false,
   "scripts": {
-    "typecheck": "tsgo --noEmit",
+    "typecheck": "tsc7 --noEmit",
     "test": "bun run script/test-runner.ts",
     "test:httpapi": "bun run script/httpapi-exercise.ts --mode coverage --fail-on-missing --fail-on-skip && bun run script/httpapi-exercise.ts --mode auth --fail-on-missing --fail-on-skip && bun run script/httpapi-exercise.ts --mode effect --fail-on-missing --fail-on-skip --shards 4",
     "bench:test": "bun run script/bench-test-suite.ts",
@@ -33,6 +33,7 @@
   },
   "devDependencies": {
     "@effect/language-service": "0.84.2",
+    "@internal/tsc7": "workspace:*",
     "@kilocode/kilo-e2e": "workspace:*",
     "@octokit/webhooks-types": "7.6.1",
     "@opencode-ai/script": "workspace:*",
@@ -55,7 +56,6 @@
     "@types/turndown": "5.0.5",
     "@types/which": "3.0.4",
     "@types/yargs": "17.0.33",
-    "@typescript/native-preview": "catalog:",
     "drizzle-kit": "catalog:",
     "drizzle-orm": "catalog:",
     "prettier": "3.6.2",

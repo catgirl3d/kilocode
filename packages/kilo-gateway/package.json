@@ -28,7 +28,7 @@
     "dist"
   ],
   "scripts": {
-    "typecheck": "tsgo --noEmit",
+    "typecheck": "tsc7 --noEmit",
     "build": "tsc",
     "test:ci": "mkdir -p .artifacts/unit && bun test test --dots --reporter=junit --reporter-outfile=.artifacts/unit/junit.xml"
   },
@@ -44,10 +44,10 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@internal/tsc7": "workspace:*",
     "@tsconfig/node22": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "@typescript/native-preview": "catalog:",
     "solid-js": "catalog:",
     "@opentui/core": "catalog:",
     "@opentui/solid": "catalog:"

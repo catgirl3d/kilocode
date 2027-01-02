@@ -16,6 +16,7 @@ import { awaitWithTimeout, testEffect } from "../lib/effect"
 import { type InstanceContext } from "../../src/project/instance-context"
 import { Flag } from "@opencode-ai/core/flag/flag" // kilocode_change
 import { TsCheck } from "../../src/kilocode/ts-check" // kilocode_change
+import { TsClient } from "../../src/kilocode/ts-client"
 
 // kilocode_change - Typescript.spawn ignores ctx, so a cast is fine here.
 const fakeCtx = {} as InstanceContext
@@ -167,6 +168,38 @@ describe("lsp.spawn", () => {
       },
     ),
   )
+  it.live("honors a user-configured TypeScript LSP command instead of TsClient", () =>
+    provideTmpdirInstance(
+      (dir) =>
+        LSP.Service.use((lsp) =>
+          Effect.gen(function* () {
+            const create = TsClient.create
+            const spy = spyOn(TsClient, "create").mockImplementation((input) => create(input))
+
+            try {
+              const file = path.join(dir, "src", "inside.ts")
+              yield* Effect.promise(() => Bun.write(file, "const value = 1\n"))
+              yield* lsp.touchFile(file)
+              const status = yield* lsp.status()
+              expect(spy).toHaveBeenCalledTimes(0)
+              expect(status.some((server) => server.id === "typescript")).toBe(true)
+            } finally {
+              spy.mockRestore()
+            }
+          }),
+        ),
+      {
+        config: {
+          lsp: {
+            typescript: {
+              command: [process.execPath, fakeServerPath],
+              extensions: [".ts"],
+            },
+          },
+        },
+      },
+    ),
+  )
   // kilocode_change end
 
   // kilocode_change start - Typescript spawn is gated behind KILO_EXPERIMENTAL_LSP_TOOL.
@@ -219,20 +252,20 @@ describe("lsp.spawn", () => {
             const ty = spyOn(LSPServer.Ty, "spawn").mockResolvedValue(undefined)
             const pyright = spyOn(LSPServer.Pyright, "spawn").mockResolvedValue(undefined)
 
-          try {
-            yield* lsp.hover({
-              file: path.join(dir, "src", "inside.py"),
-              line: 0,
-              character: 0,
-            })
-            expect(ty).toHaveBeenCalledTimes(0)
-            expect(pyright).toHaveBeenCalledTimes(1)
-          } finally {
-            ty.mockRestore()
-            pyright.mockRestore()
-          }
-        }),
-      ),
+            try {
+              yield* lsp.hover({
+                file: path.join(dir, "src", "inside.py"),
+                line: 0,
+                character: 0,
+              })
+              expect(ty).toHaveBeenCalledTimes(0)
+              expect(pyright).toHaveBeenCalledTimes(1)
+            } finally {
+              ty.mockRestore()
+              pyright.mockRestore()
+            }
+          }),
+        ),
       { config: { lsp: true } },
     ),
   )

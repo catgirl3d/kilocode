@@ -33,7 +33,8 @@
   "workspaces": {
     "packages": [
       "packages/*",
-      "packages/sdk/js"
+      "packages/sdk/js",
+      "tools/tsc7"
     ],
     "catalog": {
       "@effect/opentelemetry": "4.0.0-beta.83",
@@ -75,7 +76,6 @@
       "@playwright/test": "1.64.1",
       "semver": "7.7.4",
       "typescript": "5.8.2",
-      "@typescript/native-preview": "7.0.0-dev.20260316.1",
       "zod": "4.6.6",
       "remeda": "2.26.0",
       "shiki": "4.2.0",
@@ -103,7 +103,6 @@
   "devDependencies": {
     "@tsconfig/bun": "catalog:",
     "@types/mime-types": "3.0.1",
-    "@typescript/native-preview": "catalog:",
     "glob": "15.0.17",
     "husky": "9.1.7",
     "oxlint": "1.60.0",

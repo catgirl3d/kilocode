@@ -132,7 +132,7 @@
     "./audio/*": "./src/assets/audio/*"
   },
   "scripts": {
-    "typecheck": "tsgo --noEmit"
+    "typecheck": "tsc7 --noEmit"
   },
   "dependencies": {
     "@kobalte/core": "catalog:",
@@ -142,9 +142,9 @@
     "solid-js": "catalog:"
   },
   "devDependencies": {
+    "@internal/tsc7": "workspace:*",
     "@tsconfig/node22": "catalog:",
     "@types/bun": "catalog:",
-    "@typescript/native-preview": "catalog:",
     "typescript": "catalog:"
   },
   "peerDependencies": {}

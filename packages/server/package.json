@@ -9,7 +9,7 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsgo --noEmit"
+    "typecheck": "tsc7 --noEmit"
   },
   "dependencies": {
     "@opencode-ai/core": "workspace:*",
@@ -18,9 +18,9 @@
     "@opencode-ai/protocol": "workspace:*"
   },
   "devDependencies": {
+    "@internal/tsc7": "workspace:*",
     "@tsconfig/bun": "catalog:",
-    "@types/bun": "catalog:",
-    "@typescript/native-preview": "catalog:"
+    "@types/bun": "catalog:"
   },
   "peerDependencies": {}
 }

@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect"
 import * as Tool from "./tool"
 import path from "path"
 import { LSP } from "@/lsp/lsp"
+import { TsClient } from "@/kilocode/ts-client" // kilocode_change - [fork]
 import DESCRIPTION from "./lsp.txt"
 import { InstanceState } from "@/effect/instance-state"
 import { pathToFileURL } from "url"
@@ -101,6 +102,11 @@ export const LspTool = Tool.define(
                 return lsp.outgoingCalls(position)
             }
           })()
+
+          // kilocode_change start - [fork] an empty answer from a client that only type-checks is not "no results"
+          const empty = result.every((item) => item == null)
+          if (empty && lsp.limited && (yield* lsp.limited(file))) throw new Error(TsClient.UNAVAILABLE)
+          // kilocode_change end
 
           return {
             title,

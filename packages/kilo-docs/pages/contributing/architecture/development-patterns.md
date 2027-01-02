@@ -145,7 +145,7 @@ Reuse tool helpers, permission gates, and telemetry conventions before adding ab
 | CLI executable | Bun compile build in `packages/opencode/script/build.ts` |
 | VS Code extension and webviews | esbuild |
 | JetBrains plugin | Gradle, Kotlin JVM toolchain 21, build-local OpenAPI generation |
-| Type checking | `tsgo` through `bun turbo typecheck`; Gradle compile checks for JetBrains |
+| Type checking | `tsc7` (TypeScript 7) through `bun turbo typecheck`; `kilo-docs` uses its own `tsc`; Gradle compile checks for JetBrains |
 | Tests | Package-level Bun test, Vitest, or Gradle test depending on package |
 | Docs | Next.js, Markdoc, Mermaid, and custom Markdoc components |
 

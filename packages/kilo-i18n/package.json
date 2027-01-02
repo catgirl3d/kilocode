@@ -9,13 +9,13 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "typecheck": "tsgo --noEmit"
+    "typecheck": "tsc7 --noEmit"
   },
   "devDependencies": {
+    "@internal/tsc7": "workspace:*",
     "@tsconfig/node22": "catalog:",
     "@types/bun": "catalog:",
-    "typescript": "catalog:",
-    "@typescript/native-preview": "catalog:"
+    "typescript": "catalog:"
   },
   "dependencies": {},
   "peerDependencies": {}

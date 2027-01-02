@@ -26,6 +26,15 @@ export namespace TsClient {
     "lsp.client.diagnostics",
     Schema.Struct({ serverID: Schema.String, path: Schema.String }),
   )
+  // fork_change start - this client only type-checks, so an empty answer from it does not mean "no results"
+  export const UNAVAILABLE =
+    "TypeScript code navigation is unavailable: no TypeScript 7 language server runs for this project. Install typescript 7 or later in the project, or search with grep and read instead."
+  const clients = new WeakSet<LSPClient.Info>()
+
+  export function is(client: LSPClient.Info) {
+    return clients.has(client)
+  }
+  // fork_change end
 
   export function create(input: { root: string; ctx?: InstanceContext }): LSPClient.Info {
     const diagnostics = new Map<string, LSPClient.Diagnostic[]>()
@@ -158,6 +167,7 @@ export namespace TsClient {
       },
     }
 
+    clients.add(client) // fork_change
     log.info("created lightweight ts client", { root: input.root })
     return client
   }

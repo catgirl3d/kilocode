@@ -1,0 +1,13 @@
+{
+  "name": "@internal/tsc7",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "tsc7": "./tsc7.mjs"
+  },
+  "dependencies": {
+    "typescript": "7.1.2"
+  }
+}

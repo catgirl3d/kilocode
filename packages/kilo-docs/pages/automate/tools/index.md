@@ -86,7 +86,7 @@ The `interactive_terminal` tool and the in-session terminal controls were remove
 
 These experimental tools are off by default:
 
-- `lsp` - Queries language servers for definitions, references, hover information, document and workspace symbols, implementations, and call hierarchy. Enable it with `KILO_EXPERIMENTAL_LSP_TOOL` or `KILO_EXPERIMENTAL`.
+- `lsp` - Queries language servers for definitions, references, hover information, document and workspace symbols, implementations, and call hierarchy. Enable it with `KILO_EXPERIMENTAL_LSP_TOOL` or `KILO_EXPERIMENTAL`. TypeScript and JavaScript files need TypeScript 7 or later, or `@typescript/native-preview`, installed in the project.
 - `get_context_info` - Reports the current session's context information, including agent, model, message and part counts, token usage, context limit, remaining tokens, and timestamp. Enable it with `KILO_EXPERIMENTAL_CONTEXT_TOOLS` or `KILO_EXPERIMENTAL`.
 - `compact` - Schedules a compaction that summarizes the conversation history after the current turn to free context space. Enable it with `KILO_EXPERIMENTAL_CONTEXT_TOOLS` or `KILO_EXPERIMENTAL`.
 

@@ -61,7 +61,7 @@
   },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
-    "typecheck": "tsgo --noEmit",
+    "typecheck": "tsc7 --noEmit",
     "test": "bun test src --only-failures",
     "dev": "vite",
     "generate:tailwind": "bun run script/tailwind.ts",
@@ -69,11 +69,11 @@
     "test:ci": "mkdir -p .artifacts/unit && bun test src --reporter=junit --reporter-outfile=.artifacts/unit/junit.xml"
   },
   "devDependencies": {
+    "@internal/tsc7": "workspace:*",
     "@tailwindcss/vite": "catalog:",
     "@tsconfig/node22": "catalog:",
     "@types/bun": "catalog:",
     "@types/katex": "0.16.7",
-    "@typescript/native-preview": "catalog:",
     "happy-dom": "21.0.4",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
@@ -111,7 +111,6 @@
     "solid-list": "catalog:",
     "strip-ansi": "7.1.2",
     "virtua": "catalog:",
-    "@typescript/native-preview": "catalog:",
     "@opencode-ai/core": "workspace:*",
     "@shikijs/transformers": "3.9.2",
     "@solid-primitives/bounds": "0.1.3",

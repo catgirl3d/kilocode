@@ -4,9 +4,11 @@ import * as Log from "@opencode-ai/core/util/log"
 import { Filesystem } from "../util/filesystem"
 import path from "path"
 import fs from "fs/promises"
+import { TsNative } from "./ts-native" // fork_change
 
 export namespace TsCheck {
   const log = Log.create({ service: "ts-check" })
+  const tsgo = process.platform === "win32" ? "tsgo.exe" : "tsgo" // fork_change
 
   // Match: file(line,col): error TSxxxx: message
   const DIAG_RE = /^(.+?)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+(.*)$/
@@ -216,13 +218,25 @@ export namespace TsCheck {
   }
 
   // Walk up from root looking for a usable tsc binary.
-  // On Windows the JS entrypoint has no shebang support, so use the .cmd shim.
+  // fork_change start
+  // Bun creates .exe shims on Windows and .bin links on POSIX, while npm uses
+  // .cmd on Windows. Check all layouts before falling back to global tsc.
+  // fork_change end
   async function local_tsc(root: string): Promise<string | undefined> {
-    const shim = process.platform === "win32" ? path.join(".bin", "tsc.cmd") : path.join("typescript", "bin", "tsc")
+    // fork_change start
+    const shims =
+      process.platform === "win32"
+        ? [path.join(".bin", "tsc.exe"), path.join(".bin", "tsc.cmd")]
+        : [path.join(".bin", "tsc"), path.join("typescript", "bin", "tsc")]
+    // fork_change end
     let dir = root
     while (true) {
-      const bin = path.join(dir, "node_modules", shim)
-      if (await exists(bin)) return bin
+      // fork_change start
+      for (const shim of shims) {
+        const bin = path.join(dir, "node_modules", shim)
+        if (await exists(bin)) return bin
+      }
+      // fork_change end
       const parent = path.dirname(dir)
       if (parent === dir) break
       dir = parent
@@ -236,13 +250,17 @@ export namespace TsCheck {
   // contain the actual native binary at lib/tsgo.
   // Exported for use by the LSP server spawn (tsgo --lsp --stdio).
   export async function native_tsgo(root: string): Promise<string | undefined> {
+    // fork_change start - TypeScript 7 ships the native compiler in the regular typescript package
+    const native = await TsNative.resolve(root)
+    if (native) return native
+    // fork_change end
     const pkg = `@typescript/native-preview-${process.platform}-${process.arch}`
 
     // Walk up from root looking in node_modules (including .bun hoisted paths)
     let dir = root
     while (true) {
       // Standard node_modules layout
-      const standard = path.join(dir, "node_modules", pkg, "lib", "tsgo")
+      const standard = path.join(dir, "node_modules", pkg, "lib", tsgo) // fork_change
       if (await exists(standard)) return standard
 
       // Bun hoisted layout: node_modules/.bun/<pkg>@<version>/node_modules/<pkg>/lib/tsgo
@@ -264,9 +282,14 @@ export namespace TsCheck {
   async function scan_bun(dir: string, pkg: string): Promise<string | undefined> {
     const prefix = pkg.replace("/", "+")
     const entries = await fs.readdir(dir).catch(() => [] as string[])
+    // fork_change start - Bun keeps removed packages in its store, so trust only versions from the lockfile
+    const file = path.join(dir, "..", "..", "bun.lock")
+    const lock = (await exists(file)) ? await Filesystem.readText(file) : undefined
+    // fork_change end
     for (const entry of entries) {
       if (!entry.startsWith(prefix + "@")) continue
-      const bin = path.join(dir, entry, "node_modules", pkg, "lib", "tsgo")
+      if (lock !== undefined && !lock.includes(`"${pkg}@${entry.slice(prefix.length + 1)}"`)) continue // fork_change
+      const bin = path.join(dir, entry, "node_modules", pkg, "lib", tsgo) // fork_change
       if (await exists(bin)) return bin
     }
     return undefined

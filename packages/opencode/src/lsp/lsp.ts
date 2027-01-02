@@ -113,6 +113,7 @@ type LocInput = { file: string; line: number; character: number }
 interface State {
   clients: LSPClient.Info[]
   servers: Record<string, LSPServer.Info>
+  custom: Set<string> // kilocode_change - [fork] track user-configured servers
   broken: Set<string>
   spawning: Map<string, Promise<LSPClient.Info | undefined>>
 }
@@ -121,6 +122,10 @@ export interface Interface {
   readonly init: () => Effect.Effect<void>
   readonly status: () => Effect.Effect<Status[]>
   readonly hasClients: (file: string) => Effect.Effect<boolean>
+  // kilocode_change start - [fork] true when only type checks are available
+  // Optional so that upstream test doubles of this service stay valid.
+  readonly limited?: (file: string) => Effect.Effect<boolean>
+  // kilocode_change end
   readonly touchFile: (input: string, diagnostics?: "document" | "full") => Effect.Effect<void>
   readonly diagnostics: () => Effect.Effect<Record<string, LSPClient.Diagnostic[]>>
   readonly hover: (input: LocInput) => Effect.Effect<any>
@@ -148,6 +153,7 @@ const layer = Layer.effect(
         const cfg = yield* config.get()
 
         const servers: Record<string, LSPServer.Info> = {}
+        const custom = new Set<string>() // kilocode_change - [fork] track user-configured servers
 
         if (!cfg.lsp) {
           yield* Effect.logInfo("all LSPs are disabled")
@@ -179,6 +185,7 @@ const layer = Layer.effect(
                   initialization: item.initialization,
                 }),
               }
+              custom.add(name) // kilocode_change - [fork] track user-configured servers
             }
           }
 
@@ -192,6 +199,7 @@ const layer = Layer.effect(
         const s: State = {
           clients: [],
           servers,
+          custom, // kilocode_change - [fork] track user-configured servers
           broken: new Set(),
           spawning: new Map(),
         }
@@ -252,6 +260,17 @@ const layer = Layer.effect(
           return client
         }
 
+        // kilocode_change start - [fork] keep type checks when the native TypeScript server cannot start
+        async function start(server: LSPServer.Info, root: string, key: string) {
+          const client = await schedule(server, root, key)
+          if (client || server.id !== "typescript" || s.custom.has(server.id)) return client
+          s.broken.delete(key)
+          const light = TsClient.create({ root, ctx })
+          s.clients.push(light)
+          return light
+        }
+        // kilocode_change end
+
         for (const server of Object.values(s.servers)) {
           if (server.extensions.length && !server.extensions.includes(extension)) continue
 
@@ -260,7 +279,8 @@ const layer = Layer.effect(
           if (s.broken.has(root + server.id)) continue
 
           // kilocode_change start - use lightweight tsgo-based client when persistent LSP is not enabled
-          if (server.id === "typescript" && !flags.experimentalLspTool) {
+          // [fork] a user-configured server replaces the lightweight client
+          if (server.id === "typescript" && !flags.experimentalLspTool && !s.custom.has(server.id)) {
             const existing = s.clients.find((x) => x.root === root && x.serverID === server.id)
             if (existing) {
               result.push(existing)
@@ -288,7 +308,7 @@ const layer = Layer.effect(
             continue
           }
 
-          const task = schedule(server, root, root + server.id)
+          const task = start(server, root, root + server.id) // kilocode_change - [fork]
           s.spawning.set(root + server.id, task)
 
           task.finally(() => {
@@ -356,6 +376,13 @@ const layer = Layer.effect(
         return false
       })
     })
+
+    // kilocode_change start - [fork] let the lsp tool tell "no results" from "cannot answer"
+    const limited = Effect.fn("LSP.limited")(function* (file: string) {
+      const clients = yield* getClients(file)
+      return clients.some(TsClient.is)
+    })
+    // kilocode_change end
 
     const touchFile = Effect.fn("LSP.touchFile")(function* (input: string, diagnostics?: "document" | "full") {
       yield* Effect.logInfo("touching file", { file: input })
@@ -497,6 +524,9 @@ const layer = Layer.effect(
       init,
       status,
       hasClients,
+      // kilocode_change start - [fork] let the lsp tool tell "no results" from "cannot answer"
+      limited,
+      // kilocode_change end
       touchFile,
       diagnostics,
       hover,
